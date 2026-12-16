@@ -1,11 +1,10 @@
 import { computed, ref } from 'vue'
-import type {
-  IdentityCard,
-  KnowledgeFactCategory,
-  KnowledgeSourceType,
-  NpcCharacterKnowledge,
-  PlayerCharacter,
-  VisibilityProfile,
+import {
+  normalizeCardEntries,
+  normalizePlayerCharacter,
+  type NpcCharacterKnowledge,
+  type PlayerCharacter,
+  type WSEventPayload,
 } from '@/types/rpg'
 import { useAuth } from '@/composables/useAuth'
 
@@ -20,23 +19,31 @@ const apiSynced = ref(false)
 const characterError = ref<string | null>(null)
 
 function localStorageKey(sub: string): string {
-  return `storing_characters_cache_v1_${sub}`
+  return `storing_characters_cache_v2_${sub}`
 }
 
-function makeDefaultTraveler(sub: string, displayName: string): PlayerCharacter {
+function makeDefaultTraveler(sub: string): PlayerCharacter {
   return {
     id: `local-${sub.slice(0, 12) || 'traveler'}`,
     user_sub: sub,
-    name: displayName || '無名旅人',
+    name: '無名旅人',
     is_active: true,
     visibility_profile: {
       race: '人類',
       body_type: '',
-      appearance_notes: '',
+      appearance_notes: '一般長相',
       visible_equipment: [],
     },
     identity_card: {
-      origins: ['旅人'],
+      names: [],
+      origins: [
+        {
+          value: '旅人',
+          status: 'confirmed',
+          recorded_at: new Date().toISOString(),
+          note: '初入世界的起始身分',
+        },
+      ],
       titles: [],
       skills: [],
       passives: [],
@@ -59,7 +66,7 @@ function loadLocalCache(sub: string): PlayerCharacter[] | null {
     const raw = localStorage.getItem(localStorageKey(sub))
     if (!raw) return null
     const parsed = JSON.parse(raw) as PlayerCharacter[]
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed : null
+    return Array.isArray(parsed) && parsed.length > 0 ? parsed.map(normalizePlayerCharacter) : null
   } catch {
     return null
   }
@@ -104,7 +111,7 @@ export function useCharacters() {
         data?: PlayerCharacter[]
         active_character_id?: string
       }
-      const list = json.data ?? []
+      const list = (json.data ?? []).map(normalizePlayerCharacter)
       characters.value = list
       activeCharacterId.value = json.active_character_id || list.find((c) => c.is_active)?.id || list[0]?.id || ''
       apiSynced.value = true
@@ -115,7 +122,7 @@ export function useCharacters() {
       }
     } catch {
       apiSynced.value = false
-      const cached = loadLocalCache(current.sub) ?? [makeDefaultTraveler(current.sub, current.name)]
+      const cached = loadLocalCache(current.sub) ?? [makeDefaultTraveler(current.sub)]
       characters.value = cached
       activeCharacterId.value = cached.find((c) => c.is_active)?.id ?? cached[0].id
       npcKnowledge.value = []
@@ -125,12 +132,7 @@ export function useCharacters() {
     }
   }
 
-  async function createCharacter(payload: {
-    name: string
-    visibility_profile: VisibilityProfile
-    identity_card: IdentityCard
-    activate?: boolean
-  }): Promise<PlayerCharacter | null> {
+  async function createCharacter(appearanceTemplate = 'ordinary'): Promise<PlayerCharacter | null> {
     const current = user.value
     if (!current) return null
 
@@ -140,13 +142,16 @@ export function useCharacters() {
       const res = await fetch(`${apiBaseUrl}/v1/characters`, {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify({ ...payload, activate: payload.activate ?? true }),
+        body: JSON.stringify({
+          activate: true,
+          appearance_template: appearanceTemplate,
+        }),
       })
       if (!res.ok) {
         throw new Error(`建立角色失敗 (${res.status})`)
       }
       const json = (await res.json()) as { data: PlayerCharacter }
-      const created = json.data
+      const created = normalizePlayerCharacter(json.data)
       if (created.is_active) {
         characters.value = characters.value.map((c) => ({ ...c, is_active: false }))
         activeCharacterId.value = created.id
@@ -158,50 +163,6 @@ export function useCharacters() {
       return created
     } catch (err) {
       characterError.value = err instanceof Error ? err.message : '建立角色失敗'
-      return null
-    } finally {
-      savingCharacter.value = false
-    }
-  }
-
-  async function updateCharacter(
-    characterId: string,
-    payload: {
-      name: string
-      visibility_profile: VisibilityProfile
-      identity_card: IdentityCard
-    },
-  ): Promise<PlayerCharacter | null> {
-    const current = user.value
-    if (!current) return null
-
-    savingCharacter.value = true
-    characterError.value = null
-    try {
-      const res = await fetch(`${apiBaseUrl}/v1/characters/${encodeURIComponent(characterId)}`, {
-        method: 'PATCH',
-        headers: authHeaders(),
-        body: JSON.stringify(payload),
-      })
-      if (!res.ok) {
-        throw new Error(`儲存身份卡失敗 (${res.status})`)
-      }
-      const json = (await res.json()) as { data: PlayerCharacter }
-      const updated = json.data
-      characters.value = characters.value.map((c) => (c.id === updated.id ? updated : c))
-      saveLocalCache(current.sub, characters.value)
-      apiSynced.value = true
-      return updated
-    } catch (err) {
-      // Allow local fallback update if running against offline preview
-      if (!apiSynced.value) {
-        characters.value = characters.value.map((c) =>
-          c.id === characterId ? { ...c, ...payload } : c,
-        )
-        saveLocalCache(current.sub, characters.value)
-        return activeCharacter.value
-      }
-      characterError.value = err instanceof Error ? err.message : '儲存身份卡失敗'
       return null
     } finally {
       savingCharacter.value = false
@@ -222,7 +183,7 @@ export function useCharacters() {
         throw new Error(`切換角色失敗 (${res.status})`)
       }
       const json = (await res.json()) as { data: PlayerCharacter }
-      const activated = json.data
+      const activated = normalizePlayerCharacter(json.data)
       characters.value = characters.value.map((c) =>
         c.id === activated.id ? activated : { ...c, is_active: false },
       )
@@ -251,55 +212,56 @@ export function useCharacters() {
     }
   }
 
-  async function recordNpcKnowledge(
-    characterId: string,
-    payload: {
-      npc_id: string
-      fact_category: KnowledgeFactCategory
-      fact_content: string
-      source_type: KnowledgeSourceType
-      source_actor_name: string
-      room_id?: string
-    },
-  ): Promise<boolean> {
-    if (!characterId || characterId.startsWith('local-')) {
-      characterError.value = '請先連線後端 API 再記錄 NPC 認知。'
-      return false
-    }
-    try {
-      const res = await fetch(`${apiBaseUrl}/v1/characters/${encodeURIComponent(characterId)}/npc-knowledge`, {
-        method: 'POST',
-        headers: authHeaders(),
-        body: JSON.stringify(payload),
-      })
-      if (!res.ok) {
-        throw new Error(`寫入 NPC 認知失敗 (${res.status})`)
-      }
-      const json = (await res.json()) as { data: NpcCharacterKnowledge }
-      npcKnowledge.value = [json.data, ...npcKnowledge.value]
-      return true
-    } catch (err) {
-      characterError.value = err instanceof Error ? err.message : '寫入 NPC 認知失敗'
-      return false
-    }
-  }
+  function applyCharacterCardUpdated(evt: WSEventPayload): string | null {
+    if (!evt.character_id) return null
+    const target = characters.value.find((c) => c.id === evt.character_id)
+    if (!target) return null
 
-  async function removeNpcKnowledge(characterId: string, knowledgeId: string): Promise<void> {
-    if (!characterId || characterId.startsWith('local-')) return
-    try {
-      const res = await fetch(
-        `${apiBaseUrl}/v1/characters/${encodeURIComponent(characterId)}/npc-knowledge/${encodeURIComponent(knowledgeId)}`,
-        {
-          method: 'DELETE',
-          headers: authHeaders(),
-        },
-      )
-      if (res.ok) {
-        npcKnowledge.value = npcKnowledge.value.filter((k) => k.id !== knowledgeId)
-      }
-    } catch {
-      // ignore
+    const updated: PlayerCharacter = normalizePlayerCharacter({
+      ...target,
+      name: evt.character_name || target.name,
+      visibility_profile: evt.visibility_profile
+        ? {
+            ...target.visibility_profile,
+            ...evt.visibility_profile,
+            visible_equipment: normalizeCardEntries(evt.visibility_profile.visible_equipment),
+          }
+        : target.visibility_profile,
+      identity_card: evt.identity_card
+        ? {
+            names: normalizeCardEntries(evt.identity_card.names),
+            origins: normalizeCardEntries(evt.identity_card.origins),
+            titles: normalizeCardEntries(evt.identity_card.titles),
+            skills: normalizeCardEntries(evt.identity_card.skills),
+            passives: normalizeCardEntries(evt.identity_card.passives),
+            items: normalizeCardEntries(evt.identity_card.items),
+            backstory: evt.identity_card.backstory ?? target.identity_card.backstory,
+          }
+        : target.identity_card,
+    })
+
+    characters.value = characters.value.map((c) => (c.id === updated.id ? updated : c))
+    if (user.value) {
+      saveLocalCache(user.value.sub, characters.value)
     }
+
+    if (evt.character_id === activeCharacterId.value && Array.isArray(evt.npc_knowledge_added) && evt.npc_knowledge_added.length > 0) {
+      const existingIds = new Set(npcKnowledge.value.map((k) => k.id))
+      const fresh = evt.npc_knowledge_added.filter((k) => !existingIds.has(k.id))
+      if (fresh.length > 0) {
+        npcKnowledge.value = [...fresh, ...npcKnowledge.value]
+      }
+    }
+
+    if (!evt.changes || evt.changes.length === 0) {
+      return null
+    }
+
+    const summary = evt.changes
+      .slice(0, 3)
+      .map((ch) => (ch.status === 'suspected' ? `${ch.value}（疑似）` : ch.status === 'historical' ? `${ch.value}（過往）` : ch.value))
+      .join('、')
+    return `✨ 身份卡已從故事更新：${summary}`
   }
 
   return {
@@ -313,10 +275,8 @@ export function useCharacters() {
     characterError,
     loadCharacters,
     createCharacter,
-    updateCharacter,
     activateCharacter,
     loadNpcKnowledge,
-    recordNpcKnowledge,
-    removeNpcKnowledge,
+    applyCharacterCardUpdated,
   }
 }
