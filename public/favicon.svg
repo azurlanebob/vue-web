@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Storing">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e172a" />
+      <stop offset="100%" stop-color="#0b0910" />
+    </linearGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f7da92" />
+      <stop offset="50%" stop-color="#d6a34a" />
+      <stop offset="100%" stop-color="#9e6d24" />
+    </linearGradient>
+    <radialGradient id="arcane" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#7ce6ff" />
+      <stop offset="100%" stop-color="#4cc9f0" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+
+  <!-- Medieval Shield Crest -->
+  <path
+    d="M32 3 L56 12 V31 C56 46.5 45.2 56.8 32 61 C18.8 56.8 8 46.5 8 31 V12 Z"
+    fill="url(#bg)"
+    stroke="url(#gold)"
+    stroke-width="3.5"
+    stroke-linejoin="round"
+  />
+
+  <!-- Inner Arcane Glow -->
+  <circle cx="32" cy="31" r="19" fill="url(#arcane)" opacity="0.28" />
+
+  <!-- Top Four-Point Magic Star -->
+  <path
+    d="M32 9.5 L33.6 13.4 L37.5 15 L33.6 16.6 L32 20.5 L30.4 16.6 L26.5 15 L30.4 13.4 Z"
+    fill="#7ce6ff"
+  />
+
+  <!-- Bold Ornate 'S' Monogram for Storing (High contrast at 16x16) -->
+  <text
+    x="32"
+    y="47"
+    text-anchor="middle"
+    font-family="Georgia, 'Times New Roman', serif"
+    font-size="33"
+    font-weight="700"
+    fill="url(#gold)"
+    stroke="#2b1b09"
+    stroke-width="0.9"
+  >S</text>
+</svg>

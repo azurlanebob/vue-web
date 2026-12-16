@@ -337,10 +337,10 @@ onBeforeUnmount(() => {
     <!-- Top Header: Adventurer Profile & Live World Scene Status -->
     <header class="top-bar">
       <div class="brand-group">
-        <span class="brand-emblem" aria-hidden="true">⚔️</span>
+        <img src="/favicon.svg" alt="Storing 徽章" class="brand-logo" />
         <div>
-          <h1 class="brand-title">Aethelgard Tavern</h1>
-          <p class="brand-sub">多 NPC 劍與魔法動態場景冒險室</p>
+          <h1 class="brand-title">Storing</h1>
+          <p class="brand-sub">中世紀劍與魔法多 NPC 冒險物語</p>
         </div>
       </div>
 
@@ -622,8 +622,11 @@ onBeforeUnmount(() => {
   gap: 0.7rem;
 }
 
-.brand-emblem {
-  font-size: 1.5rem;
+.brand-logo {
+  width: 2.2rem;
+  height: 2.2rem;
+  flex-shrink: 0;
+  filter: drop-shadow(0 2px 8px rgba(214, 168, 86, 0.35));
 }
 
 .brand-title {

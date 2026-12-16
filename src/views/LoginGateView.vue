@@ -87,8 +87,8 @@ onMounted(() => {
         <span class="crest-rune">✦</span>
       </div>
 
-      <p class="realm-kicker">REALM OF AETHELGARD · 劍與魔法之境</p>
-      <h1 id="guild-title" class="guild-title">冒險者公會大門</h1>
+      <p class="realm-kicker">STORING · 劍與魔法之境</p>
+      <h1 id="guild-title" class="guild-title">Storing 冒險者公會</h1>
       <p class="guild-subtitle">
         踏入港邊酒館與多變的奇幻大陸——選擇你的種族與職業，在風起轉涼的黃昏裡，與活生生的多位 AI 冒險夥伴及旁白共同譜寫篇章。
       </p>
