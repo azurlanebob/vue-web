@@ -18,6 +18,20 @@ export interface SceneSnapshot {
   atmosphere: string
 }
 
+export interface LLMProviderHealth {
+  name: string
+  model: string
+  healthy: boolean
+  cooldown_remaining_sec?: number
+}
+
+export interface LLMStatusSnapshot {
+  active_provider: string
+  active_model: string
+  fallback_active: boolean
+  chain: LLMProviderHealth[]
+}
+
 export type SenderType = 'user' | 'npc' | 'narrator'
 
 export interface ChatMessageItem {
@@ -30,6 +44,9 @@ export interface ChatMessageItem {
   scene_snapshot?: SceneSnapshot | null
   created_at: string
   streaming?: boolean
+  llm_provider?: string
+  llm_model?: string
+  llm_fallback?: boolean
 }
 
 export interface NpcProfile {
@@ -52,6 +69,10 @@ export interface WSEventPayload {
   content?: string
   chunk?: string
   scene?: SceneSnapshot
+  llm?: LLMStatusSnapshot
+  llm_provider?: string
+  llm_model?: string
+  llm_fallback?: boolean
   created_at?: string
   error?: string
 }

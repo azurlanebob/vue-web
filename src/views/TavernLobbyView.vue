@@ -8,6 +8,7 @@ import {
   TAVERN_NPCS,
   type ChatMessageItem,
   type ClassId,
+  type LLMStatusSnapshot,
   type RaceId,
   type SceneSnapshot,
   type WSEventPayload,
@@ -47,6 +48,27 @@ const chatFormRef = ref<HTMLFormElement | null>(null)
 const selectedEngine = ref<'go' | 'laravel-swoole'>('go')
 const historyStats = ref<{ engine: string; cacheHit: boolean; ms: number; count: number } | null>(null)
 const loadingHistory = ref(false)
+
+// Live LLM provider & fallback chain status synced via /healthz & WebSocket events
+const llmStatus = ref<LLMStatusSnapshot | null>(null)
+const lastTurnLLM = ref<{ provider: string; model: string; fallback: boolean } | null>(null)
+
+const activeLLMProvider = computed(() => lastTurnLLM.value?.provider || llmStatus.value?.active_provider || '')
+const activeLLMModel = computed(() => lastTurnLLM.value?.model || llmStatus.value?.active_model || '')
+const isFallbackActive = computed(() => Boolean(llmStatus.value?.fallback_active || lastTurnLLM.value?.fallback))
+
+async function fetchLLMStatus(): Promise<void> {
+  const httpBase = wsBaseUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, '')
+  try {
+    const res = await fetch(`${httpBase}/healthz`, { headers: { Accept: 'application/json' } })
+    const json = (await res.json()) as { llm?: LLMStatusSnapshot }
+    if (json.llm) {
+      llmStatus.value = json.llm
+    }
+  } catch {
+    // WebSocket snapshot will populate when connected
+  }
+}
 
 // IME-safe Enter state (handles macOS Safari & Chrome Traditional Chinese ZhuYin/Pinyin)
 let lastCompositionEndAt: number | null = null
@@ -133,6 +155,10 @@ function connectWebSocket(roomId: string): void {
 }
 
 function handleWsEvent(evt: WSEventPayload): void {
+  if (evt.llm) {
+    llmStatus.value = evt.llm
+  }
+
   switch (evt.type) {
     case 'scene.snapshot':
     case 'scene.updated':
@@ -171,6 +197,9 @@ function handleWsEvent(evt: WSEventPayload): void {
         scene_snapshot: evt.scene ?? null,
         created_at: new Date().toISOString(),
         streaming: true,
+        llm_provider: evt.llm_provider,
+        llm_model: evt.llm_model,
+        llm_fallback: evt.llm_fallback,
       })
       scrollToBottom()
       break
@@ -180,6 +209,16 @@ function handleWsEvent(evt: WSEventPayload): void {
       const target = messages.value.find((m) => m.id === evt.message_id)
       if (target) {
         target.content += evt.chunk
+        if (evt.llm_provider) {
+          target.llm_provider = evt.llm_provider
+          target.llm_model = evt.llm_model
+          target.llm_fallback = evt.llm_fallback
+          lastTurnLLM.value = {
+            provider: evt.llm_provider,
+            model: evt.llm_model ?? '',
+            fallback: Boolean(evt.llm_fallback),
+          }
+        }
         scrollToBottom()
       }
       break
@@ -192,6 +231,16 @@ function handleWsEvent(evt: WSEventPayload): void {
         target.content = evt.content ?? target.content
         target.created_at = evt.created_at ?? target.created_at
         target.streaming = false
+        if (evt.llm_provider) {
+          target.llm_provider = evt.llm_provider
+          target.llm_model = evt.llm_model
+          target.llm_fallback = evt.llm_fallback
+          lastTurnLLM.value = {
+            provider: evt.llm_provider,
+            model: evt.llm_model ?? '',
+            fallback: Boolean(evt.llm_fallback),
+          }
+        }
       }
       if (activeSpeakerId.value === evt.sender_id) {
         activeSpeakerId.value = null
@@ -320,6 +369,15 @@ watch(currentRoomId, (newRoomId) => {
 })
 
 onMounted(() => {
+  if (typeof HTMLElement !== 'undefined' && !Object.hasOwn(HTMLElement.prototype, 'popover')) {
+    const popoverPolyfillUrl = 'https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js'
+    void import(/* @vite-ignore */ popoverPolyfillUrl)
+  }
+  if (typeof HTMLButtonElement !== 'undefined' && !('commandForElement' in HTMLButtonElement.prototype)) {
+    const invokerPolyfillUrl = 'https://esm.run/invokers-polyfill'
+    void import(/* @vite-ignore */ invokerPolyfillUrl)
+  }
+  void fetchLLMStatus()
   connectWebSocket(currentRoomId.value)
 })
 
@@ -348,6 +406,51 @@ onBeforeUnmount(() => {
         <span class="scene-chip">📍 {{ scene.location }}</span>
         <span class="scene-chip">🌤️ {{ scene.weather }}</span>
         <span class="scene-chip">🕰️ {{ scene.time_of_day }}</span>
+        <button
+          v-if="activeLLMModel"
+          type="button"
+          class="model-pill"
+          :class="{ fallback: isFallbackActive }"
+          commandfor="llm-chain-popover"
+          command="toggle-popover"
+          title="點擊查看即時 AI 模型與備援鏈狀態"
+        >
+          <span class="model-dot" aria-hidden="true"></span>
+          <span>{{ isFallbackActive ? '⚡ 備援' : '🧠' }} {{ activeLLMProvider }} · {{ activeLLMModel }}</span>
+        </button>
+        <div id="llm-chain-popover" popover class="llm-popover">
+          <div class="llm-popover-head">
+            <strong>🧠 即時 LLM 備援鏈狀態</strong>
+            <button type="button" class="llm-popover-close" commandfor="llm-chain-popover" command="hide-popover" aria-label="關閉">✕</button>
+          </div>
+          <p class="llm-popover-desc">依 Infisical 順位路由，遇 429 / 402 / 5xx 自動冷卻並切換下一層：</p>
+          <ol v-if="llmStatus?.chain?.length" class="llm-chain-list">
+            <li
+              v-for="(node, i) in llmStatus.chain"
+              :key="node.name"
+              class="llm-chain-item"
+              :class="{
+                active: node.name === activeLLMProvider && node.healthy,
+                cooling: !node.healthy,
+              }"
+            >
+              <span class="chain-rank">{{ i + 1 }}</span>
+              <div class="chain-meta">
+                <strong>{{ node.name }}</strong>
+                <code>{{ node.model }}</code>
+              </div>
+              <span class="chain-state">
+                {{
+                  !node.healthy
+                    ? `冷卻 ${node.cooldown_remaining_sec ?? 0}s`
+                    : node.name === activeLLMProvider
+                      ? '使用中'
+                      : '待命'
+                }}
+              </span>
+            </li>
+          </ol>
+        </div>
         <span class="ws-pill" :class="wsStatus">
           <span class="ws-dot" aria-hidden="true"></span>
           {{ wsStatus === 'connected' ? 'WSS 即時連線中' : wsStatus === 'connecting' ? '連線傳送門…' : '重連中…' }}
@@ -465,7 +568,12 @@ onBeforeUnmount(() => {
           <template v-for="msg in messages" :key="msg.id">
             <!-- Scene Narrator Banner -->
             <article v-if="msg.sender_type === 'narrator'" class="msg-narrator">
-              <div class="narrator-label">✦ 場景旁白 · {{ msg.scene_snapshot?.weather || scene.weather }} ✦</div>
+              <div class="narrator-label">
+                <span>✦ 場景旁白 · {{ msg.scene_snapshot?.weather || scene.weather }} ✦</span>
+                <span v-if="msg.llm_model" class="msg-model-tag" :class="{ fallback: msg.llm_fallback }">
+                  {{ msg.llm_fallback ? '備援 · ' : '' }}{{ msg.llm_provider }} / {{ msg.llm_model }}
+                </span>
+              </div>
               <p class="narrator-text">
                 {{ msg.content }}<span v-if="msg.streaming" class="stream-cursor" aria-hidden="true">▍</span>
               </p>
@@ -485,6 +593,9 @@ onBeforeUnmount(() => {
               <div class="bubble npc-bubble">
                 <div class="bubble-header">
                   <span>{{ msg.sender_name }}</span>
+                  <span v-if="msg.llm_model" class="msg-model-tag" :class="{ fallback: msg.llm_fallback }">
+                    {{ msg.llm_fallback ? '備援 · ' : '' }}{{ msg.llm_provider }} · {{ msg.llm_model }}
+                  </span>
                   <span v-if="msg.streaming" class="typing-indicator">串流中</span>
                 </div>
                 <p class="bubble-body">
@@ -573,6 +684,27 @@ onBeforeUnmount(() => {
         <section class="panel-block atmosphere-box">
           <h2 class="panel-heading">✨ 當前世界氛圍</h2>
           <p class="atmosphere-text">{{ scene.atmosphere }}</p>
+        </section>
+
+        <section v-if="llmStatus" class="panel-block llm-panel-box">
+          <h2 class="panel-heading">🧠 即時 AI 模型引擎</h2>
+          <div class="llm-active-line" :class="{ fallback: isFallbackActive }">
+            <span class="model-dot" aria-hidden="true"></span>
+            <span class="llm-active-name">{{ activeLLMProvider }}</span>
+            <code class="llm-active-model">{{ activeLLMModel }}</code>
+          </div>
+          <ol class="llm-mini-chain">
+            <li
+              v-for="(node, idx) in llmStatus.chain"
+              :key="node.name"
+              :class="{ active: node.name === activeLLMProvider && node.healthy, cooling: !node.healthy }"
+            >
+              <span>{{ idx + 1 }}. {{ node.name }}</span>
+              <span class="mini-status">
+                {{ !node.healthy ? `冷卻 ${node.cooldown_remaining_sec ?? 0}s` : node.name === activeLLMProvider ? '主力運作' : '備援待命' }}
+              </span>
+            </li>
+          </ol>
         </section>
       </aside>
     </div>
@@ -1147,6 +1279,252 @@ onBeforeUnmount(() => {
   font-family: var(--font-serif);
   font-size: 0.88rem;
   color: #efe2c6;
+}
+
+.model-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.42rem;
+  padding: 0.3rem 0.78rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  color: #cdeeff;
+  background: rgba(76, 201, 240, 0.12);
+  border: 1px solid rgba(76, 201, 240, 0.38);
+  cursor: pointer;
+  transition: border-color 0.2s ease, background 0.2s ease;
+}
+
+.model-pill:hover {
+  background: rgba(76, 201, 240, 0.2);
+  border-color: var(--accent-arcane);
+}
+
+.model-pill.fallback {
+  color: #ffe2a8;
+  background: rgba(240, 173, 78, 0.16);
+  border-color: rgba(240, 173, 78, 0.55);
+}
+
+.model-dot {
+  width: 0.48rem;
+  height: 0.48rem;
+  border-radius: 50%;
+  background: var(--accent-arcane);
+  box-shadow: 0 0 8px var(--accent-arcane);
+  flex-shrink: 0;
+}
+
+.model-pill.fallback .model-dot,
+.llm-active-line.fallback .model-dot {
+  background: #f0ad4e;
+  box-shadow: 0 0 8px #f0ad4e;
+}
+
+@supports not selector(:popover-open) {
+  .llm-popover:not(.\:popover-open) {
+    display: none;
+  }
+}
+
+.llm-popover {
+  margin: auto;
+  padding: 1rem 1.15rem;
+  width: min(92vw, 24rem);
+  border-radius: 0.9rem;
+  border: 1px solid var(--border-gold-strong);
+  background: rgba(18, 14, 26, 0.96);
+  color: var(--text-parchment);
+  box-shadow: 0 20px 48px rgba(0, 0, 0, 0.65);
+}
+
+.llm-popover:is(:popover-open, .\:popover-open) {
+  display: block;
+}
+
+.llm-popover::backdrop {
+  background: rgba(5, 4, 9, 0.55);
+  backdrop-filter: blur(4px);
+}
+
+.llm-popover-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+  color: var(--accent-gold);
+}
+
+.llm-popover-close {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 0.4rem;
+  padding: 0.15rem 0.45rem;
+  cursor: pointer;
+}
+
+.llm-popover-desc {
+  margin: 0 0 0.75rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.llm-chain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.llm-chain-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.65rem;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.llm-chain-item.active {
+  background: rgba(76, 201, 240, 0.12);
+  border-color: rgba(76, 201, 240, 0.45);
+}
+
+.llm-chain-item.cooling {
+  background: rgba(240, 173, 78, 0.1);
+  border-color: rgba(240, 173, 78, 0.4);
+  opacity: 0.82;
+}
+
+.chain-rank {
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 0.74rem;
+  font-weight: 700;
+  background: rgba(214, 168, 86, 0.2);
+  color: var(--accent-gold);
+  flex-shrink: 0;
+}
+
+.chain-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.chain-meta strong {
+  font-size: 0.84rem;
+}
+
+.chain-meta code {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chain-state {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--accent-emerald);
+  flex-shrink: 0;
+}
+
+.llm-chain-item.cooling .chain-state {
+  color: #f0ad4e;
+}
+
+.narrator-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+}
+
+.msg-model-tag {
+  font-size: 0.67rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  padding: 0.12rem 0.48rem;
+  border-radius: 999px;
+  color: #bceeff;
+  background: rgba(76, 201, 240, 0.12);
+  border: 1px solid rgba(76, 201, 240, 0.3);
+}
+
+.msg-model-tag.fallback {
+  color: #ffe2a8;
+  background: rgba(240, 173, 78, 0.16);
+  border-color: rgba(240, 173, 78, 0.45);
+}
+
+.llm-panel-box {
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: rgba(76, 201, 240, 0.06);
+  border: 1px solid rgba(76, 201, 240, 0.25);
+}
+
+.llm-active-line {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.55rem;
+  font-size: 0.8rem;
+}
+
+.llm-active-name {
+  font-weight: 700;
+  color: #cdeeff;
+}
+
+.llm-active-model {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.llm-mini-chain {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.32rem;
+  font-size: 0.75rem;
+}
+
+.llm-mini-chain li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+  color: var(--text-muted);
+}
+
+.llm-mini-chain li.active {
+  color: #cdeeff;
+  font-weight: 600;
+}
+
+.llm-mini-chain li.cooling {
+  color: #f0ad4e;
+}
+
+.mini-status {
+  font-size: 0.7rem;
 }
 
 @media (max-width: 1120px) {
