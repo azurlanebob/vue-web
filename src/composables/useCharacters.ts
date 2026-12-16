@@ -1,38 +1,58 @@
 import { computed, ref } from 'vue'
 import type {
-  IdentityCard,
+  CalendarConfig,
   KnowledgeFactCategory,
   KnowledgeSourceType,
   NpcCharacterKnowledge,
   PlayerCharacter,
+  RegionConfig,
+  StarTime,
   VisibilityProfile,
 } from '@/types/rpg'
 import { useAuth } from '@/composables/useAuth'
+import {
+  computeBirthStarYear,
+  DEFAULT_CALENDARS,
+  DEFAULT_STAR_TIME,
+  toStarTimestamp,
+} from '@/utils/starCalendar'
 
 const apiBaseUrl = ((import.meta.env.VITE_API_BASE_URL as string) || 'https://api-uat.azurlane.uk').replace(/\/$/, '')
 
 const characters = ref<PlayerCharacter[]>([])
 const activeCharacterId = ref<string>('')
 const npcKnowledge = ref<NpcCharacterKnowledge[]>([])
+const calendars = ref<CalendarConfig[]>(DEFAULT_CALENDARS)
+const regions = ref<RegionConfig[]>([])
 const loadingCharacters = ref(false)
 const savingCharacter = ref(false)
 const apiSynced = ref(false)
 const characterError = ref<string | null>(null)
 
 function localStorageKey(sub: string): string {
-  return `storing_characters_cache_v1_${sub}`
+  return `storing_characters_cache_v2_${sub}`
 }
 
-function makeDefaultTraveler(sub: string, displayName: string): PlayerCharacter {
+function makeDefaultTraveler(sub: string): PlayerCharacter {
+  const start = { ...DEFAULT_STAR_TIME }
+  const age = 20
   return {
     id: `local-${sub.slice(0, 12) || 'traveler'}`,
     user_sub: sub,
-    name: displayName || '無名旅人',
+    name: '無名旅人',
     is_active: true,
+    appearance_template: 'ordinary',
+    age,
+    birth_star_year: computeBirthStarYear(start.year, age),
+    starting_star_time: start,
+    current_star_time: start,
+    current_star_timestamp: toStarTimestamp(start),
     visibility_profile: {
       race: '人類',
-      body_type: '',
-      appearance_notes: '',
+      gender: '未指定',
+      body_type: '一般體型',
+      appearance_template: 'ordinary',
+      appearance_notes: '一般長相',
       visible_equipment: [],
     },
     identity_card: {
@@ -43,6 +63,8 @@ function makeDefaultTraveler(sub: string, displayName: string): PlayerCharacter 
       items: [],
       backstory: '',
     },
+    suspected_fields: {},
+    card_history: [],
   }
 }
 
@@ -87,12 +109,29 @@ export function useCharacters() {
     }
   }
 
+  async function loadCalendars(): Promise<void> {
+    try {
+      const res = await fetch(`${apiBaseUrl}/v1/calendars`, { headers: { Accept: 'application/json' } })
+      if (!res.ok) return
+      const json = (await res.json()) as { calendars?: CalendarConfig[]; regions?: RegionConfig[] }
+      if (Array.isArray(json.calendars) && json.calendars.length > 0) {
+        calendars.value = json.calendars
+      }
+      if (Array.isArray(json.regions)) {
+        regions.value = json.regions
+      }
+    } catch {
+      // keep default calendars
+    }
+  }
+
   async function loadCharacters(): Promise<void> {
     const current = user.value
     if (!current) return
 
     loadingCharacters.value = true
     characterError.value = null
+    void loadCalendars()
     try {
       const res = await fetch(`${apiBaseUrl}/v1/characters`, {
         headers: authHeaders(),
@@ -115,7 +154,7 @@ export function useCharacters() {
       }
     } catch {
       apiSynced.value = false
-      const cached = loadLocalCache(current.sub) ?? [makeDefaultTraveler(current.sub, current.name)]
+      const cached = loadLocalCache(current.sub) ?? [makeDefaultTraveler(current.sub)]
       characters.value = cached
       activeCharacterId.value = cached.find((c) => c.is_active)?.id ?? cached[0].id
       npcKnowledge.value = []
@@ -126,9 +165,9 @@ export function useCharacters() {
   }
 
   async function createCharacter(payload: {
-    name: string
+    age: number
+    starting_star_time: StarTime
     visibility_profile: VisibilityProfile
-    identity_card: IdentityCard
     activate?: boolean
   }): Promise<PlayerCharacter | null> {
     const current = user.value
@@ -164,47 +203,26 @@ export function useCharacters() {
     }
   }
 
-  async function updateCharacter(
-    characterId: string,
-    payload: {
-      name: string
-      visibility_profile: VisibilityProfile
-      identity_card: IdentityCard
-    },
-  ): Promise<PlayerCharacter | null> {
-    const current = user.value
-    if (!current) return null
-
-    savingCharacter.value = true
-    characterError.value = null
-    try {
-      const res = await fetch(`${apiBaseUrl}/v1/characters/${encodeURIComponent(characterId)}`, {
-        method: 'PATCH',
-        headers: authHeaders(),
-        body: JSON.stringify(payload),
-      })
-      if (!res.ok) {
-        throw new Error(`儲存身份卡失敗 (${res.status})`)
-      }
-      const json = (await res.json()) as { data: PlayerCharacter }
-      const updated = json.data
-      characters.value = characters.value.map((c) => (c.id === updated.id ? updated : c))
-      saveLocalCache(current.sub, characters.value)
-      apiSynced.value = true
-      return updated
-    } catch (err) {
-      // Allow local fallback update if running against offline preview
-      if (!apiSynced.value) {
-        characters.value = characters.value.map((c) =>
-          c.id === characterId ? { ...c, ...payload } : c,
-        )
-        saveLocalCache(current.sub, characters.value)
-        return activeCharacter.value
-      }
-      characterError.value = err instanceof Error ? err.message : '儲存身份卡失敗'
-      return null
-    } finally {
-      savingCharacter.value = false
+  function syncActiveCharacterStarTime(nextTime: StarTime): void {
+    const active = activeCharacter.value
+    if (!active) return
+    const nextTs = toStarTimestamp(nextTime)
+    const updatedAge =
+      active.birth_star_timestamp !== undefined
+        ? Math.max(1, Math.floor((nextTs - active.birth_star_timestamp) / (360 * 1440)))
+        : active.age
+    characters.value = characters.value.map((c) =>
+      c.id === active.id
+        ? {
+            ...c,
+            current_star_time: nextTime,
+            current_star_timestamp: nextTs,
+            age: updatedAge,
+          }
+        : c,
+    )
+    if (user.value) {
+      saveLocalCache(user.value.sub, characters.value)
     }
   }
 
@@ -260,6 +278,7 @@ export function useCharacters() {
       source_type: KnowledgeSourceType
       source_actor_name: string
       room_id?: string
+      learned_star_time?: StarTime
     },
   ): Promise<boolean> {
     if (!characterId || characterId.startsWith('local-')) {
@@ -307,14 +326,16 @@ export function useCharacters() {
     activeCharacter,
     activeCharacterId,
     npcKnowledge,
+    calendars,
+    regions,
     loadingCharacters,
     savingCharacter,
     apiSynced,
     characterError,
     loadCharacters,
     createCharacter,
-    updateCharacter,
     activateCharacter,
+    syncActiveCharacterStarTime,
     loadNpcKnowledge,
     recordNpcKnowledge,
     removeNpcKnowledge,

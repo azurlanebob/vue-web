@@ -1,204 +1,119 @@
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import {
-  BODY_TYPE_SUGGESTIONS,
-  IDENTITY_TEMPLATES,
-  RACE_SUGGESTIONS,
-  TAG_INSPIRATIONS,
-  type IdentityCard,
-  type IdentityTemplate,
+  APPEARANCE_TEMPLATES,
+  BODY_TYPE_WHITELIST,
+  GENDER_WHITELIST,
+  RACE_WHITELIST,
+  VISIBLE_EQUIPMENT_WHITELIST,
   type PlayerCharacter,
+  type StarTime,
   type VisibilityProfile,
 } from '@/types/rpg'
+import {
+  computeBirthStarYear,
+  DEFAULT_CALENDARS,
+  DEFAULT_STAR_TIME,
+  formatStarTimeBanner,
+  formatStarTimeShort,
+  getSeason,
+  getTimeOfDay,
+  normalizeStarTime,
+} from '@/utils/starCalendar'
 
 const props = defineProps<{
   open: boolean
-  mode: 'edit' | 'create'
+  mode: 'view' | 'create'
   character: PlayerCharacter | null
   saving: boolean
-  defaultName: string
 }>()
 
 const emit = defineEmits<{
   close: []
-  save: [
+  create: [
     payload: {
-      name: string
+      age: number
+      starting_star_time: StarTime
       visibility_profile: VisibilityProfile
-      identity_card: IdentityCard
     },
   ]
 }>()
 
 const dialogRef = ref<HTMLDialogElement | null>(null)
-const nameInputRef = ref<HTMLInputElement | null>(null)
 
-const formName = ref('')
+const formAge = ref<number>(20)
+const formStartTime = reactive<StarTime>({ ...DEFAULT_STAR_TIME })
 const formVisibility = reactive<VisibilityProfile>({
   race: '人類',
-  body_type: '',
-  appearance_notes: '',
+  gender: '未指定',
+  body_type: '一般體型',
+  appearance_template: 'ordinary',
+  appearance_notes: '一般長相',
   visible_equipment: [],
 })
-const formCard = reactive<IdentityCard>({
-  origins: ['旅人'],
-  titles: [],
-  skills: [],
-  passives: [],
-  items: [],
-  backstory: '',
-})
 
-type TagFieldKey = 'visible_equipment' | 'origins' | 'titles' | 'skills' | 'passives' | 'items'
-
-const tagDrafts = reactive<Record<TagFieldKey, string>>({
-  visible_equipment: '',
-  origins: '',
-  titles: '',
-  skills: '',
-  passives: '',
-  items: '',
-})
-
-const CARD_SECTIONS: {
-  key: Exclude<TagFieldKey, 'visible_equipment'>
-  label: string
-  hint: string
-  placeholder: string
-}[] = [
-  {
-    key: 'origins',
-    label: '1. 身分與出身',
-    hint: '不限單一職業，可自由混搭多重身份（例如：流亡鐵匠 + 聖殿見習生）',
-    placeholder: '輸入身分或出身後按 Enter…',
-  },
-  {
-    key: 'titles',
-    label: '稱號與外號',
-    hint: '旅途中獲得的頭銜或別人對你的稱呼',
-    placeholder: '例如：持光鍛造師、港邊的新客…',
-  },
-  {
-    key: 'skills',
-    label: '2. 武技與魔法（主動能力）',
-    hint: '聖光、打鐵、劍術、魔法可同時並存',
-    placeholder: '輸入主動技能後按 Enter…',
-  },
-  {
-    key: 'passives',
-    label: '3. 被動特質與弱點',
-    hint: '體質、習慣或弱點最容易讓 NPC 在對話中接梗',
-    placeholder: '例如：酒量極差、雙手佈滿鍛造繭…',
-  },
-  {
-    key: 'items',
-    label: '4. 隨身行囊（非外顯物品）',
-    hint: '收在懷中或行囊裡的秘密物件（NPC 肉眼看不到）',
-    placeholder: '輸入隨身物品後按 Enter…',
-  },
-]
-
-let lastCompositionEndAt: number | null = null
 let pressedOutside = false
 
+const previewStartBanner = computed(() =>
+  formatStarTimeBanner(formStartTime, DEFAULT_CALENDARS[1]),
+)
+
+const previewBirthYear = computed(() =>
+  computeBirthStarYear(formStartTime.year || DEFAULT_STAR_TIME.year, formAge.value || 1),
+)
+
+const isSuspected = (field: string, value: string): boolean => {
+  const map = props.character?.suspected_fields
+  if (!map || !Array.isArray(map[field])) return false
+  return map[field].includes(value)
+}
+
 function syncFromProps(): void {
-  if (props.mode === 'create' || !props.character) {
-    formName.value = props.mode === 'create' ? '' : props.defaultName || '無名旅人'
+  if (props.mode === 'create') {
+    formAge.value = 20
+    Object.assign(formStartTime, DEFAULT_STAR_TIME)
     formVisibility.race = '人類'
-    formVisibility.body_type = ''
-    formVisibility.appearance_notes = ''
+    formVisibility.gender = '未指定'
+    formVisibility.body_type = '一般體型'
+    formVisibility.appearance_template = 'ordinary'
+    formVisibility.appearance_notes = '一般長相'
     formVisibility.visible_equipment = []
-    formCard.origins = ['旅人']
-    formCard.titles = []
-    formCard.skills = []
-    formCard.passives = []
-    formCard.items = []
-    formCard.backstory = ''
-  } else {
-    formName.value = props.character.name
-    formVisibility.race = props.character.visibility_profile.race || '人類'
-    formVisibility.body_type = props.character.visibility_profile.body_type || ''
-    formVisibility.appearance_notes = props.character.visibility_profile.appearance_notes || ''
-    formVisibility.visible_equipment = [...props.character.visibility_profile.visible_equipment]
-    formCard.origins = [...props.character.identity_card.origins]
-    formCard.titles = [...props.character.identity_card.titles]
-    formCard.skills = [...props.character.identity_card.skills]
-    formCard.passives = [...props.character.identity_card.passives]
-    formCard.items = [...props.character.identity_card.items]
-    formCard.backstory = props.character.identity_card.backstory || ''
-  }
-
-  for (const key of Object.keys(tagDrafts) as TagFieldKey[]) {
-    tagDrafts[key] = ''
   }
 }
 
-function getTagList(key: TagFieldKey): string[] {
-  if (key === 'visible_equipment') return formVisibility.visible_equipment
-  return formCard[key]
-}
-
-function addTag(key: TagFieldKey, raw?: string): void {
-  const val = (raw ?? tagDrafts[key]).trim()
-  if (!val) return
-  const list = getTagList(key)
-  if (!list.includes(val)) {
-    list.push(val)
-  }
-  if (raw === undefined) {
-    tagDrafts[key] = ''
+function toggleEquipment(item: string): void {
+  const idx = formVisibility.visible_equipment.indexOf(item)
+  if (idx >= 0) {
+    formVisibility.visible_equipment.splice(idx, 1)
+  } else if (formVisibility.visible_equipment.length < 5) {
+    formVisibility.visible_equipment.push(item)
   }
 }
 
-function removeTag(key: TagFieldKey, idx: number): void {
-  getTagList(key).splice(idx, 1)
-}
-
-function handleTagCompositionEnd(event: CompositionEvent): void {
-  lastCompositionEndAt = event.timeStamp
-}
-
-function handleTagKeydown(event: KeyboardEvent, key: TagFieldKey): void {
-  if (event.key !== 'Enter') return
-  event.preventDefault()
-  if (event.isComposing || event.keyCode === 229) return
-  if (lastCompositionEndAt !== null && Math.abs(event.timeStamp - lastCompositionEndAt) < 50) return
-  addTag(key)
-}
-
-function applyTemplate(tpl: IdentityTemplate): void {
-  if (!formName.value.trim()) {
-    formName.value = props.defaultName || '無名旅人'
-  }
-  formVisibility.race = tpl.visibility_profile.race
-  formVisibility.body_type = tpl.visibility_profile.body_type
-  formVisibility.appearance_notes = tpl.visibility_profile.appearance_notes
-  formVisibility.visible_equipment = [...tpl.visibility_profile.visible_equipment]
-  formCard.origins = [...tpl.identity_card.origins]
-  formCard.titles = [...tpl.identity_card.titles]
-  formCard.skills = [...tpl.identity_card.skills]
-  formCard.passives = [...tpl.identity_card.passives]
-  formCard.items = [...tpl.identity_card.items]
-  formCard.backstory = tpl.identity_card.backstory
+function handleTemplateChange(): void {
+  const found = APPEARANCE_TEMPLATES.find((t) => t.key === formVisibility.appearance_template)
+  formVisibility.appearance_notes = found?.notes ?? '一般長相'
 }
 
 function handleSubmit(): void {
-  const finalName = formName.value.trim() || props.defaultName || '無名旅人'
-  emit('save', {
-    name: finalName,
+  if (props.mode !== 'create') {
+    emit('close')
+    return
+  }
+  const normalized = normalizeStarTime(formStartTime)
+  const safeAge = Math.max(1, Math.floor(Number(formAge.value) || 1))
+  const tpl = APPEARANCE_TEMPLATES.find((t) => t.key === formVisibility.appearance_template)
+
+  emit('create', {
+    age: safeAge,
+    starting_star_time: normalized,
     visibility_profile: {
-      race: formVisibility.race.trim() || '人類',
-      body_type: formVisibility.body_type.trim(),
-      appearance_notes: formVisibility.appearance_notes.trim(),
+      race: formVisibility.race,
+      gender: formVisibility.gender || '未指定',
+      body_type: formVisibility.body_type || '一般體型',
+      appearance_template: formVisibility.appearance_template || 'ordinary',
+      appearance_notes: tpl?.notes ?? '一般長相',
       visible_equipment: [...formVisibility.visible_equipment],
-    },
-    identity_card: {
-      origins: [...formCard.origins],
-      titles: [...formCard.titles],
-      skills: [...formCard.skills],
-      passives: [...formCard.passives],
-      items: [...formCard.items],
-      backstory: formCard.backstory.trim(),
     },
   })
 }
@@ -249,7 +164,6 @@ watch(
       if (!dialog.open) {
         dialog.showModal()
       }
-      nameInputRef.value?.focus()
     } else if (dialog.open) {
       dialog.close()
     }
@@ -280,196 +194,117 @@ onBeforeUnmount(() => {
     @pointerdown="onPointerDown"
     @pointerup="onPointerUp"
   >
-    <form class="dialog-form" @submit.prevent="handleSubmit">
+    <!-- CREATE MODE: Whitelisted First-Impression Appearance + Mandatory Star Time & Unlimited Age -->
+    <form v-if="mode === 'create'" class="dialog-form" @submit.prevent="handleSubmit">
       <header class="dialog-head">
         <div>
-          <h1 id="character-dialog-title" class="dialog-title">
-            {{ mode === 'create' ? '✨ 建立新冒險角色' : '🪪 編輯玩家身份卡' }}
-          </h1>
+          <h1 id="character-dialog-title" class="dialog-title">✨ 建立新冒險角色（開局：無名旅人）</h1>
           <p class="dialog-subtitle">
-            不強制職業限制——自由混搭能力與背景，並在故事對話中逐步讓 NPC 認識你。
+            姓名、職業與能力皆不可手填——由故事對話自然寫出；創角僅需設定起始星歷、年齡與第一眼公開外觀，建立後唯讀鎖定。
           </p>
         </div>
         <button type="button" class="btn-close-icon" aria-label="關閉視窗" @click="requestClose">✕</button>
       </header>
 
       <div class="dialog-body">
-        <!-- Static Inspiration Templates -->
-        <section class="template-strip" aria-label="靈感範本">
-          <div class="section-label-row">
-            <span class="section-badge">✨ 一鍵靈感範本（靜態詞庫・不限混搭）</span>
-          </div>
-          <div class="template-grid">
-            <button
-              v-for="tpl in IDENTITY_TEMPLATES"
-              :key="tpl.id"
-              type="button"
-              class="template-card"
-              @click="applyTemplate(tpl)"
-            >
-              <strong>{{ tpl.label }}</strong>
-              <span>{{ tpl.subtitle }}</span>
-            </button>
-          </div>
-        </section>
+        <div class="locked-name-banner">
+          <span>🪪 開局預設身分：<strong>無名旅人</strong>（在故事中自報姓名後才會寫入身分卡與 NPC 認知）</span>
+        </div>
 
-        <!-- Public Visibility Profile -->
-        <fieldset class="card-fieldset is-public">
-          <legend>👁️ 公開外觀設定（在場 NPC 肉眼直接可見）</legend>
+        <!-- Mandatory Starting Star Time & Unlimited Age -->
+        <fieldset class="card-fieldset is-timeline">
+          <legend>📅 創角必選：起始星歷時間與角色年齡（定案後唯讀鎖定）</legend>
 
-          <div class="two-col">
+          <div class="timeline-grid">
             <div class="field-group">
-              <label for="char-name">角色名稱 <span aria-hidden="true">*</span></label>
-              <input
-                id="char-name"
-                ref="nameInputRef"
-                v-model="formName"
-                name="character_name"
-                type="text"
-                maxlength="64"
-                required
-                class="field-input"
-                placeholder="例如：亞瑟、白銀鍛造師・卡爾"
-              />
+              <label for="start-year">起始星歷年份</label>
+              <input id="start-year" v-model.number="formStartTime.year" type="number" min="1" max="999999" required class="field-input" />
             </div>
-
             <div class="field-group">
-              <label for="char-race">種族（可選建議或自填）</label>
-              <input
-                id="char-race"
-                v-model="formVisibility.race"
-                name="race"
-                type="text"
-                list="race-suggestions"
-                maxlength="64"
-                class="field-input"
-                placeholder="例如：人類、精靈、星詠混血"
-              />
-              <datalist id="race-suggestions">
-                <option v-for="r in RACE_SUGGESTIONS" :key="r" :value="r" />
-              </datalist>
+              <label for="start-month">月（1–12）</label>
+              <input id="start-month" v-model.number="formStartTime.month" type="number" min="1" max="12" required class="field-input" />
+            </div>
+            <div class="field-group">
+              <label for="start-day">日（1–30）</label>
+              <input id="start-day" v-model.number="formStartTime.day" type="number" min="1" max="30" required class="field-input" />
+            </div>
+            <div class="field-group">
+              <label for="start-hour">時（0–23）</label>
+              <input id="start-hour" v-model.number="formStartTime.hour" type="number" min="0" max="23" required class="field-input" />
+            </div>
+            <div class="field-group">
+              <label for="start-minute">分（0–59）</label>
+              <input id="start-minute" v-model.number="formStartTime.minute" type="number" min="0" max="59" required class="field-input" />
+            </div>
+            <div class="field-group">
+              <label for="char-age">角色年齡（不限上限）</label>
+              <input id="char-age" v-model.number="formAge" type="number" min="1" required class="field-input" />
             </div>
           </div>
 
-          <div class="two-col">
-            <div class="field-group">
-              <label for="char-body-type">體形</label>
-              <input
-                id="char-body-type"
-                v-model="formVisibility.body_type"
-                name="body_type"
-                type="text"
-                list="body-type-suggestions"
-                maxlength="64"
-                class="field-input"
-                placeholder="例如：高大結實、修長、嬌小靈巧"
-              />
-              <datalist id="body-type-suggestions">
-                <option v-for="b in BODY_TYPE_SUGGESTIONS" :key="b" :value="b" />
-              </datalist>
-            </div>
-
-            <div class="field-group">
-              <label for="char-appearance">外觀描述</label>
-              <input
-                id="char-appearance"
-                v-model="formVisibility.appearance_notes"
-                name="appearance_notes"
-                type="text"
-                maxlength="300"
-                class="field-input"
-                placeholder="例如：披著沾有海鹽味的舊斗篷、左手戴護腕"
-              />
-            </div>
-          </div>
-
-          <div class="field-group">
-            <label for="tag-input-visible_equipment">外顯裝備／持物（NPC 一眼看見的武器或穿戴）</label>
-            <div class="tag-input-row">
-              <input
-                id="tag-input-visible_equipment"
-                v-model="tagDrafts.visible_equipment"
-                type="text"
-                maxlength="64"
-                class="field-input"
-                placeholder="輸入外顯裝備後按 Enter…"
-                @compositionend="handleTagCompositionEnd"
-                @keydown="handleTagKeydown($event, 'visible_equipment')"
-              />
-              <button type="button" class="btn-add-tag" @click="addTag('visible_equipment')">加入</button>
-            </div>
-            <div v-if="formVisibility.visible_equipment.length" class="tag-list">
-              <span v-for="(tag, idx) in formVisibility.visible_equipment" :key="tag" class="tag-chip is-public">
-                {{ tag }}
-                <button type="button" class="tag-remove" :aria-label="`移除 ${tag}`" @click="removeTag('visible_equipment', idx)">×</button>
-              </span>
-            </div>
-            <div class="suggestion-row">
-              <span class="suggestion-label">靈感：</span>
-              <button
-                v-for="sug in TAG_INSPIRATIONS.visible_equipment"
-                :key="sug"
-                type="button"
-                class="suggestion-chip"
-                @click="addTag('visible_equipment', sug)"
-              >
-                + {{ sug }}
-              </button>
-            </div>
+          <div class="timeline-preview">
+            <span>📅 起始時刻：<strong>{{ previewStartBanner }}</strong>（{{ getTimeOfDay(formStartTime.hour) }} · {{ getSeason(formStartTime.month) }}季）</span>
+            <span>🕰️ 系統反推出生星歷：<strong>星歷 {{ previewBirthYear }} 年</strong>（真實年齡對 NPC 隱藏，僅供旁觀猜測）</span>
           </div>
         </fieldset>
 
-        <!-- Private 5-Category Identity Card -->
-        <fieldset class="card-fieldset is-private">
-          <legend>🔒 身份卡 5 大分類（隱藏設定・須親口告知或轉述後 NPC 才知曉）</legend>
+        <!-- Whitelisted First-Impression Appearance -->
+        <fieldset class="card-fieldset is-public">
+          <legend>👁️ 公開外觀白名單範本（NPC 第一眼肉眼可見，預設一般長相）</legend>
 
-          <div v-for="sec in CARD_SECTIONS" :key="sec.key" class="field-group">
-            <label :for="`tag-input-${sec.key}`">{{ sec.label }}</label>
-            <span class="field-hint">{{ sec.hint }}</span>
-            <div class="tag-input-row">
-              <input
-                :id="`tag-input-${sec.key}`"
-                v-model="tagDrafts[sec.key]"
-                type="text"
-                maxlength="64"
+          <div class="two-col">
+            <div class="field-group">
+              <label for="char-appearance-tpl">外貌風格</label>
+              <select
+                id="char-appearance-tpl"
+                v-model="formVisibility.appearance_template"
                 class="field-input"
-                :placeholder="sec.placeholder"
-                @compositionend="handleTagCompositionEnd"
-                @keydown="handleTagKeydown($event, sec.key)"
-              />
-              <button type="button" class="btn-add-tag" @click="addTag(sec.key)">加入</button>
-            </div>
-            <div v-if="formCard[sec.key].length" class="tag-list">
-              <span v-for="(tag, idx) in formCard[sec.key]" :key="tag" class="tag-chip">
-                {{ tag }}
-                <button type="button" class="tag-remove" :aria-label="`移除 ${tag}`" @click="removeTag(sec.key, idx)">×</button>
-              </span>
-            </div>
-            <div class="suggestion-row">
-              <span class="suggestion-label">推薦：</span>
-              <button
-                v-for="sug in TAG_INSPIRATIONS[sec.key]"
-                :key="sug"
-                type="button"
-                class="suggestion-chip"
-                @click="addTag(sec.key, sug)"
+                @change="handleTemplateChange"
               >
-                + {{ sug }}
-              </button>
+                <option v-for="tpl in APPEARANCE_TEMPLATES" :key="tpl.key" :value="tpl.key">
+                  {{ tpl.label }}
+                </option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="char-race">種族</label>
+              <select id="char-race" v-model="formVisibility.race" class="field-input">
+                <option v-for="r in RACE_WHITELIST" :key="r" :value="r">{{ r }}</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="two-col">
+            <div class="field-group">
+              <label for="char-gender">外顯性別</label>
+              <select id="char-gender" v-model="formVisibility.gender" class="field-input">
+                <option v-for="g in GENDER_WHITELIST" :key="g" :value="g">{{ g }}</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="char-body-type">體形</label>
+              <select id="char-body-type" v-model="formVisibility.body_type" class="field-input">
+                <option v-for="b in BODY_TYPE_WHITELIST" :key="b" :value="b">{{ b }}</option>
+              </select>
             </div>
           </div>
 
           <div class="field-group">
-            <label for="char-backstory">5. 旅人小傳（1～2 句自由故事）</label>
-            <textarea
-              id="char-backstory"
-              v-model="formCard.backstory"
-              name="backstory"
-              rows="2"
-              maxlength="1000"
-              class="field-input field-textarea"
-              placeholder="寫下你的來歷、目標，或是刻意隱瞞的過去…"
-            ></textarea>
+            <span class="field-label-text">外顯初始行裝（最多 5 項，NPC 肉眼可見）</span>
+            <div class="equip-grid">
+              <button
+                v-for="eq in VISIBLE_EQUIPMENT_WHITELIST"
+                :key="eq"
+                type="button"
+                class="equip-chip"
+                :class="{ selected: formVisibility.visible_equipment.includes(eq) }"
+                @click="toggleEquipment(eq)"
+              >
+                {{ formVisibility.visible_equipment.includes(eq) ? '✓ ' : '+ ' }}{{ eq }}
+              </button>
+            </div>
           </div>
         </fieldset>
       </div>
@@ -477,10 +312,173 @@ onBeforeUnmount(() => {
       <footer class="dialog-foot">
         <button type="button" class="btn-cancel" @click="requestClose">取消</button>
         <button type="submit" class="btn-save" :disabled="saving">
-          {{ saving ? '儲存中…' : mode === 'create' ? '建立並啟用角色' : '儲存身份卡' }}
+          {{ saving ? '建立中…' : '鎖定創角並啟用' }}
         </button>
       </footer>
     </form>
+
+    <!-- VIEW MODE: 100% Read-Only Character Sheet & Append-Only Star Calendar History -->
+    <div v-else class="dialog-form">
+      <header class="dialog-head">
+        <div>
+          <h1 id="character-dialog-title" class="dialog-title">
+            🪪 玩家身份卡（唯讀・純故事驅動）
+          </h1>
+          <p class="dialog-subtitle">
+            身份卡採只增不刪原則，所有能力、稱號與名字皆隨冒險對話寫入並壓上星歷時間，無法手動修改。
+          </p>
+        </div>
+        <button type="button" class="btn-close-icon" aria-label="關閉視窗" @click="requestClose">✕</button>
+      </header>
+
+      <div v-if="character" class="dialog-body">
+        <section class="card-fieldset is-timeline">
+          <div class="ro-title-row">
+            <strong class="ro-name">{{ character.name }}</strong>
+            <span class="ro-lock-badge">🔒 唯讀鎖定</span>
+          </div>
+          <div class="ro-meta-grid">
+            <div class="ro-stat">
+              <span class="ro-stat-label">當前星歷時間</span>
+              <strong>{{ formatStarTimeShort(character.current_star_time) }}</strong>
+            </div>
+            <div class="ro-stat">
+              <span class="ro-stat-label">起始星歷時間</span>
+              <strong>{{ formatStarTimeShort(character.starting_star_time) }}</strong>
+            </div>
+            <div class="ro-stat">
+              <span class="ro-stat-label">當前年齡 / 出生星歷</span>
+              <strong>{{ character.age ?? 20 }} 歲（星歷 {{ character.birth_star_year ?? 1080 }} 年生）</strong>
+            </div>
+          </div>
+        </section>
+
+        <section class="card-fieldset is-public">
+          <h2 class="ro-section-heading">👁️ 公開外觀（NPC 第一眼可見）</h2>
+          <p class="ro-appearance-line">
+            {{ character.visibility_profile.race || '人類' }}
+            <template v-if="character.visibility_profile.gender && character.visibility_profile.gender !== '未指定'">
+              · {{ character.visibility_profile.gender }}
+            </template>
+            <template v-if="character.visibility_profile.body_type">
+              · {{ character.visibility_profile.body_type }}
+            </template>
+            · {{ character.visibility_profile.appearance_notes || '一般長相' }}
+          </p>
+          <div v-if="character.visibility_profile.visible_equipment.length" class="tag-list">
+            <span v-for="eq in character.visibility_profile.visible_equipment" :key="eq" class="tag-chip is-public">
+              {{ eq }}
+            </span>
+          </div>
+        </section>
+
+        <section class="card-fieldset">
+          <h2 class="ro-section-heading">📜 故事累積身份卡（只增不刪・矛盾標記懷疑）</h2>
+
+          <div class="ro-card-groups">
+            <div class="ro-group">
+              <span class="ro-group-label">身分與出身</span>
+              <div class="tag-list">
+                <span
+                  v-for="item in character.identity_card.origins"
+                  :key="`o-${item}`"
+                  class="tag-chip"
+                  :class="{ 'is-suspected': isSuspected('origins', item) }"
+                >
+                  {{ item }}
+                  <em v-if="isSuspected('origins', item)" class="suspected-badge">懷疑</em>
+                </span>
+                <span v-if="!character.identity_card.origins.length" class="ro-empty">無</span>
+              </div>
+            </div>
+
+            <div class="ro-group">
+              <span class="ro-group-label">稱號與名號</span>
+              <div class="tag-list">
+                <span
+                  v-for="item in character.identity_card.titles"
+                  :key="`t-${item}`"
+                  class="tag-chip"
+                  :class="{ 'is-suspected': isSuspected('titles', item) || isSuspected('name', item) }"
+                >
+                  {{ item }}
+                  <em v-if="isSuspected('titles', item) || isSuspected('name', item)" class="suspected-badge">懷疑</em>
+                </span>
+                <span v-if="!character.identity_card.titles.length" class="ro-empty">尚未於故事中顯露名號</span>
+              </div>
+            </div>
+
+            <div class="ro-group">
+              <span class="ro-group-label">武技與魔法</span>
+              <div class="tag-list">
+                <span
+                  v-for="item in character.identity_card.skills"
+                  :key="`s-${item}`"
+                  class="tag-chip"
+                  :class="{ 'is-suspected': isSuspected('skills', item) }"
+                >
+                  {{ item }}
+                  <em v-if="isSuspected('skills', item)" class="suspected-badge">懷疑</em>
+                </span>
+                <span v-if="!character.identity_card.skills.length" class="ro-empty">尚未在故事中展現能力</span>
+              </div>
+            </div>
+
+            <div class="ro-group">
+              <span class="ro-group-label">被動特質</span>
+              <div class="tag-list">
+                <span
+                  v-for="item in character.identity_card.passives"
+                  :key="`p-${item}`"
+                  class="tag-chip"
+                  :class="{ 'is-suspected': isSuspected('passives', item) }"
+                >
+                  {{ item }}
+                  <em v-if="isSuspected('passives', item)" class="suspected-badge">懷疑</em>
+                </span>
+                <span v-if="!character.identity_card.passives.length" class="ro-empty">無</span>
+              </div>
+            </div>
+
+            <div class="ro-group">
+              <span class="ro-group-label">隨身行囊</span>
+              <div class="tag-list">
+                <span
+                  v-for="item in character.identity_card.items"
+                  :key="`i-${item}`"
+                  class="tag-chip"
+                  :class="{ 'is-suspected': isSuspected('items', item) }"
+                >
+                  {{ item }}
+                </span>
+                <span v-if="!character.identity_card.items.length" class="ro-empty">無</span>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="character.card_history?.length" class="ro-history-box">
+            <span class="ro-group-label">🕰️ 星歷異動軌跡（Append-Only）</span>
+            <ul class="ro-history-list">
+              <li
+                v-for="entry in character.card_history"
+                :key="entry.id"
+                class="ro-history-item"
+                :class="{ 'is-suspected': entry.suspected }"
+              >
+                <time class="ro-hist-time">{{ formatStarTimeShort(entry.star_time) }}</time>
+                <span class="ro-hist-field">{{ entry.field }}</span>
+                <span class="ro-hist-val">{{ entry.value }}</span>
+                <span v-if="entry.suspected" class="suspected-badge">懷疑／未確認</span>
+              </li>
+            </ul>
+          </div>
+        </section>
+      </div>
+
+      <footer class="dialog-foot">
+        <button type="button" class="btn-save" @click="requestClose">關閉</button>
+      </footer>
+    </div>
   </dialog>
 </template>
 
@@ -526,14 +524,15 @@ onBeforeUnmount(() => {
 .dialog-title {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: 1.18rem;
+  font-size: 1.15rem;
   color: var(--accent-gold);
 }
 
 .dialog-subtitle {
-  margin: 0.2rem 0 0;
+  margin: 0.25rem 0 0;
   font-size: 0.8rem;
   color: var(--text-muted);
+  line-height: 1.4;
 }
 
 .btn-close-icon {
@@ -552,54 +551,15 @@ onBeforeUnmount(() => {
   padding: 1.1rem 1.35rem;
   display: flex;
   flex-direction: column;
-  gap: 1.05rem;
+  gap: 1rem;
 }
 
-.template-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.section-badge {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--accent-gold);
-}
-
-.template-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11.5rem, 1fr));
-  gap: 0.55rem;
-}
-
-.template-card {
-  text-align: left;
-  padding: 0.6rem 0.75rem;
-  border-radius: 0.65rem;
-  border: 1px solid rgba(214, 168, 86, 0.28);
-  background: rgba(214, 168, 86, 0.07);
-  cursor: pointer;
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
-  transition: border-color 0.2s, background 0.2s;
-}
-
-.template-card:hover {
-  border-color: var(--accent-gold);
-  background: rgba(214, 168, 86, 0.15);
-}
-
-.template-card strong {
-  font-size: 0.82rem;
-  color: var(--text-parchment);
-}
-
-.template-card span {
-  font-size: 0.72rem;
-  color: var(--text-muted);
-  line-height: 1.35;
+.locked-name-banner {
+  padding: 0.65rem 0.9rem;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(214, 168, 86, 0.35);
+  background: rgba(214, 168, 86, 0.08);
+  font-size: 0.83rem;
 }
 
 .card-fieldset {
@@ -618,6 +578,11 @@ onBeforeUnmount(() => {
   background: rgba(76, 201, 240, 0.04);
 }
 
+.card-fieldset.is-timeline {
+  border-color: rgba(214, 168, 86, 0.44);
+  background: rgba(214, 168, 86, 0.05);
+}
+
 .card-fieldset legend {
   padding: 0 0.45rem;
   font-size: 0.84rem;
@@ -627,6 +592,24 @@ onBeforeUnmount(() => {
 
 .card-fieldset.is-public legend {
   color: var(--accent-arcane);
+}
+
+.timeline-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(7.2rem, 1fr));
+  gap: 0.6rem;
+}
+
+.timeline-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.28rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.6rem;
+  background: rgba(12, 10, 18, 0.7);
+  border: 1px dashed rgba(214, 168, 86, 0.35);
+  font-size: 0.8rem;
+  color: var(--text-parchment);
 }
 
 .two-col {
@@ -641,60 +624,139 @@ onBeforeUnmount(() => {
   gap: 0.3rem;
 }
 
-.field-group label {
-  font-size: 0.82rem;
+.field-group label,
+.field-label-text {
+  font-size: 0.8rem;
   font-weight: 600;
   color: var(--text-parchment);
 }
 
-.field-hint {
-  font-size: 0.73rem;
-  color: var(--text-muted);
-}
-
 .field-input {
   width: 100%;
-  padding: 0.52rem 0.72rem;
-  min-height: 2.5rem;
+  padding: 0.5rem 0.7rem;
+  min-height: 2.4rem;
   border-radius: 0.55rem;
   border: 1px solid rgba(214, 168, 86, 0.3);
   background: rgba(10, 8, 14, 0.92);
-  font-size: 0.9rem;
+  color: var(--text-parchment);
+  font-size: 0.88rem;
 }
 
-.field-textarea {
-  resize: vertical;
-  min-height: 4rem;
+.field-input:user-invalid {
+  border-color: #ef6f6c;
 }
 
-.tag-input-row {
+.equip-grid {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.45rem;
 }
 
-.btn-add-tag {
-  padding: 0 0.85rem;
-  border-radius: 0.55rem;
-  border: 1px solid var(--border-gold);
-  background: rgba(214, 168, 86, 0.16);
-  color: var(--text-parchment);
-  font-size: 0.82rem;
+.equip-chip {
+  padding: 0.32rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(76, 201, 240, 0.35);
+  background: rgba(76, 201, 240, 0.06);
+  color: #bde8f7;
+  font-size: 0.78rem;
   cursor: pointer;
-  flex-shrink: 0;
+}
+
+.equip-chip.selected {
+  border-color: var(--accent-arcane);
+  background: rgba(76, 201, 240, 0.22);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.ro-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.ro-name {
+  font-size: 1.15rem;
+  font-family: var(--font-serif);
+  color: var(--accent-gold);
+}
+
+.ro-lock-badge {
+  font-size: 0.74rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 168, 86, 0.38);
+  background: rgba(214, 168, 86, 0.12);
+  color: var(--accent-gold);
+}
+
+.ro-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: 0.65rem;
+}
+
+.ro-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.55rem 0.7rem;
+  border-radius: 0.6rem;
+  background: rgba(12, 10, 18, 0.6);
+  font-size: 0.82rem;
+}
+
+.ro-stat-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.ro-section-heading {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--accent-gold);
+}
+
+.ro-appearance-line {
+  margin: 0;
+  font-size: 0.88rem;
+}
+
+.ro-card-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.ro-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.ro-group-label {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.ro-empty {
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.42);
 }
 
 .tag-list {
   display: flex;
   flex-wrap: wrap;
   gap: 0.4rem;
-  margin-top: 0.15rem;
 }
 
 .tag-chip {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  padding: 0.22rem 0.58rem;
+  padding: 0.22rem 0.6rem;
   border-radius: 999px;
   font-size: 0.78rem;
   background: rgba(214, 168, 86, 0.16);
@@ -708,46 +770,65 @@ onBeforeUnmount(() => {
   color: #cff2ff;
 }
 
-.tag-remove {
-  border: 0;
-  background: transparent;
-  color: inherit;
-  cursor: pointer;
-  padding: 0 0.15rem;
-  font-size: 0.9rem;
-  line-height: 1;
-  opacity: 0.8;
+.tag-chip.is-suspected,
+.ro-history-item.is-suspected {
+  filter: grayscale(100%);
+  opacity: 0.68;
+  border-style: dashed;
+  background: rgba(160, 160, 160, 0.14);
+  border-color: rgba(180, 180, 180, 0.45);
+  color: #c8c8c8;
 }
 
-.tag-remove:hover {
-  opacity: 1;
+.suspected-badge {
+  font-style: normal;
+  font-size: 0.68rem;
+  padding: 0.06rem 0.35rem;
+  border-radius: 0.3rem;
+  background: rgba(255, 255, 255, 0.14);
+  color: #e0e0e0;
 }
 
-.suggestion-row {
+.ro-history-box {
+  margin-top: 0.35rem;
+  padding-top: 0.65rem;
+  border-top: 1px dashed rgba(214, 168, 86, 0.25);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.ro-history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.ro-history-item {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.32rem;
+  gap: 0.45rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.5rem;
+  background: rgba(12, 10, 18, 0.6);
+  border: 1px solid rgba(214, 168, 86, 0.18);
+  font-size: 0.78rem;
 }
 
-.suggestion-label {
+.ro-hist-time {
+  color: var(--accent-gold);
+  font-variant-numeric: tabular-nums;
+}
+
+.ro-hist-field {
+  padding: 0.05rem 0.38rem;
+  border-radius: 0.3rem;
+  background: rgba(214, 168, 86, 0.15);
   font-size: 0.72rem;
-  color: var(--text-muted);
-}
-
-.suggestion-chip {
-  padding: 0.14rem 0.5rem;
-  border-radius: 999px;
-  border: 1px dashed rgba(214, 168, 86, 0.35);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 0.72rem;
-  cursor: pointer;
-}
-
-.suggestion-chip:hover {
-  color: var(--text-parchment);
-  border-color: var(--accent-gold);
 }
 
 .dialog-foot {
