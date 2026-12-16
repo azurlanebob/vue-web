@@ -10,5 +10,6 @@
       "pattern": "app-uat.azurlane.uk",
       "custom_domain": true
     }
-  ]
+  ],
+  "previews": {}
 }
