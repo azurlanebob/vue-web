@@ -90,12 +90,12 @@ onMounted(() => {
       <p class="realm-kicker">STORING · 劍與魔法之境</p>
       <h1 id="guild-title" class="guild-title">Storing 冒險者公會</h1>
       <p class="guild-subtitle">
-        踏入港邊酒館與多變的奇幻大陸——選擇你的種族與職業，在風起轉涼的黃昏裡，與活生生的多位 AI 冒險夥伴及旁白共同譜寫篇章。
+        踏入港邊酒館與多變的奇幻大陸——不再受限於單一職業，建立你的多角色身份卡，在風起轉涼的黃昏裡與活生生的多位 AI 冒險夥伴共同譜寫篇章。
       </p>
 
       <ul class="feature-pills" aria-label="世界特色">
-        <li>⚔️ 劍士・魔導師・遊俠・聖騎士</li>
-        <li>🧝 人類・精靈・矮人・獸人</li>
+        <li>🪪 自由混搭身份卡（聖光・打鐵・劍術並存）</li>
+        <li>🎭 多角色切換與 NPC 獨立情報認知</li>
         <li>🌩️ 動態天氣與多 NPC 即時串流</li>
       </ul>
 

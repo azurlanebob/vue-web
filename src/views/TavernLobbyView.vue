@@ -1,21 +1,42 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import CharacterCardModal from '@/components/CharacterCardModal.vue'
 import { useAuth } from '@/composables/useAuth'
+import { useCharacters } from '@/composables/useCharacters'
 import {
-  CLASSES,
-  RACES,
+  KNOWLEDGE_CATEGORY_LABELS,
+  KNOWLEDGE_SOURCE_LABELS,
   TAVERN_NPCS,
   type ChatMessageItem,
-  type ClassId,
+  type IdentityCard,
+  type KnowledgeFactCategory,
+  type KnowledgeSourceType,
   type LLMStatusSnapshot,
-  type RaceId,
+  type NpcCharacterKnowledge,
   type SceneSnapshot,
+  type VisibilityProfile,
   type WSEventPayload,
 } from '@/types/rpg'
 
 const router = useRouter()
-const { user, updateCharacterBuild, logout } = useAuth()
+const { user, logout } = useAuth()
+const {
+  characters,
+  activeCharacter,
+  activeCharacterId,
+  npcKnowledge,
+  loadingCharacters,
+  savingCharacter,
+  apiSynced,
+  characterError,
+  loadCharacters,
+  createCharacter,
+  updateCharacter,
+  activateCharacter,
+  recordNpcKnowledge,
+  removeNpcKnowledge,
+} = useCharacters()
 
 const wsBaseUrl = (import.meta.env.VITE_WS_BASE_URL as string) || 'wss://ws-uat.azurlane.uk'
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string) || 'https://api-uat.azurlane.uk'
@@ -75,21 +96,132 @@ let lastCompositionEndAt: number | null = null
 let socket: WebSocket | null = null
 let reconnectTimer: number | null = null
 
-const currentRace = computed({
-  get: () => user.value?.race ?? 'human',
-  set: (val: RaceId) => updateCharacterBuild(val, currentClass.value),
+const cardModalOpen = ref(false)
+const cardModalMode = ref<'edit' | 'create'>('edit')
+const expandedNpcId = ref<string | null>(null)
+const knowledgeDraft = reactive<{
+  fact_category: KnowledgeFactCategory
+  fact_content: string
+  source_type: KnowledgeSourceType
+  source_actor_name: string
+}>({
+  fact_category: 'skill',
+  fact_content: '',
+  source_type: 'self_disclosed',
+  source_actor_name: '',
 })
 
-const currentClass = computed({
-  get: () => user.value?.rpgClass ?? 'swordsman',
-  set: (val: ClassId) => updateCharacterBuild(currentRace.value, val),
+const adventurerName = computed(() => activeCharacter.value?.name || user.value?.name || '無名旅人')
+
+const adventurerSummary = computed(() => {
+  const c = activeCharacter.value
+  if (!c) return '人類 · 旅人'
+  const race = c.visibility_profile.race || '人類'
+  const badge = c.identity_card.titles[0] || c.identity_card.origins[0] || '旅人'
+  return `${race} · ${badge}`
 })
 
 const adventurerTitle = computed(() => {
-  const raceLabel = RACES.find((r) => r.id === currentRace.value)?.label ?? '人類'
-  const classObj = CLASSES.find((c) => c.id === currentClass.value)
-  return `${user.value?.name ?? '旅人'}（${raceLabel}・${classObj?.label ?? '劍士'}）`
+  const c = activeCharacter.value
+  if (!c) return adventurerName.value
+  const origin = c.identity_card.titles[0] || c.identity_card.origins[0] || '旅人'
+  return `${c.name}（${origin}）`
 })
+
+const hiddenTagsSummary = computed(() => {
+  const card = activeCharacter.value?.identity_card
+  if (!card) return []
+  return [
+    ...card.origins.map((t) => ({ group: '身分', text: t })),
+    ...card.titles.map((t) => ({ group: '稱號', text: t })),
+    ...card.skills.map((t) => ({ group: '能力', text: t })),
+    ...card.passives.map((t) => ({ group: '特質', text: t })),
+    ...card.items.map((t) => ({ group: '行囊', text: t })),
+  ]
+})
+
+function openEditCardModal(): void {
+  cardModalMode.value = 'edit'
+  cardModalOpen.value = true
+}
+
+function openCreateCardModal(): void {
+  cardModalMode.value = 'create'
+  cardModalOpen.value = true
+}
+
+async function handleSaveCard(payload: {
+  name: string
+  visibility_profile: VisibilityProfile
+  identity_card: IdentityCard
+}): Promise<void> {
+  if (cardModalMode.value === 'create') {
+    const created = await createCharacter(payload)
+    if (created) {
+      cardModalOpen.value = false
+    }
+    return
+  }
+
+  const target = activeCharacter.value
+  if (!target) return
+  const updated = await updateCharacter(target.id, payload)
+  if (updated) {
+    cardModalOpen.value = false
+  }
+}
+
+function handleSwitchCharacter(event: Event): void {
+  const select = event.target as HTMLSelectElement
+  if (select.value) {
+    void activateCharacter(select.value)
+  }
+}
+
+function knowledgeForNpc(npcId: string): NpcCharacterKnowledge[] {
+  return npcKnowledge.value.filter((k) => k.npc_id === npcId)
+}
+
+function toggleNpcKnowledge(npcId: string): void {
+  if (expandedNpcId.value === npcId) {
+    expandedNpcId.value = null
+    return
+  }
+  expandedNpcId.value = npcId
+  if (!knowledgeDraft.source_actor_name) {
+    knowledgeDraft.source_actor_name = adventurerName.value
+  }
+}
+
+async function submitNpcKnowledge(npcId: string): Promise<void> {
+  const charId = activeCharacter.value?.id
+  const content = knowledgeDraft.fact_content.trim()
+  if (!charId || !content) return
+
+  const ok = await recordNpcKnowledge(charId, {
+    npc_id: npcId,
+    fact_category: knowledgeDraft.fact_category,
+    fact_content: content,
+    source_type: knowledgeDraft.source_type,
+    source_actor_name: knowledgeDraft.source_actor_name.trim() || adventurerName.value,
+    room_id: currentRoomId.value,
+  })
+  if (ok) {
+    knowledgeDraft.fact_content = ''
+  }
+}
+
+function formatLearnedAt(iso: string): string {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return d.toLocaleString('zh-TW', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  })
+}
 
 const weatherThemeClass = computed(() => {
   const w = scene.value.weather
@@ -260,6 +392,8 @@ function sendChatMessage(): void {
       type: 'user.message',
       sender_id: user.value?.sub ?? 'player-1',
       sender_name: adventurerTitle.value,
+      character_id: activeCharacter.value?.id ?? '',
+      visibility_profile: activeCharacter.value?.visibility_profile,
       content: text,
     }),
   )
@@ -377,6 +511,7 @@ onMounted(() => {
     const invokerPolyfillUrl = 'https://esm.run/invokers-polyfill'
     void import(/* @vite-ignore */ invokerPolyfillUrl)
   }
+  void loadCharacters()
   void fetchLLMStatus()
   connectWebSocket(currentRoomId.value)
 })
@@ -460,8 +595,8 @@ onBeforeUnmount(() => {
       <div class="adventurer-bar" v-if="user">
         <img v-if="user.picture" :src="user.picture" :alt="user.name" class="user-avatar" referrerpolicy="no-referrer" />
         <div class="user-meta">
-          <span class="user-name">{{ user.name }}</span>
-          <span class="user-role">{{ RACES.find((r) => r.id === currentRace)?.label }}・{{ CLASSES.find((c) => c.id === currentClass)?.label }}</span>
+          <span class="user-name">{{ adventurerName }}</span>
+          <span class="user-role">{{ adventurerSummary }}</span>
         </div>
         <button type="button" class="btn-logout" @click="handleSignOut">離開公會</button>
       </div>
@@ -472,20 +607,68 @@ onBeforeUnmount(() => {
       <!-- Left Column: Character Sheet, Rooms & Active NPCs -->
       <aside class="panel left-panel" aria-label="冒險者與在場角色">
         <section class="panel-block">
-          <h2 class="panel-heading">🛡️ 你的冒險者身分</h2>
-          <div class="select-grid">
-            <label class="field-label">
-              <span>種族</span>
-              <select v-model="currentRace" class="rpg-select">
-                <option v-for="r in RACES" :key="r.id" :value="r.id">{{ r.label }}（{{ r.trait }}）</option>
-              </select>
-            </label>
-            <label class="field-label">
-              <span>職業</span>
-              <select v-model="currentClass" class="rpg-select">
-                <option v-for="c in CLASSES" :key="c.id" :value="c.id">{{ c.emblem }} {{ c.label }}</option>
-              </select>
-            </label>
+          <div class="panel-head-row">
+            <h2 class="panel-heading">🪪 玩家身份卡</h2>
+            <button type="button" class="btn-mini-action" @click="openCreateCardModal">＋ 新角色</button>
+          </div>
+
+          <div class="character-switcher">
+            <label for="character-select" class="visually-hidden">切換當前扮演角色</label>
+            <select
+              id="character-select"
+              class="rpg-select"
+              :value="activeCharacterId"
+              :disabled="loadingCharacters || characters.length === 0"
+              @change="handleSwitchCharacter"
+            >
+              <option v-for="char in characters" :key="char.id" :value="char.id">
+                {{ char.name }}（{{ char.visibility_profile.race || '人類' }}）
+              </option>
+            </select>
+          </div>
+
+          <div v-if="activeCharacter" class="identity-preview-card">
+            <div class="preview-header">
+              <div>
+                <strong class="preview-name">{{ activeCharacter.name }}</strong>
+                <span class="preview-sub">
+                  {{ activeCharacter.visibility_profile.race || '人類' }}
+                  <template v-if="activeCharacter.visibility_profile.body_type"> · {{ activeCharacter.visibility_profile.body_type }}</template>
+                </span>
+              </div>
+              <button type="button" class="btn-edit-card" @click="openEditCardModal">編輯身份卡</button>
+            </div>
+
+            <div class="preview-zone">
+              <span class="zone-label is-public">👁️ 公開外觀（NPC 肉眼可見）</span>
+              <p v-if="activeCharacter.visibility_profile.appearance_notes" class="zone-note">
+                {{ activeCharacter.visibility_profile.appearance_notes }}
+              </p>
+              <div v-if="activeCharacter.visibility_profile.visible_equipment.length" class="mini-tags">
+                <span v-for="eq in activeCharacter.visibility_profile.visible_equipment" :key="eq" class="mini-tag is-public">
+                  {{ eq }}
+                </span>
+              </div>
+              <p v-else-if="!activeCharacter.visibility_profile.appearance_notes" class="zone-empty">
+                尚未設定外觀特徵與外顯裝備
+              </p>
+            </div>
+
+            <div class="preview-zone">
+              <span class="zone-label is-private">🔒 身份與能力（隱藏設定）</span>
+              <div v-if="hiddenTagsSummary.length" class="mini-tags">
+                <span v-for="item in hiddenTagsSummary.slice(0, 8)" :key="`${item.group}-${item.text}`" class="mini-tag">
+                  <em>{{ item.group }}</em> {{ item.text }}
+                </span>
+                <span v-if="hiddenTagsSummary.length > 8" class="mini-more">+{{ hiddenTagsSummary.length - 8 }} 項</span>
+              </div>
+              <p v-else class="zone-empty">極簡旅人狀態——在聊天中慢慢寫下你的故事吧</p>
+              <p v-if="activeCharacter.identity_card.backstory" class="zone-backstory">
+                {{ activeCharacter.identity_card.backstory }}
+              </p>
+            </div>
+
+            <p v-if="characterError" class="sync-hint">{{ characterError }}</p>
           </div>
         </section>
 
@@ -515,14 +698,87 @@ onBeforeUnmount(() => {
               class="npc-card"
               :class="{ speaking: activeSpeakerId === npc.id }"
             >
-              <img :src="npc.avatar" :alt="npc.name" class="npc-avatar" />
-              <div class="npc-info">
-                <div class="npc-title-row">
-                  <strong>{{ npc.name }}</strong>
-                  <span v-if="activeSpeakerId === npc.id" class="speaking-tag">詠唱回覆中…</span>
+              <div class="npc-main-row">
+                <img :src="npc.avatar" :alt="npc.name" class="npc-avatar" />
+                <div class="npc-info">
+                  <div class="npc-title-row">
+                    <strong>{{ npc.name }}</strong>
+                    <span v-if="activeSpeakerId === npc.id" class="speaking-tag">詠唱回覆中…</span>
+                  </div>
+                  <span class="npc-tags">{{ npc.race }} · {{ npc.rpgClass }}</span>
+                  <p class="npc-bio">{{ npc.bio }}</p>
                 </div>
-                <span class="npc-tags">{{ npc.race }} · {{ npc.rpgClass }}</span>
-                <p class="npc-bio">{{ npc.bio }}</p>
+              </div>
+
+              <div class="npc-knowledge-bar">
+                <button
+                  type="button"
+                  class="btn-knowledge-toggle"
+                  :aria-expanded="expandedNpcId === npc.id"
+                  @click="toggleNpcKnowledge(npc.id)"
+                >
+                  <span>🧠 對你的已知情報（{{ knowledgeForNpc(npc.id).length }}）</span>
+                  <span>{{ expandedNpcId === npc.id ? '收起 ▲' : '查看 ▼' }}</span>
+                </button>
+
+                <div v-if="expandedNpcId === npc.id" class="npc-knowledge-drawer">
+                  <ul v-if="knowledgeForNpc(npc.id).length" class="knowledge-list">
+                    <li v-for="fact in knowledgeForNpc(npc.id)" :key="fact.id" class="knowledge-item">
+                      <div class="knowledge-meta">
+                        <span class="k-cat">{{ KNOWLEDGE_CATEGORY_LABELS[fact.fact_category] ?? fact.fact_category }}</span>
+                        <span class="k-src">{{ KNOWLEDGE_SOURCE_LABELS[fact.source_type] ?? fact.source_type }} · {{ fact.source_actor_name }}</span>
+                        <time class="k-time">{{ formatLearnedAt(fact.learned_at) }}</time>
+                        <button
+                          type="button"
+                          class="k-del"
+                          aria-label="刪除此情報"
+                          @click="activeCharacter && removeNpcKnowledge(activeCharacter.id, fact.id)"
+                        >
+                          ×
+                        </button>
+                      </div>
+                      <p class="k-content">{{ fact.fact_content }}</p>
+                    </li>
+                  </ul>
+                  <p v-else class="knowledge-empty">
+                    {{ npc.name }} 目前只看得到你的公開外觀，尚未得知任何隱藏能力或秘密。
+                  </p>
+
+                  <form v-if="apiSynced && activeCharacter" class="knowledge-add-form" @submit.prevent="submitNpcKnowledge(npc.id)">
+                    <div class="k-form-row">
+                      <select v-model="knowledgeDraft.fact_category" class="k-select" aria-label="情報分類">
+                        <option value="identity">身分／稱號</option>
+                        <option value="skill">武技／魔法</option>
+                        <option value="passive">被動特質</option>
+                        <option value="equipment">物品／裝備</option>
+                        <option value="story">背景故事</option>
+                      </select>
+                      <select v-model="knowledgeDraft.source_type" class="k-select" aria-label="情報來源">
+                        <option value="self_disclosed">親口告知</option>
+                        <option value="heard_from_player">玩家轉述</option>
+                        <option value="heard_from_npc">NPC 轉述</option>
+                        <option value="observed">現場目擊</option>
+                      </select>
+                    </div>
+                    <input
+                      v-model="knowledgeDraft.source_actor_name"
+                      type="text"
+                      maxlength="120"
+                      class="k-input"
+                      placeholder="來源對象名稱（例如：本人或轉述者）"
+                    />
+                    <div class="k-form-submit-row">
+                      <input
+                        v-model="knowledgeDraft.fact_content"
+                        type="text"
+                        maxlength="255"
+                        class="k-input"
+                        placeholder="記錄 NPC 得知的情報（例如：會打鐵）"
+                      />
+                      <button type="submit" class="k-btn-add" :disabled="!knowledgeDraft.fact_content.trim()">記錄</button>
+                    </div>
+                  </form>
+                </div>
               </div>
             </article>
           </div>
@@ -708,6 +964,15 @@ onBeforeUnmount(() => {
         </section>
       </aside>
     </div>
+    <CharacterCardModal
+      :open="cardModalOpen"
+      :mode="cardModalMode"
+      :character="activeCharacter"
+      :saving="savingCharacter"
+      :default-name="user?.name || '無名旅人'"
+      @close="cardModalOpen = false"
+      @save="handleSaveCard"
+    />
   </div>
 </template>
 
@@ -963,12 +1228,289 @@ onBeforeUnmount(() => {
 
 .npc-card {
   display: flex;
-  gap: 0.7rem;
+  flex-direction: column;
+  gap: 0.55rem;
   padding: 0.65rem;
   border-radius: 0.75rem;
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(13, 10, 18, 0.7);
   transition: border-color 0.25s, box-shadow 0.25s;
+}
+
+.npc-main-row {
+  display: flex;
+  gap: 0.7rem;
+}
+
+.panel-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.55rem;
+}
+
+.panel-head-row .panel-heading {
+  margin: 0;
+}
+
+.btn-mini-action,
+.btn-edit-card {
+  padding: 0.26rem 0.6rem;
+  border-radius: 0.48rem;
+  border: 1px solid var(--border-gold);
+  background: rgba(214, 168, 86, 0.14);
+  color: var(--text-parchment);
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.btn-mini-action:hover,
+.btn-edit-card:hover {
+  border-color: var(--accent-gold);
+  background: rgba(214, 168, 86, 0.24);
+}
+
+.character-switcher {
+  margin-bottom: 0.6rem;
+}
+
+.identity-preview-card {
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(214, 168, 86, 0.28);
+  background: rgba(12, 10, 17, 0.78);
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.preview-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.preview-name {
+  display: block;
+  font-size: 0.9rem;
+  color: var(--text-parchment);
+}
+
+.preview-sub {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--accent-gold);
+}
+
+.preview-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.zone-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.zone-label.is-public {
+  color: var(--accent-arcane);
+}
+
+.zone-label.is-private {
+  color: var(--accent-gold);
+}
+
+.zone-note,
+.zone-empty,
+.zone-backstory {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.zone-backstory {
+  font-style: italic;
+  color: #dcd1be;
+}
+
+.mini-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+}
+
+.mini-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.14rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  background: rgba(214, 168, 86, 0.13);
+  border: 1px solid rgba(214, 168, 86, 0.32);
+  color: #f3e6ca;
+}
+
+.mini-tag em {
+  font-style: normal;
+  color: var(--accent-gold);
+  font-weight: 600;
+}
+
+.mini-tag.is-public {
+  background: rgba(76, 201, 240, 0.12);
+  border-color: rgba(76, 201, 240, 0.36);
+  color: #cdeeff;
+}
+
+.mini-more {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  align-self: center;
+}
+
+.sync-hint {
+  margin: 0;
+  font-size: 0.72rem;
+  color: #f0ad4e;
+}
+
+.npc-knowledge-bar {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  padding-top: 0.45rem;
+}
+
+.btn-knowledge-toggle {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.3rem 0.5rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgba(76, 201, 240, 0.25);
+  background: rgba(76, 201, 240, 0.08);
+  color: #bceeff;
+  font-size: 0.73rem;
+  cursor: pointer;
+}
+
+.npc-knowledge-drawer {
+  margin-top: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.knowledge-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.knowledge-item {
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.knowledge-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+}
+
+.k-cat {
+  padding: 0.05rem 0.35rem;
+  border-radius: 999px;
+  background: rgba(214, 168, 86, 0.16);
+  color: var(--accent-gold);
+}
+
+.k-src {
+  color: #cdeeff;
+}
+
+.k-time {
+  margin-left: auto;
+}
+
+.k-del {
+  border: 0;
+  background: transparent;
+  color: #ff9c9c;
+  cursor: pointer;
+  padding: 0 0.2rem;
+  font-size: 0.85rem;
+}
+
+.k-content {
+  margin: 0.25rem 0 0;
+  font-size: 0.76rem;
+  color: var(--text-parchment);
+}
+
+.knowledge-empty {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.knowledge-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+}
+
+.k-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+}
+
+.k-form-submit-row {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.k-select,
+.k-input {
+  width: 100%;
+  padding: 0.32rem 0.45rem;
+  border-radius: 0.42rem;
+  border: 1px solid rgba(214, 168, 86, 0.28);
+  background: rgba(10, 8, 14, 0.9);
+  font-size: 0.74rem;
+}
+
+.k-btn-add {
+  padding: 0 0.65rem;
+  border-radius: 0.42rem;
+  border: 1px solid var(--border-gold);
+  background: rgba(214, 168, 86, 0.2);
+  color: var(--text-parchment);
+  font-size: 0.74rem;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.k-btn-add:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 .npc-card.speaking {
