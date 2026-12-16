@@ -13,8 +13,19 @@ import {
   type LLMStatusSnapshot,
   type NpcCharacterKnowledge,
   type SceneSnapshot,
+  type StarTime,
+  type TimeAdvanceConfirmation,
+  type VisibilityProfile,
   type WSEventPayload,
 } from '@/types/rpg'
+import {
+  advanceStarTime,
+  advanceToNextMorning,
+  DEFAULT_STAR_TIME,
+  formatStarTimeBanner,
+  formatStarTimeShort,
+  normalizeStarTime,
+} from '@/utils/starCalendar'
 
 const router = useRouter()
 const { user, logout } = useAuth()
@@ -23,12 +34,14 @@ const {
   activeCharacter,
   activeCharacterId,
   npcKnowledge,
+  calendars,
   loadingCharacters,
   savingCharacter,
   characterError,
   loadCharacters,
   createCharacter,
   activateCharacter,
+  syncActiveCharacterStarTime,
   applyCharacterCardUpdated,
 } = useCharacters()
 
@@ -51,7 +64,14 @@ const scene = ref<SceneSnapshot>({
   weather: '晴朗微風',
   time_of_day: '黃昏',
   atmosphere: '溫暖熱鬧',
+  star_time: { ...DEFAULT_STAR_TIME },
+  season: '冬',
+  calendar_id: 'orion',
+  calendar_name: '奧瑞恩曆',
+  calendar_year_offset: -1000,
 })
+const selectedCalendarId = ref<string>('orion')
+const pendingTimeConfirmation = ref<TimeAdvanceConfirmation | null>(null)
 const messages = ref<ChatMessageItem[]>([])
 const activeSpeakerId = ref<string | null>(null)
 const draftMessage = ref('')
@@ -91,9 +111,22 @@ let socket: WebSocket | null = null
 let reconnectTimer: number | null = null
 
 const cardModalOpen = ref(false)
+const cardModalMode = ref<'view' | 'create'>('view')
 const expandedNpcId = ref<string | null>(null)
 const cardUpdateNotice = ref<string | null>(null)
 let noticeTimer: number | null = null
+
+const activeStarTime = computed<StarTime>(() =>
+  normalizeStarTime(scene.value.star_time ?? activeCharacter.value?.current_star_time ?? DEFAULT_STAR_TIME),
+)
+
+const activeCalendarConfig = computed(
+  () => calendars.value.find((c) => c.id === selectedCalendarId.value) ?? calendars.value[0] ?? null,
+)
+
+const displayedStarBanner = computed(() =>
+  formatStarTimeBanner(activeStarTime.value, activeCalendarConfig.value),
+)
 
 const adventurerName = computed(() => activeCharacter.value?.name || '無名旅人')
 
@@ -104,7 +137,7 @@ const adventurerSummary = computed(() => {
   const activeTitle = c.identity_card.titles.find((t) => t.status !== 'historical')?.value
   const activeOrigin = c.identity_card.origins.find((o) => o.status !== 'historical')?.value
   const badge = activeTitle || activeOrigin || '旅人'
-  return `${race} · ${badge}`
+  return `${race} · ${badge} · ${c.age ?? 20} 歲`
 })
 
 const hiddenTagsSummary = computed<
@@ -122,13 +155,35 @@ const hiddenTagsSummary = computed<
   ]
 })
 
-function openCardDetailModal(): void {
+function openViewCardModal(): void {
+  cardModalMode.value = 'view'
   cardModalOpen.value = true
 }
 
-async function handleCreateNewTraveler(): Promise<void> {
-  const created = await createCharacter('ordinary')
+function handleCreateNewTraveler(): void {
+  cardModalMode.value = 'create'
+  cardModalOpen.value = true
+}
+
+function syncCharacterToSocket(characterId: string): void {
+  if (!characterId || !socket || socket.readyState !== WebSocket.OPEN) return
+  socket.send(
+    JSON.stringify({
+      type: 'character.sync',
+      character_id: characterId,
+    }),
+  )
+}
+
+async function handleCreateCard(payload: {
+  age: number
+  starting_star_time: StarTime
+  visibility_profile: VisibilityProfile
+}): Promise<void> {
+  const created = await createCharacter(payload)
   if (created) {
+    cardModalOpen.value = false
+    syncCharacterToSocket(created.id)
     showCardNotice('✨ 已開啟新的無名旅人冒險槽位')
   }
 }
@@ -143,10 +198,11 @@ function showCardNotice(message: string): void {
   }, 6000)
 }
 
-function handleSwitchCharacter(event: Event): void {
+async function handleSwitchCharacter(event: Event): Promise<void> {
   const select = event.target as HTMLSelectElement
   if (select.value) {
-    void activateCharacter(select.value)
+    await activateCharacter(select.value)
+    syncCharacterToSocket(select.value)
   }
 }
 
@@ -158,9 +214,16 @@ function toggleNpcKnowledge(npcId: string): void {
   expandedNpcId.value = expandedNpcId.value === npcId ? null : npcId
 }
 
-function formatLearnedAt(iso: string): string {
-  const d = new Date(iso)
-  if (Number.isNaN(d.getTime())) return iso
+function formatLearnedAt(input?: NpcCharacterKnowledge | string | null): string {
+  if (!input) return ''
+  if (typeof input !== 'string') {
+    if (input.learned_star_time) {
+      return formatStarTimeShort(input.learned_star_time)
+    }
+    return formatLearnedAt(input.learned_at)
+  }
+  const d = new Date(input)
+  if (Number.isNaN(d.getTime())) return input
   return d.toLocaleString('zh-TW', {
     month: '2-digit',
     day: '2-digit',
@@ -168,6 +231,13 @@ function formatLearnedAt(iso: string): string {
     minute: '2-digit',
     hour12: false,
   })
+}
+
+function formatMessageStarTime(msg: ChatMessageItem): string {
+  if (msg.scene_snapshot?.star_time) {
+    return formatStarTimeShort(msg.scene_snapshot.star_time)
+  }
+  return ''
 }
 
 const weatherThemeClass = computed(() => {
@@ -207,6 +277,9 @@ function connectWebSocket(roomId: string): void {
 
   ws.onopen = () => {
     wsStatus.value = 'connected'
+    if (activeCharacter.value?.id) {
+      syncCharacterToSocket(activeCharacter.value.id)
+    }
   }
 
   ws.onmessage = (event) => {
@@ -243,6 +316,19 @@ function handleWsEvent(evt: WSEventPayload): void {
     case 'scene.updated':
       if (evt.scene) {
         scene.value = { ...scene.value, ...evt.scene }
+        if (evt.scene.calendar_id && !selectedCalendarId.value) {
+          selectedCalendarId.value = evt.scene.calendar_id
+        }
+        if (evt.scene.star_time) {
+          syncActiveCharacterStarTime(evt.scene.star_time)
+        }
+      }
+      break
+
+    case 'time.advance.confirm_required':
+      if (evt.time_confirmation) {
+        pendingTimeConfirmation.value = evt.time_confirmation
+        scrollToBottom()
       }
       break
 
@@ -372,9 +458,35 @@ function triggerSceneChange(partial: Partial<SceneSnapshot>): void {
   socket.send(
     JSON.stringify({
       type: 'scene.update',
+      character_id: activeCharacter.value?.id ?? '',
       scene: nextScene,
     }),
   )
+}
+
+function advanceQuickTime(delta: { months?: number; days?: number; hours?: number }): void {
+  const nextST = advanceStarTime(activeStarTime.value, delta)
+  triggerSceneChange({ star_time: nextST })
+}
+
+function advanceNextMorning(): void {
+  const nextST = advanceToNextMorning(activeStarTime.value)
+  triggerSceneChange({ star_time: nextST })
+}
+
+function confirmTimeAdvance(optionId: string): void {
+  const pending = pendingTimeConfirmation.value
+  if (!pending || !socket || socket.readyState !== WebSocket.OPEN) return
+  socket.send(
+    JSON.stringify({
+      type: 'time.advance.confirm',
+      time_confirmation: {
+        ...pending,
+        chosen_option_id: optionId,
+      },
+    }),
+  )
+  pendingTimeConfirmation.value = null
 }
 
 function applyCustomLocation(): void {
@@ -494,6 +606,7 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="scene-banner" aria-live="polite">
+        <span class="scene-chip is-calendar">📅 {{ displayedStarBanner }}</span>
         <span class="scene-chip">📍 {{ scene.location }}</span>
         <span class="scene-chip">🌤️ {{ scene.weather }}</span>
         <span class="scene-chip">🕰️ {{ scene.time_of_day }}</span>
@@ -592,9 +705,11 @@ onBeforeUnmount(() => {
                 <span class="preview-sub">
                   {{ activeCharacter.visibility_profile.race || '人類' }}
                   <template v-if="activeCharacter.visibility_profile.body_type"> · {{ activeCharacter.visibility_profile.body_type }}</template>
+                  · {{ activeCharacter.age ?? 20 }} 歲
                 </span>
+                <span class="preview-time">📅 {{ formatStarTimeShort(activeCharacter.current_star_time ?? activeStarTime) }}</span>
               </div>
-              <button type="button" class="btn-edit-card" @click="openCardDetailModal">查看詳情</button>
+              <button type="button" class="btn-edit-card" @click="openViewCardModal">查看詳情</button>
             </div>
 
             <div class="preview-zone">
@@ -700,16 +815,19 @@ onBeforeUnmount(() => {
                       v-for="fact in knowledgeForNpc(npc.id)"
                       :key="fact.id"
                       class="knowledge-item"
-                      :class="{ 'is-suspicion': fact.fact_category === 'suspicion' }"
+                      :class="{ 'is-suspicion': fact.fact_category === 'suspicion' || fact.is_suspected }"
                     >
                       <div class="knowledge-meta">
                         <span class="k-cat" :class="{ 'is-suspicion': fact.fact_category === 'suspicion' }">
                           {{ KNOWLEDGE_CATEGORY_LABELS[fact.fact_category] ?? fact.fact_category }}
                         </span>
                         <span class="k-src">{{ KNOWLEDGE_SOURCE_LABELS[fact.source_type] ?? fact.source_type }} · {{ fact.source_actor_name }}</span>
-                        <time class="k-time">{{ formatLearnedAt(fact.learned_at) }}</time>
+                        <time class="k-time">{{ formatLearnedAt(fact) }}</time>
                       </div>
-                      <p class="k-content">{{ fact.fact_content }}</p>
+                      <p class="k-content">
+                        {{ fact.fact_content }}
+                        <em v-if="fact.is_suspected" class="k-suspected-tag">（懷疑）</em>
+                      </p>
                     </li>
                   </ul>
                   <p v-else class="knowledge-empty">
@@ -763,6 +881,7 @@ onBeforeUnmount(() => {
             <article v-if="msg.sender_type === 'narrator'" class="msg-narrator">
               <div class="narrator-label">
                 <span>✦ 場景旁白 · {{ msg.scene_snapshot?.weather || scene.weather }} ✦</span>
+                <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
                 <span v-if="msg.llm_model" class="msg-model-tag" :class="{ fallback: msg.llm_fallback }">
                   {{ msg.llm_fallback ? '備援 · ' : '' }}{{ msg.llm_provider }} / {{ msg.llm_model }}
                 </span>
@@ -775,7 +894,10 @@ onBeforeUnmount(() => {
             <!-- Player Bubble -->
             <article v-else-if="msg.sender_type === 'user'" class="msg-row is-user">
               <div class="bubble user-bubble">
-                <div class="bubble-header">{{ msg.sender_name }}</div>
+                <div class="bubble-header">
+                  <span>{{ msg.sender_name }}</span>
+                  <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
+                </div>
                 <p class="bubble-body">{{ msg.content }}</p>
               </div>
             </article>
@@ -786,6 +908,7 @@ onBeforeUnmount(() => {
               <div class="bubble npc-bubble">
                 <div class="bubble-header">
                   <span>{{ msg.sender_name }}</span>
+                  <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
                   <span v-if="msg.llm_model" class="msg-model-tag" :class="{ fallback: msg.llm_fallback }">
                     {{ msg.llm_fallback ? '備援 · ' : '' }}{{ msg.llm_provider }} · {{ msg.llm_model }}
                   </span>
@@ -797,6 +920,30 @@ onBeforeUnmount(() => {
               </div>
             </article>
           </template>
+
+          <!-- Fuzzy Time Advance Confirmation Card (Paused until player confirms) -->
+          <aside v-if="pendingTimeConfirmation" class="time-confirm-card" role="status" aria-live="polite">
+            <div class="time-confirm-head">
+              <strong>⏳ 時間推進確認（旁白與 NPC 已暫停等待確認）</strong>
+              <span class="time-confirm-reason">{{ pendingTimeConfirmation.reason }}</span>
+            </div>
+            <p class="time-confirm-quote">「{{ pendingTimeConfirmation.original_text }}」</p>
+            <p class="time-confirm-current">
+              目前時間：<b>{{ formatStarTimeShort(pendingTimeConfirmation.current_time) }}</b>
+            </p>
+            <div class="time-confirm-actions">
+              <button
+                v-for="opt in pendingTimeConfirmation.options"
+                :key="opt.id"
+                type="button"
+                class="time-confirm-btn"
+                :class="{ recommended: opt.next_morning }"
+                @click="confirmTimeAdvance(opt.id)"
+              >
+                {{ opt.next_morning ? '★ 推薦：' : '' }}{{ opt.label }}
+              </button>
+            </div>
+          </aside>
         </div>
 
         <form ref="chatFormRef" class="composer" @submit.prevent="sendChatMessage">
@@ -838,6 +985,36 @@ onBeforeUnmount(() => {
               {{ w }}
             </button>
           </div>
+        </section>
+
+        <section class="panel-block">
+          <h2 class="panel-heading">📅 星歷推進與王國年歷</h2>
+          <p class="director-hint">手動快轉遊戲星歷時間（或直接於聊天敘事「過了三個月」）：</p>
+          <div class="chip-grid">
+            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceQuickTime({ hours: 1 })">
+              +1 小時
+            </button>
+            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceNextMorning">
+              隔天清晨 06:00
+            </button>
+            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceQuickTime({ days: 1 })">
+              +1 天
+            </button>
+            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceQuickTime({ months: 1 })">
+              +1 個月
+            </button>
+            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceQuickTime({ months: 3 })">
+              +3 個月
+            </button>
+          </div>
+          <label class="field-label calendar-switch-label">
+            <span>切換顯示王國曆法</span>
+            <select v-model="selectedCalendarId" class="rpg-select">
+              <option v-for="cal in calendars" :key="cal.id" :value="cal.id">
+                {{ cal.name }}（offset {{ cal.year_offset >= 0 ? `+${cal.year_offset}` : cal.year_offset }}）
+              </option>
+            </select>
+          </label>
         </section>
 
         <section class="panel-block">
@@ -903,8 +1080,11 @@ onBeforeUnmount(() => {
     </div>
     <CharacterCardModal
       :open="cardModalOpen"
+      :mode="cardModalMode"
       :character="activeCharacter"
+      :saving="savingCharacter"
       @close="cardModalOpen = false"
+      @create="handleCreateCard"
     />
   </div>
 </template>
@@ -2067,5 +2247,116 @@ onBeforeUnmount(() => {
   .chat-stage {
     min-height: 62dvh;
   }
+}
+
+.scene-chip.is-calendar {
+  border-color: rgba(214, 168, 86, 0.55);
+  background: rgba(214, 168, 86, 0.16);
+  color: #f9e8be;
+  font-weight: 600;
+}
+
+.preview-time {
+  display: block;
+  margin-top: 0.12rem;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.msg-star-time {
+  font-size: 0.68rem;
+  color: rgba(246, 224, 175, 0.72);
+  font-variant-numeric: tabular-nums;
+}
+
+.bubble-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.knowledge-item.is-suspected {
+  filter: grayscale(100%);
+  opacity: 0.7;
+  border-style: dashed;
+}
+
+.k-suspected-tag {
+  font-style: normal;
+  font-size: 0.68rem;
+  color: #cfcfcf;
+}
+
+.calendar-switch-label {
+  margin-top: 0.55rem;
+}
+
+.time-confirm-card {
+  margin: 0.75rem 0;
+  padding: 0.85rem 1rem;
+  border-radius: 0.85rem;
+  border: 1px solid rgba(214, 168, 86, 0.6);
+  background: linear-gradient(150deg, rgba(44, 32, 18, 0.85), rgba(20, 15, 28, 0.92));
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.time-confirm-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.86rem;
+  color: var(--accent-gold);
+}
+
+.time-confirm-reason {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.time-confirm-quote {
+  margin: 0;
+  font-size: 0.84rem;
+  font-style: italic;
+  color: var(--text-parchment);
+}
+
+.time-confirm-current {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.time-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.25rem;
+}
+
+.time-confirm-btn {
+  padding: 0.38rem 0.75rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(214, 168, 86, 0.36);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-parchment);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.time-confirm-btn.recommended {
+  border-color: var(--accent-gold);
+  background: rgba(214, 168, 86, 0.22);
+  color: #fff2cf;
+  font-weight: 700;
+}
+
+.time-confirm-btn:hover {
+  border-color: var(--accent-gold);
+  background: rgba(214, 168, 86, 0.28);
 }
 </style>

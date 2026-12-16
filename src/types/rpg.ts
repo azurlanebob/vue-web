@@ -1,15 +1,41 @@
+export interface StarTime {
+  year: number
+  month: number
+  day: number
+  hour: number
+  minute: number
+}
+
+export interface CalendarConfig {
+  id: string
+  name: string
+  era_label: string
+  year_offset: number
+  is_canonical: boolean
+}
+
+export interface RegionConfig {
+  id: string
+  name: string
+  default_calendar_id: string
+  climate_profile?: Record<string, unknown>
+}
+
 export type CardEntryStatus = 'confirmed' | 'suspected' | 'historical'
 
 export interface CardEntry {
   value: string
   status: CardEntryStatus
   recorded_at?: string | null
+  recorded_star_time?: StarTime | null
   note?: string | null
 }
 
 export interface VisibilityProfile {
   race: string
+  gender?: string
   body_type: string
+  appearance_template?: string
   appearance_notes: string
   visible_equipment: CardEntry[]
 }
@@ -24,13 +50,32 @@ export interface IdentityCard {
   backstory: string
 }
 
+export interface CardHistoryEntry {
+  id: string
+  field: string
+  value: string
+  star_time: StarTime
+  star_timestamp: number
+  suspected: boolean
+  source: string
+}
+
 export interface PlayerCharacter {
   id: string
   user_sub: string
   name: string
   is_active: boolean
+  appearance_template?: string
+  age?: number
+  birth_star_year?: number
+  birth_star_timestamp?: number
+  starting_star_time?: StarTime
+  current_star_time?: StarTime
+  current_star_timestamp?: number
   visibility_profile: VisibilityProfile
   identity_card: IdentityCard
+  suspected_fields?: Record<string, string[]>
+  card_history?: CardHistoryEntry[]
   created_at?: string | null
   updated_at?: string | null
 }
@@ -49,6 +94,9 @@ export interface NpcCharacterKnowledge {
   source_actor_name: string
   room_id?: string | null
   learned_at: string
+  learned_star_time?: StarTime
+  learned_star_timestamp?: number
+  is_suspected?: boolean
 }
 
 export interface CharacterCardChange {
@@ -71,6 +119,39 @@ export interface SceneSnapshot {
   weather: string
   time_of_day: string
   atmosphere: string
+  star_time?: StarTime
+  star_timestamp?: number
+  season?: string
+  region_id?: string
+  region_name?: string
+  calendar_id?: string
+  calendar_name?: string
+  calendar_year_offset?: number
+  local_year?: number
+}
+
+export interface TimeAdvanceOption {
+  id: string
+  label: string
+  star_time: StarTime
+  months?: number
+  days?: number
+  hours?: number
+  next_morning?: boolean
+  keep_current?: boolean
+}
+
+export interface TimeAdvanceConfirmation {
+  pending_id: string
+  character_id?: string
+  sender_id?: string
+  sender_name?: string
+  original_text: string
+  reason: string
+  current_time: StarTime
+  suggested_time: StarTime
+  options: TimeAdvanceOption[]
+  chosen_option_id?: string
 }
 
 export interface LLMProviderHealth {
@@ -132,6 +213,8 @@ export interface WSEventPayload {
   content?: string
   chunk?: string
   scene?: SceneSnapshot
+  time_confirmation?: TimeAdvanceConfirmation
+  calendar_id?: string
   llm?: LLMStatusSnapshot
   llm_provider?: string
   llm_model?: string
@@ -140,6 +223,32 @@ export interface WSEventPayload {
   error?: string
 }
 
+export interface AppearanceTemplateOption {
+  key: string
+  label: string
+  notes: string
+}
+
+export const APPEARANCE_TEMPLATES: AppearanceTemplateOption[] = [
+  { key: 'ordinary', label: '一般長相（預設）', notes: '一般長相' },
+  { key: 'travel_worn', label: '風塵旅裝', notes: '風塵僕僕的旅裝，神色平靜' },
+  { key: 'noble_refined', label: '講究微光', notes: '衣著整潔考究、舉止帶著微光般的貴氣' },
+  { key: 'mysterious_hooded', label: '深色兜帽', notes: '身披深色兜帽斗篷，神態低調難測' },
+  { key: 'rugged_mercenary', label: '歷練風霜', notes: '眉宇間帶著歷練風霜的粗獷輪廓' },
+]
+
+export const RACE_WHITELIST: string[] = ['人類', '精靈', '半精靈', '矮人', '獸人', '龍裔', '星詠混血']
+export const GENDER_WHITELIST: string[] = ['未指定', '男性', '女性', '中性']
+export const BODY_TYPE_WHITELIST: string[] = ['一般體型', '纖細', '勻稱', '高大結實', '嬌小靈巧', '壯碩', '修長']
+export const VISIBLE_EQUIPMENT_WHITELIST: string[] = [
+  '木製旅杖',
+  '麻布行囊',
+  '防風銅提燈',
+  '略微生鏽的鐵錘',
+  '刻有聖徽的舊斗篷',
+  '舊草藥皮囊',
+]
+
 export function normalizeCardEntries(raw: unknown): CardEntry[] {
   if (!Array.isArray(raw)) return []
   const out: CardEntry[] = []
@@ -147,7 +256,7 @@ export function normalizeCardEntries(raw: unknown): CardEntry[] {
     if (typeof item === 'string') {
       const value = item.trim()
       if (value) {
-        out.push({ value, status: 'confirmed', recorded_at: null, note: null })
+        out.push({ value, status: 'confirmed', recorded_at: null, recorded_star_time: null, note: null })
       }
       continue
     }
@@ -158,10 +267,14 @@ export function normalizeCardEntries(raw: unknown): CardEntry[] {
       const rawStatus = typeof rec.status === 'string' ? rec.status : 'confirmed'
       const status: CardEntryStatus =
         rawStatus === 'suspected' || rawStatus === 'historical' ? rawStatus : 'confirmed'
+      const rawStar = rec.recorded_star_time && typeof rec.recorded_star_time === 'object'
+        ? (rec.recorded_star_time as StarTime)
+        : null
       out.push({
         value,
         status,
         recorded_at: typeof rec.recorded_at === 'string' && rec.recorded_at.trim() ? rec.recorded_at : null,
+        recorded_star_time: rawStar,
         note: typeof rec.note === 'string' && rec.note.trim() ? rec.note : null,
       })
     }
@@ -181,7 +294,12 @@ export function normalizePlayerCharacter(raw: PlayerCharacter): PlayerCharacter 
     name: raw.name?.trim() || '無名旅人',
     visibility_profile: {
       race: typeof vis.race === 'string' && vis.race.trim() ? vis.race.trim() : '人類',
-      body_type: typeof vis.body_type === 'string' ? vis.body_type.trim() : '',
+      gender: typeof vis.gender === 'string' && vis.gender.trim() ? vis.gender.trim() : '未指定',
+      body_type: typeof vis.body_type === 'string' ? vis.body_type.trim() : '一般體型',
+      appearance_template:
+        typeof vis.appearance_template === 'string' && vis.appearance_template.trim()
+          ? vis.appearance_template.trim()
+          : raw.appearance_template || 'ordinary',
       appearance_notes: appearance,
       visible_equipment: normalizeCardEntries(vis.visible_equipment),
     },

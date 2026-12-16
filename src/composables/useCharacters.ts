@@ -2,17 +2,29 @@ import { computed, ref } from 'vue'
 import {
   normalizeCardEntries,
   normalizePlayerCharacter,
+  type CalendarConfig,
   type NpcCharacterKnowledge,
   type PlayerCharacter,
+  type RegionConfig,
+  type StarTime,
+  type VisibilityProfile,
   type WSEventPayload,
 } from '@/types/rpg'
 import { useAuth } from '@/composables/useAuth'
+import {
+  computeBirthStarYear,
+  DEFAULT_CALENDARS,
+  DEFAULT_STAR_TIME,
+  toStarTimestamp,
+} from '@/utils/starCalendar'
 
 const apiBaseUrl = ((import.meta.env.VITE_API_BASE_URL as string) || 'https://api-uat.azurlane.uk').replace(/\/$/, '')
 
 const characters = ref<PlayerCharacter[]>([])
 const activeCharacterId = ref<string>('')
 const npcKnowledge = ref<NpcCharacterKnowledge[]>([])
+const calendars = ref<CalendarConfig[]>(DEFAULT_CALENDARS)
+const regions = ref<RegionConfig[]>([])
 const loadingCharacters = ref(false)
 const savingCharacter = ref(false)
 const apiSynced = ref(false)
@@ -23,14 +35,24 @@ function localStorageKey(sub: string): string {
 }
 
 function makeDefaultTraveler(sub: string): PlayerCharacter {
+  const start = { ...DEFAULT_STAR_TIME }
+  const age = 20
   return {
     id: `local-${sub.slice(0, 12) || 'traveler'}`,
     user_sub: sub,
     name: '無名旅人',
     is_active: true,
+    appearance_template: 'ordinary',
+    age,
+    birth_star_year: computeBirthStarYear(start.year, age),
+    starting_star_time: start,
+    current_star_time: start,
+    current_star_timestamp: toStarTimestamp(start),
     visibility_profile: {
       race: '人類',
-      body_type: '',
+      gender: '未指定',
+      body_type: '一般體型',
+      appearance_template: 'ordinary',
       appearance_notes: '一般長相',
       visible_equipment: [],
     },
@@ -41,6 +63,7 @@ function makeDefaultTraveler(sub: string): PlayerCharacter {
           value: '旅人',
           status: 'confirmed',
           recorded_at: new Date().toISOString(),
+          recorded_star_time: start,
           note: '初入世界的起始身分',
         },
       ],
@@ -50,6 +73,8 @@ function makeDefaultTraveler(sub: string): PlayerCharacter {
       items: [],
       backstory: '',
     },
+    suspected_fields: {},
+    card_history: [],
   }
 }
 
@@ -94,12 +119,29 @@ export function useCharacters() {
     }
   }
 
+  async function loadCalendars(): Promise<void> {
+    try {
+      const res = await fetch(`${apiBaseUrl}/v1/calendars`, { headers: { Accept: 'application/json' } })
+      if (!res.ok) return
+      const json = (await res.json()) as { calendars?: CalendarConfig[]; regions?: RegionConfig[] }
+      if (Array.isArray(json.calendars) && json.calendars.length > 0) {
+        calendars.value = json.calendars
+      }
+      if (Array.isArray(json.regions)) {
+        regions.value = json.regions
+      }
+    } catch {
+      // keep default calendars
+    }
+  }
+
   async function loadCharacters(): Promise<void> {
     const current = user.value
     if (!current) return
 
     loadingCharacters.value = true
     characterError.value = null
+    void loadCalendars()
     try {
       const res = await fetch(`${apiBaseUrl}/v1/characters`, {
         headers: authHeaders(),
@@ -132,7 +174,12 @@ export function useCharacters() {
     }
   }
 
-  async function createCharacter(appearanceTemplate = 'ordinary'): Promise<PlayerCharacter | null> {
+  async function createCharacter(payload: {
+    age: number
+    starting_star_time: StarTime
+    visibility_profile: VisibilityProfile
+    activate?: boolean
+  }): Promise<PlayerCharacter | null> {
     const current = user.value
     if (!current) return null
 
@@ -143,8 +190,15 @@ export function useCharacters() {
         method: 'POST',
         headers: authHeaders(),
         body: JSON.stringify({
-          activate: true,
-          appearance_template: appearanceTemplate,
+          activate: payload.activate ?? true,
+          age: payload.age,
+          starting_star_time: payload.starting_star_time,
+          visibility_profile: {
+            ...payload.visibility_profile,
+            visible_equipment: payload.visibility_profile.visible_equipment.map((e) =>
+              typeof e === 'string' ? e : e.value,
+            ),
+          },
         }),
       })
       if (!res.ok) {
@@ -166,6 +220,29 @@ export function useCharacters() {
       return null
     } finally {
       savingCharacter.value = false
+    }
+  }
+
+  function syncActiveCharacterStarTime(nextTime: StarTime): void {
+    const active = activeCharacter.value
+    if (!active) return
+    const nextTs = toStarTimestamp(nextTime)
+    const updatedAge =
+      active.birth_star_timestamp !== undefined
+        ? Math.max(1, Math.floor((nextTs - active.birth_star_timestamp) / (360 * 1440)))
+        : active.age
+    characters.value = characters.value.map((c) =>
+      c.id === active.id
+        ? {
+            ...c,
+            current_star_time: nextTime,
+            current_star_timestamp: nextTs,
+            age: updatedAge,
+          }
+        : c,
+    )
+    if (user.value) {
+      saveLocalCache(user.value.sub, characters.value)
     }
   }
 
@@ -269,6 +346,8 @@ export function useCharacters() {
     activeCharacter,
     activeCharacterId,
     npcKnowledge,
+    calendars,
+    regions,
     loadingCharacters,
     savingCharacter,
     apiSynced,
@@ -276,6 +355,7 @@ export function useCharacters() {
     loadCharacters,
     createCharacter,
     activateCharacter,
+    syncActiveCharacterStarTime,
     loadNpcKnowledge,
     applyCharacterCardUpdated,
   }
