@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import CharacterCardModal from '@/components/CharacterCardModal.vue'
 import { useAuth } from '@/composables/useAuth'
@@ -8,9 +8,8 @@ import {
   KNOWLEDGE_CATEGORY_LABELS,
   KNOWLEDGE_SOURCE_LABELS,
   TAVERN_NPCS,
+  type CardEntryStatus,
   type ChatMessageItem,
-  type KnowledgeFactCategory,
-  type KnowledgeSourceType,
   type LLMStatusSnapshot,
   type NpcCharacterKnowledge,
   type SceneSnapshot,
@@ -38,14 +37,12 @@ const {
   calendars,
   loadingCharacters,
   savingCharacter,
-  apiSynced,
   characterError,
   loadCharacters,
   createCharacter,
   activateCharacter,
   syncActiveCharacterStarTime,
-  recordNpcKnowledge,
-  removeNpcKnowledge,
+  applyCharacterCardUpdated,
 } = useCharacters()
 
 const wsBaseUrl = (import.meta.env.VITE_WS_BASE_URL as string) || 'wss://ws-uat.azurlane.uk'
@@ -116,17 +113,8 @@ let reconnectTimer: number | null = null
 const cardModalOpen = ref(false)
 const cardModalMode = ref<'view' | 'create'>('view')
 const expandedNpcId = ref<string | null>(null)
-const knowledgeDraft = reactive<{
-  fact_category: KnowledgeFactCategory
-  fact_content: string
-  source_type: KnowledgeSourceType
-  source_actor_name: string
-}>({
-  fact_category: 'skill',
-  fact_content: '',
-  source_type: 'self_disclosed',
-  source_actor_name: '',
-})
+const cardUpdateNotice = ref<string | null>(null)
+let noticeTimer: number | null = null
 
 const activeStarTime = computed<StarTime>(() =>
   normalizeStarTime(scene.value.star_time ?? activeCharacter.value?.current_star_time ?? DEFAULT_STAR_TIME),
@@ -146,26 +134,24 @@ const adventurerSummary = computed(() => {
   const c = activeCharacter.value
   if (!c) return '人類 · 旅人'
   const race = c.visibility_profile.race || '人類'
-  const badge = c.identity_card.titles[0] || c.identity_card.origins[0] || '旅人'
+  const activeTitle = c.identity_card.titles.find((t) => t.status !== 'historical')?.value
+  const activeOrigin = c.identity_card.origins.find((o) => o.status !== 'historical')?.value
+  const badge = activeTitle || activeOrigin || '旅人'
   return `${race} · ${badge} · ${c.age ?? 20} 歲`
 })
 
-const adventurerTitle = computed(() => {
-  const c = activeCharacter.value
-  if (!c) return adventurerName.value
-  const origin = c.identity_card.titles[0] || c.identity_card.origins[0] || '旅人'
-  return `${c.name}（${origin}）`
-})
-
-const hiddenTagsSummary = computed(() => {
+const hiddenTagsSummary = computed<
+  { group: string; text: string; status: CardEntryStatus; recordedAt?: string | null; note?: string | null }[]
+>(() => {
   const card = activeCharacter.value?.identity_card
   if (!card) return []
   return [
-    ...card.origins.map((t) => ({ group: '身分', text: t })),
-    ...card.titles.map((t) => ({ group: '稱號', text: t })),
-    ...card.skills.map((t) => ({ group: '能力', text: t })),
-    ...card.passives.map((t) => ({ group: '特質', text: t })),
-    ...card.items.map((t) => ({ group: '行囊', text: t })),
+    ...card.names.map((e) => ({ group: '稱呼', text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
+    ...card.origins.map((e) => ({ group: '身分', text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
+    ...card.titles.map((e) => ({ group: '稱號', text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
+    ...card.skills.map((e) => ({ group: '能力', text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
+    ...card.passives.map((e) => ({ group: '特質', text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
+    ...card.items.map((e) => ({ group: '行囊', text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
   ]
 })
 
@@ -174,7 +160,7 @@ function openViewCardModal(): void {
   cardModalOpen.value = true
 }
 
-function openCreateCardModal(): void {
+function handleCreateNewTraveler(): void {
   cardModalMode.value = 'create'
   cardModalOpen.value = true
 }
@@ -198,7 +184,18 @@ async function handleCreateCard(payload: {
   if (created) {
     cardModalOpen.value = false
     syncCharacterToSocket(created.id)
+    showCardNotice('✨ 已開啟新的無名旅人冒險槽位')
   }
+}
+
+function showCardNotice(message: string): void {
+  cardUpdateNotice.value = message
+  if (noticeTimer !== null) {
+    window.clearTimeout(noticeTimer)
+  }
+  noticeTimer = window.setTimeout(() => {
+    cardUpdateNotice.value = null
+  }, 6000)
 }
 
 async function handleSwitchCharacter(event: Event): Promise<void> {
@@ -214,40 +211,26 @@ function knowledgeForNpc(npcId: string): NpcCharacterKnowledge[] {
 }
 
 function toggleNpcKnowledge(npcId: string): void {
-  if (expandedNpcId.value === npcId) {
-    expandedNpcId.value = null
-    return
-  }
-  expandedNpcId.value = npcId
-  if (!knowledgeDraft.source_actor_name) {
-    knowledgeDraft.source_actor_name = adventurerName.value
-  }
+  expandedNpcId.value = expandedNpcId.value === npcId ? null : npcId
 }
 
-async function submitNpcKnowledge(npcId: string): Promise<void> {
-  const charId = activeCharacter.value?.id
-  const content = knowledgeDraft.fact_content.trim()
-  if (!charId || !content) return
-
-  const ok = await recordNpcKnowledge(charId, {
-    npc_id: npcId,
-    fact_category: knowledgeDraft.fact_category,
-    fact_content: content,
-    source_type: knowledgeDraft.source_type,
-    source_actor_name: knowledgeDraft.source_actor_name.trim() || adventurerName.value,
-    room_id: currentRoomId.value,
-    learned_star_time: activeStarTime.value,
+function formatLearnedAt(input?: NpcCharacterKnowledge | string | null): string {
+  if (!input) return ''
+  if (typeof input !== 'string') {
+    if (input.learned_star_time) {
+      return formatStarTimeShort(input.learned_star_time)
+    }
+    return formatLearnedAt(input.learned_at)
+  }
+  const d = new Date(input)
+  if (Number.isNaN(d.getTime())) return input
+  return d.toLocaleString('zh-TW', {
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
   })
-  if (ok) {
-    knowledgeDraft.fact_content = ''
-  }
-}
-
-function formatLearnedAt(fact: NpcCharacterKnowledge): string {
-  if (fact.learned_star_time) {
-    return formatStarTimeShort(fact.learned_star_time)
-  }
-  return fact.learned_at
 }
 
 function formatMessageStarTime(msg: ChatMessageItem): string {
@@ -406,6 +389,14 @@ function handleWsEvent(evt: WSEventPayload): void {
       break
     }
 
+    case 'character.card.updated': {
+      const notice = applyCharacterCardUpdated(evt)
+      if (notice) {
+        showCardNotice(notice)
+      }
+      break
+    }
+
     case 'message.stream.end': {
       if (!evt.message_id) break
       const target = messages.value.find((m) => m.id === evt.message_id)
@@ -441,7 +432,7 @@ function sendChatMessage(): void {
     JSON.stringify({
       type: 'user.message',
       sender_id: user.value?.sub ?? 'player-1',
-      sender_name: adventurerTitle.value,
+      sender_name: adventurerName.value,
       character_id: activeCharacter.value?.id ?? '',
       visibility_profile: activeCharacter.value?.visibility_profile,
       content: text,
@@ -594,6 +585,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
+  if (noticeTimer !== null) window.clearTimeout(noticeTimer)
   if (socket) {
     socket.onclose = null
     socket.close()
@@ -686,7 +678,9 @@ onBeforeUnmount(() => {
         <section class="panel-block">
           <div class="panel-head-row">
             <h2 class="panel-heading">🪪 玩家身份卡</h2>
-            <button type="button" class="btn-mini-action" @click="openCreateCardModal">＋ 新角色</button>
+            <button type="button" class="btn-mini-action" :disabled="savingCharacter" @click="handleCreateNewTraveler">
+              {{ savingCharacter ? '建立中…' : '＋ 新角色' }}
+            </button>
           </div>
 
           <div class="character-switcher">
@@ -715,38 +709,52 @@ onBeforeUnmount(() => {
                 </span>
                 <span class="preview-time">📅 {{ formatStarTimeShort(activeCharacter.current_star_time ?? activeStarTime) }}</span>
               </div>
-              <button type="button" class="btn-edit-card" @click="openViewCardModal">檢視身份卡</button>
+              <button type="button" class="btn-edit-card" @click="openViewCardModal">查看詳情</button>
             </div>
 
             <div class="preview-zone">
               <span class="zone-label is-public">👁️ 公開外觀（NPC 肉眼可見）</span>
-              <p v-if="activeCharacter.visibility_profile.appearance_notes" class="zone-note">
-                {{ activeCharacter.visibility_profile.appearance_notes }}
+              <p class="zone-note">
+                {{ activeCharacter.visibility_profile.appearance_notes || '一般長相' }}
               </p>
               <div v-if="activeCharacter.visibility_profile.visible_equipment.length" class="mini-tags">
-                <span v-for="eq in activeCharacter.visibility_profile.visible_equipment" :key="eq" class="mini-tag is-public">
-                  {{ eq }}
+                <span
+                  v-for="(eq, idx) in activeCharacter.visibility_profile.visible_equipment"
+                  :key="`${eq.value}-${idx}`"
+                  class="mini-tag is-public"
+                  :class="{ 'is-suspected': eq.status === 'suspected', 'is-historical': eq.status === 'historical' }"
+                  :title="eq.recorded_at ? `記錄時間：${formatLearnedAt(eq.recorded_at)}` : undefined"
+                >
+                  {{ eq.value }}
+                  <sup v-if="eq.status === 'suspected'">疑</sup>
+                  <sup v-else-if="eq.status === 'historical'">舊</sup>
                 </span>
               </div>
-              <p v-else-if="!activeCharacter.visibility_profile.appearance_notes" class="zone-empty">
-                尚未設定外觀特徵與外顯裝備
-              </p>
             </div>
 
             <div class="preview-zone">
-              <span class="zone-label is-private">🔒 身份與能力（隱藏設定）</span>
+              <span class="zone-label is-private">🔒 身份與經歷（純故事只增不刪）</span>
               <div v-if="hiddenTagsSummary.length" class="mini-tags">
-                <span v-for="item in hiddenTagsSummary.slice(0, 8)" :key="`${item.group}-${item.text}`" class="mini-tag">
+                <span
+                  v-for="(item, idx) in hiddenTagsSummary.slice(0, 10)"
+                  :key="`${item.group}-${item.text}-${idx}`"
+                  class="mini-tag"
+                  :class="{ 'is-suspected': item.status === 'suspected', 'is-historical': item.status === 'historical' }"
+                  :title="item.recordedAt ? `${formatLearnedAt(item.recordedAt)}${item.note ? ' · ' + item.note : ''}` : item.note || undefined"
+                >
                   <em>{{ item.group }}</em> {{ item.text }}
+                  <sup v-if="item.status === 'suspected'">疑似</sup>
+                  <sup v-else-if="item.status === 'historical'">過往</sup>
                 </span>
-                <span v-if="hiddenTagsSummary.length > 8" class="mini-more">+{{ hiddenTagsSummary.length - 8 }} 項</span>
+                <span v-if="hiddenTagsSummary.length > 10" class="mini-more">+{{ hiddenTagsSummary.length - 10 }} 項</span>
               </div>
-              <p v-else class="zone-empty">極簡旅人狀態——在聊天中慢慢寫下你的故事吧</p>
+              <p v-else class="zone-empty">無名旅人狀態——在聊天對話中寫下你的名字與傳奇吧</p>
               <p v-if="activeCharacter.identity_card.backstory" class="zone-backstory">
                 {{ activeCharacter.identity_card.backstory }}
               </p>
             </div>
 
+            <p v-if="cardUpdateNotice" class="card-toast" role="status">{{ cardUpdateNotice }}</p>
             <p v-if="characterError" class="sync-hint">{{ characterError }}</p>
           </div>
         </section>
@@ -785,6 +793,7 @@ onBeforeUnmount(() => {
                     <span v-if="activeSpeakerId === npc.id" class="speaking-tag">詠唱回覆中…</span>
                   </div>
                   <span class="npc-tags">{{ npc.race }} · {{ npc.rpgClass }}</span>
+                  <span v-if="npc.personalityHint" class="npc-personality">{{ npc.personalityHint }}</span>
                   <p class="npc-bio">{{ npc.bio }}</p>
                 </div>
               </div>
@@ -806,20 +815,14 @@ onBeforeUnmount(() => {
                       v-for="fact in knowledgeForNpc(npc.id)"
                       :key="fact.id"
                       class="knowledge-item"
-                      :class="{ 'is-suspected': fact.is_suspected }"
+                      :class="{ 'is-suspicion': fact.fact_category === 'suspicion' || fact.is_suspected }"
                     >
                       <div class="knowledge-meta">
-                        <span class="k-cat">{{ KNOWLEDGE_CATEGORY_LABELS[fact.fact_category] ?? fact.fact_category }}</span>
+                        <span class="k-cat" :class="{ 'is-suspicion': fact.fact_category === 'suspicion' }">
+                          {{ KNOWLEDGE_CATEGORY_LABELS[fact.fact_category] ?? fact.fact_category }}
+                        </span>
                         <span class="k-src">{{ KNOWLEDGE_SOURCE_LABELS[fact.source_type] ?? fact.source_type }} · {{ fact.source_actor_name }}</span>
                         <time class="k-time">{{ formatLearnedAt(fact) }}</time>
-                        <button
-                          type="button"
-                          class="k-del"
-                          aria-label="刪除此情報"
-                          @click="activeCharacter && removeNpcKnowledge(activeCharacter.id, fact.id)"
-                        >
-                          ×
-                        </button>
                       </div>
                       <p class="k-content">
                         {{ fact.fact_content }}
@@ -828,43 +831,8 @@ onBeforeUnmount(() => {
                     </li>
                   </ul>
                   <p v-else class="knowledge-empty">
-                    {{ npc.name }} 目前只看得到你的公開外觀，尚未得知任何隱藏能力或秘密。
+                    {{ npc.name }} 目前只看得到你的公開外觀，尚未得知你的姓名、能力或秘密。
                   </p>
-
-                  <form v-if="apiSynced && activeCharacter" class="knowledge-add-form" @submit.prevent="submitNpcKnowledge(npc.id)">
-                    <div class="k-form-row">
-                      <select v-model="knowledgeDraft.fact_category" class="k-select" aria-label="情報分類">
-                        <option value="identity">身分／稱號</option>
-                        <option value="skill">武技／魔法</option>
-                        <option value="passive">被動特質</option>
-                        <option value="equipment">物品／裝備</option>
-                        <option value="story">背景故事</option>
-                      </select>
-                      <select v-model="knowledgeDraft.source_type" class="k-select" aria-label="情報來源">
-                        <option value="self_disclosed">親口告知</option>
-                        <option value="heard_from_player">玩家轉述</option>
-                        <option value="heard_from_npc">NPC 轉述</option>
-                        <option value="observed">現場目擊</option>
-                      </select>
-                    </div>
-                    <input
-                      v-model="knowledgeDraft.source_actor_name"
-                      type="text"
-                      maxlength="120"
-                      class="k-input"
-                      placeholder="來源對象名稱（例如：本人或轉述者）"
-                    />
-                    <div class="k-form-submit-row">
-                      <input
-                        v-model="knowledgeDraft.fact_content"
-                        type="text"
-                        maxlength="255"
-                        class="k-input"
-                        placeholder="記錄 NPC 得知的情報（例如：會打鐵）"
-                      />
-                      <button type="submit" class="k-btn-add" :disabled="!knowledgeDraft.fact_content.trim()">記錄</button>
-                    </div>
-                  </form>
                 </div>
               </div>
             </article>
@@ -1512,6 +1480,57 @@ onBeforeUnmount(() => {
   background: rgba(76, 201, 240, 0.12);
   border-color: rgba(76, 201, 240, 0.36);
   color: #cdeeff;
+}
+
+.mini-tag.is-suspected {
+  background: rgba(130, 134, 148, 0.16);
+  border: 1px dashed rgba(168, 174, 190, 0.5);
+  color: #b5bac9;
+}
+
+.mini-tag.is-suspected em {
+  color: #a3a8b8;
+}
+
+.mini-tag.is-historical {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #888494;
+  text-decoration: line-through;
+}
+
+.mini-tag sup {
+  font-size: 0.62rem;
+  opacity: 0.85;
+}
+
+.card-toast {
+  margin: 0;
+  padding: 0.38rem 0.55rem;
+  border-radius: 0.45rem;
+  background: rgba(82, 209, 149, 0.14);
+  border: 1px solid rgba(82, 209, 149, 0.4);
+  color: #9bf0c5;
+  font-size: 0.72rem;
+  line-height: 1.35;
+}
+
+.npc-personality {
+  display: block;
+  font-size: 0.68rem;
+  color: #9bb8d3;
+  margin-top: 0.1rem;
+}
+
+.knowledge-item.is-suspicion {
+  background: rgba(156, 163, 175, 0.12);
+  border-style: dashed;
+  border-color: rgba(240, 173, 78, 0.45);
+}
+
+.k-cat.is-suspicion {
+  background: rgba(240, 173, 78, 0.2);
+  color: #f6c97a;
 }
 
 .mini-more {

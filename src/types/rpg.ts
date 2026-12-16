@@ -21,21 +21,32 @@ export interface RegionConfig {
   climate_profile?: Record<string, unknown>
 }
 
+export type CardEntryStatus = 'confirmed' | 'suspected' | 'historical'
+
+export interface CardEntry {
+  value: string
+  status: CardEntryStatus
+  recorded_at?: string | null
+  recorded_star_time?: StarTime | null
+  note?: string | null
+}
+
 export interface VisibilityProfile {
   race: string
   gender?: string
   body_type: string
   appearance_template?: string
   appearance_notes: string
-  visible_equipment: string[]
+  visible_equipment: CardEntry[]
 }
 
 export interface IdentityCard {
-  origins: string[]
-  titles: string[]
-  skills: string[]
-  passives: string[]
-  items: string[]
+  names: CardEntry[]
+  origins: CardEntry[]
+  titles: CardEntry[]
+  skills: CardEntry[]
+  passives: CardEntry[]
+  items: CardEntry[]
   backstory: string
 }
 
@@ -69,7 +80,7 @@ export interface PlayerCharacter {
   updated_at?: string | null
 }
 
-export type KnowledgeFactCategory = 'identity' | 'skill' | 'passive' | 'equipment' | 'story'
+export type KnowledgeFactCategory = 'identity' | 'skill' | 'passive' | 'equipment' | 'story' | 'suspicion'
 export type KnowledgeSourceType = 'self_disclosed' | 'heard_from_player' | 'heard_from_npc' | 'observed'
 
 export interface NpcCharacterKnowledge {
@@ -86,6 +97,13 @@ export interface NpcCharacterKnowledge {
   learned_star_time?: StarTime
   learned_star_timestamp?: number
   is_suspected?: boolean
+}
+
+export interface CharacterCardChange {
+  section: string
+  value: string
+  action: string
+  status: CardEntryStatus
 }
 
 export interface AdventurerUser {
@@ -175,6 +193,8 @@ export interface NpcProfile {
   avatar: string
   badgeColor: string
   bio: string
+  lifeGoal?: string
+  personalityHint?: string
 }
 
 export interface WSEventPayload {
@@ -185,7 +205,11 @@ export interface WSEventPayload {
   sender_id?: string
   sender_name?: string
   character_id?: string
+  character_name?: string
   visibility_profile?: VisibilityProfile
+  identity_card?: IdentityCard
+  changes?: CharacterCardChange[]
+  npc_knowledge_added?: NpcCharacterKnowledge[]
   content?: string
   chunk?: string
   scene?: SceneSnapshot
@@ -225,12 +249,79 @@ export const VISIBLE_EQUIPMENT_WHITELIST: string[] = [
   '舊草藥皮囊',
 ]
 
+export function normalizeCardEntries(raw: unknown): CardEntry[] {
+  if (!Array.isArray(raw)) return []
+  const out: CardEntry[] = []
+  for (const item of raw) {
+    if (typeof item === 'string') {
+      const value = item.trim()
+      if (value) {
+        out.push({ value, status: 'confirmed', recorded_at: null, recorded_star_time: null, note: null })
+      }
+      continue
+    }
+    if (item && typeof item === 'object') {
+      const rec = item as Record<string, unknown>
+      const value = typeof rec.value === 'string' ? rec.value.trim() : ''
+      if (!value) continue
+      const rawStatus = typeof rec.status === 'string' ? rec.status : 'confirmed'
+      const status: CardEntryStatus =
+        rawStatus === 'suspected' || rawStatus === 'historical' ? rawStatus : 'confirmed'
+      const rawStar = rec.recorded_star_time && typeof rec.recorded_star_time === 'object'
+        ? (rec.recorded_star_time as StarTime)
+        : null
+      out.push({
+        value,
+        status,
+        recorded_at: typeof rec.recorded_at === 'string' && rec.recorded_at.trim() ? rec.recorded_at : null,
+        recorded_star_time: rawStar,
+        note: typeof rec.note === 'string' && rec.note.trim() ? rec.note : null,
+      })
+    }
+  }
+  return out
+}
+
+export function normalizePlayerCharacter(raw: PlayerCharacter): PlayerCharacter {
+  const vis = (raw.visibility_profile ?? {}) as unknown as Record<string, unknown>
+  const card = (raw.identity_card ?? {}) as unknown as Record<string, unknown>
+  const appearance = typeof vis.appearance_notes === 'string' && vis.appearance_notes.trim()
+    ? vis.appearance_notes.trim()
+    : '一般長相'
+
+  return {
+    ...raw,
+    name: raw.name?.trim() || '無名旅人',
+    visibility_profile: {
+      race: typeof vis.race === 'string' && vis.race.trim() ? vis.race.trim() : '人類',
+      gender: typeof vis.gender === 'string' && vis.gender.trim() ? vis.gender.trim() : '未指定',
+      body_type: typeof vis.body_type === 'string' ? vis.body_type.trim() : '一般體型',
+      appearance_template:
+        typeof vis.appearance_template === 'string' && vis.appearance_template.trim()
+          ? vis.appearance_template.trim()
+          : raw.appearance_template || 'ordinary',
+      appearance_notes: appearance,
+      visible_equipment: normalizeCardEntries(vis.visible_equipment),
+    },
+    identity_card: {
+      names: normalizeCardEntries(card.names),
+      origins: normalizeCardEntries(card.origins),
+      titles: normalizeCardEntries(card.titles),
+      skills: normalizeCardEntries(card.skills),
+      passives: normalizeCardEntries(card.passives),
+      items: normalizeCardEntries(card.items),
+      backstory: typeof card.backstory === 'string' ? card.backstory : '',
+    },
+  }
+}
+
 export const KNOWLEDGE_CATEGORY_LABELS: Record<KnowledgeFactCategory, string> = {
   identity: '身分／稱號',
   skill: '武技／魔法',
   passive: '被動特質',
   equipment: '物品／裝備',
   story: '背景故事',
+  suspicion: '懷疑／矛盾',
 }
 
 export const KNOWLEDGE_SOURCE_LABELS: Record<KnowledgeSourceType, string> = {
@@ -249,6 +340,8 @@ export const TAVERN_NPCS: NpcProfile[] = [
     avatar: '/assets/npc-innkeeper.jpg',
     badgeColor: '#e09145',
     bio: '港邊酒館的靈魂人物，熟知商船航線與各地冒險者傳聞，總會在起風時遞上一碗熱湯。',
+    lifeGoal: '把星錨酒館經營成港邊最溫暖的旅人避風港',
+    personalityHint: '世故圓融 · 戒備度 40',
   },
   {
     id: 'npc-knight',
@@ -258,5 +351,7 @@ export const TAVERN_NPCS: NpcProfile[] = [
     avatar: '/assets/npc-knight.jpg',
     badgeColor: '#4cc9f0',
     bio: '佩帶微光符文長劍的沉默劍客，對魔力波動與天氣異象有著近乎本能的警覺。',
+    lifeGoal: '追尋失落的符文劍術傳承並守護旅人',
+    personalityHint: '高度戒備 · 戒備度 85',
   },
 ]
