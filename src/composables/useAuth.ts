@@ -1,5 +1,5 @@
 import { ref, computed } from 'vue'
-import type { AdventurerUser, ClassId, RaceId } from '@/types/rpg'
+import type { AdventurerUser } from '@/types/rpg'
 
 const STORAGE_KEY = 'azurlane_rpg_adventurer_session_v1'
 
@@ -42,27 +42,15 @@ export function useAuth() {
 
     const user: AdventurerUser = {
       sub: String(payload.sub ?? ''),
-      name: String(payload.name ?? payload.email ?? '無名冒險者'),
+      name: String(payload.name ?? payload.email ?? '無名旅人'),
       email: String(payload.email ?? ''),
       picture: String(payload.picture ?? ''),
       idToken,
-      race: currentUser.value?.race ?? 'human',
-      rpgClass: currentUser.value?.rpgClass ?? 'swordsman',
     }
 
     currentUser.value = user
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(user))
     return user
-  }
-
-  function updateCharacterBuild(race: RaceId, rpgClass: ClassId): void {
-    if (!currentUser.value) return
-    currentUser.value = {
-      ...currentUser.value,
-      race,
-      rpgClass,
-    }
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(currentUser.value))
   }
 
   function logout(): void {
@@ -75,7 +63,6 @@ export function useAuth() {
     user: currentUser,
     isAuthenticated,
     loginWithGoogleCredential,
-    updateCharacterBuild,
     logout,
   }
 }
