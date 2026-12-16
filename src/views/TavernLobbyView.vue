@@ -1,0 +1,1164 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { useAuth } from '@/composables/useAuth'
+import {
+  CLASSES,
+  RACES,
+  TAVERN_NPCS,
+  type ChatMessageItem,
+  type ClassId,
+  type RaceId,
+  type SceneSnapshot,
+  type WSEventPayload,
+} from '@/types/rpg'
+
+const router = useRouter()
+const { user, updateCharacterBuild, logout } = useAuth()
+
+const wsBaseUrl = (import.meta.env.VITE_WS_BASE_URL as string) || 'wss://ws-uat.azurlane.uk'
+const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string) || 'https://api-uat.azurlane.uk'
+
+const ROOMS = [
+  { id: 'tavern-1', label: '港邊酒館・星錨廳', location: '港邊酒館', desc: '爐火搖曳、冒險者交換情報的起點' },
+  { id: 'forest-1', label: '迷霧精靈林營地', location: '迷霧精靈林', desc: '古樹環繞、魔力微粒在霧氣中飄浮' },
+  { id: 'tower-1', label: '王都星詠魔法塔', location: '王都魔法塔', desc: '高聳石塔、奧術星圖映照夜空' },
+]
+
+const WEATHERS = ['晴朗微風', '微風轉涼', '細雨綿綿', '雷鳴暴雨', '初雪飄落']
+const TIMES = ['清晨', '正午', '黃昏', '深夜']
+
+const currentRoomId = ref('tavern-1')
+const wsStatus = ref<'connecting' | 'connected' | 'disconnected'>('connecting')
+const scene = ref<SceneSnapshot>({
+  location: '港邊酒館',
+  weather: '晴朗微風',
+  time_of_day: '黃昏',
+  atmosphere: '溫暖熱鬧',
+})
+const messages = ref<ChatMessageItem[]>([])
+const activeSpeakerId = ref<string | null>(null)
+const draftMessage = ref('')
+const customLocation = ref('')
+const chatScrollRef = ref<HTMLElement | null>(null)
+const chatFormRef = ref<HTMLFormElement | null>(null)
+
+// Dual-engine history loader status
+const selectedEngine = ref<'go' | 'laravel-swoole'>('go')
+const historyStats = ref<{ engine: string; cacheHit: boolean; ms: number; count: number } | null>(null)
+const loadingHistory = ref(false)
+
+// IME-safe Enter state (handles macOS Safari & Chrome Traditional Chinese ZhuYin/Pinyin)
+let lastCompositionEndAt: number | null = null
+let socket: WebSocket | null = null
+let reconnectTimer: number | null = null
+
+const currentRace = computed({
+  get: () => user.value?.race ?? 'human',
+  set: (val: RaceId) => updateCharacterBuild(val, currentClass.value),
+})
+
+const currentClass = computed({
+  get: () => user.value?.rpgClass ?? 'swordsman',
+  set: (val: ClassId) => updateCharacterBuild(currentRace.value, val),
+})
+
+const adventurerTitle = computed(() => {
+  const raceLabel = RACES.find((r) => r.id === currentRace.value)?.label ?? '人類'
+  const classObj = CLASSES.find((c) => c.id === currentClass.value)
+  return `${user.value?.name ?? '旅人'}（${raceLabel}・${classObj?.label ?? '劍士'}）`
+})
+
+const weatherThemeClass = computed(() => {
+  const w = scene.value.weather
+  if (w.includes('暴雨') || w.includes('雷')) return 'weather-storm'
+  if (w.includes('涼') || w.includes('雨') || w.includes('雪')) return 'weather-chilly'
+  return 'weather-warm'
+})
+
+function scrollToBottom(): void {
+  void nextTick(() => {
+    if (chatScrollRef.value) {
+      chatScrollRef.value.scrollTop = chatScrollRef.value.scrollHeight
+    }
+  })
+}
+
+function getNpcAvatar(senderId: string): string {
+  return TAVERN_NPCS.find((n) => n.id === senderId)?.avatar ?? '/assets/npc-innkeeper.jpg'
+}
+
+function connectWebSocket(roomId: string): void {
+  if (reconnectTimer !== null) {
+    window.clearTimeout(reconnectTimer)
+    reconnectTimer = null
+  }
+  if (socket) {
+    socket.onclose = null
+    socket.close()
+    socket = null
+  }
+
+  wsStatus.value = 'connecting'
+  const wsUrl = `${wsBaseUrl.replace(/\/$/, '')}/ws/${encodeURIComponent(roomId)}`
+  const ws = new WebSocket(wsUrl)
+  socket = ws
+
+  ws.onopen = () => {
+    wsStatus.value = 'connected'
+  }
+
+  ws.onmessage = (event) => {
+    try {
+      const payload = JSON.parse(String(event.data)) as WSEventPayload
+      handleWsEvent(payload)
+    } catch {
+      // ignore malformed frames
+    }
+  }
+
+  ws.onclose = () => {
+    wsStatus.value = 'disconnected'
+    activeSpeakerId.value = null
+    if (socket === ws) {
+      reconnectTimer = window.setTimeout(() => {
+        connectWebSocket(currentRoomId.value)
+      }, 3000)
+    }
+  }
+
+  ws.onerror = () => {
+    wsStatus.value = 'disconnected'
+  }
+}
+
+function handleWsEvent(evt: WSEventPayload): void {
+  switch (evt.type) {
+    case 'scene.snapshot':
+    case 'scene.updated':
+      if (evt.scene) {
+        scene.value = { ...scene.value, ...evt.scene }
+      }
+      break
+
+    case 'message.created':
+      if (!evt.message_id || !evt.content) break
+      if (!messages.value.some((m) => m.id === evt.message_id)) {
+        messages.value.push({
+          id: evt.message_id,
+          room_id: evt.room_id ?? currentRoomId.value,
+          sender_type: evt.sender_type ?? 'user',
+          sender_id: evt.sender_id ?? 'player',
+          sender_name: evt.sender_name ?? '旅人',
+          content: evt.content,
+          scene_snapshot: evt.scene ?? null,
+          created_at: evt.created_at ?? new Date().toISOString(),
+        })
+        scrollToBottom()
+      }
+      break
+
+    case 'message.stream.start':
+      if (!evt.message_id) break
+      activeSpeakerId.value = evt.sender_id ?? null
+      messages.value.push({
+        id: evt.message_id,
+        room_id: evt.room_id ?? currentRoomId.value,
+        sender_type: evt.sender_type ?? 'npc',
+        sender_id: evt.sender_id ?? 'npc',
+        sender_name: evt.sender_name ?? 'NPC',
+        content: '',
+        scene_snapshot: evt.scene ?? null,
+        created_at: new Date().toISOString(),
+        streaming: true,
+      })
+      scrollToBottom()
+      break
+
+    case 'message.stream.delta': {
+      if (!evt.message_id || !evt.chunk) break
+      const target = messages.value.find((m) => m.id === evt.message_id)
+      if (target) {
+        target.content += evt.chunk
+        scrollToBottom()
+      }
+      break
+    }
+
+    case 'message.stream.end': {
+      if (!evt.message_id) break
+      const target = messages.value.find((m) => m.id === evt.message_id)
+      if (target) {
+        target.content = evt.content ?? target.content
+        target.created_at = evt.created_at ?? target.created_at
+        target.streaming = false
+      }
+      if (activeSpeakerId.value === evt.sender_id) {
+        activeSpeakerId.value = null
+      }
+      scrollToBottom()
+      break
+    }
+  }
+}
+
+function sendChatMessage(): void {
+  const text = draftMessage.value.trim()
+  if (!text || !socket || socket.readyState !== WebSocket.OPEN) return
+
+  socket.send(
+    JSON.stringify({
+      type: 'user.message',
+      sender_id: user.value?.sub ?? 'player-1',
+      sender_name: adventurerTitle.value,
+      content: text,
+    }),
+  )
+  draftMessage.value = ''
+}
+
+function triggerSceneChange(partial: Partial<SceneSnapshot>): void {
+  if (!socket || socket.readyState !== WebSocket.OPEN) return
+  const nextScene: SceneSnapshot = {
+    ...scene.value,
+    ...partial,
+  }
+  if (partial.weather) {
+    nextScene.atmosphere = partial.weather.includes('涼')
+      ? '微風滲入酒館，眾人拉緊斗篷'
+      : partial.weather.includes('暴雨')
+        ? '窗外雷聲滾滾，魔力隱隱躁動'
+        : '爐火暖意流轉'
+  }
+
+  socket.send(
+    JSON.stringify({
+      type: 'scene.update',
+      scene: nextScene,
+    }),
+  )
+}
+
+function applyCustomLocation(): void {
+  const loc = customLocation.value.trim()
+  if (!loc) return
+  triggerSceneChange({ location: loc })
+  customLocation.value = ''
+}
+
+async function fetchHistory(): Promise<void> {
+  loadingHistory.value = true
+  const base = selectedEngine.value === 'go' ? wsBaseUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:') : apiBaseUrl
+  const started = performance.now()
+  try {
+    const res = await fetch(`${base.replace(/\/$/, '')}/v1/rooms/${encodeURIComponent(currentRoomId.value)}/messages?limit=30`, {
+      headers: { Accept: 'application/json' },
+    })
+    const json = (await res.json()) as {
+      data?: ChatMessageItem[]
+      meta?: { engine?: string; cache_hit?: boolean }
+    }
+    const elapsed = Math.round(performance.now() - started)
+    const loaded = (json.data ?? []).slice().reverse()
+    if (loaded.length > 0) {
+      messages.value = loaded.map((m) => ({
+        ...m,
+        sender_name: m.sender_name || m.sender_id,
+      }))
+      scrollToBottom()
+    }
+    historyStats.value = {
+      engine: json.meta?.engine ?? selectedEngine.value,
+      cacheHit: Boolean(json.meta?.cache_hit),
+      ms: elapsed,
+      count: loaded.length,
+    }
+  } catch {
+    historyStats.value = null
+  } finally {
+    loadingHistory.value = false
+  }
+}
+
+function handleCompositionEnd(event: CompositionEvent): void {
+  lastCompositionEndAt = event.timeStamp
+}
+
+function handleTextareaKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault()
+
+    // IME-safe check (covers Chrome, Firefox, and Safari WebKit bug 165004)
+    if (event.isComposing || event.keyCode === 229) {
+      return
+    }
+    if (lastCompositionEndAt !== null && Math.abs(event.timeStamp - lastCompositionEndAt) < 50) {
+      return
+    }
+
+    chatFormRef.value?.requestSubmit()
+  }
+}
+
+function handleSignOut(): void {
+  if (socket) {
+    socket.onclose = null
+    socket.close()
+  }
+  logout()
+  void router.push({ name: 'login' })
+}
+
+watch(currentRoomId, (newRoomId) => {
+  const room = ROOMS.find((r) => r.id === newRoomId)
+  messages.value = []
+  historyStats.value = null
+  if (room) {
+    scene.value = { ...scene.value, location: room.location }
+  }
+  connectWebSocket(newRoomId)
+})
+
+onMounted(() => {
+  connectWebSocket(currentRoomId.value)
+})
+
+onBeforeUnmount(() => {
+  if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
+  if (socket) {
+    socket.onclose = null
+    socket.close()
+  }
+})
+</script>
+
+<template>
+  <div class="tavern-shell" :class="weatherThemeClass">
+    <!-- Top Header: Adventurer Profile & Live World Scene Status -->
+    <header class="top-bar">
+      <div class="brand-group">
+        <span class="brand-emblem" aria-hidden="true">⚔️</span>
+        <div>
+          <h1 class="brand-title">Aethelgard Tavern</h1>
+          <p class="brand-sub">多 NPC 劍與魔法動態場景冒險室</p>
+        </div>
+      </div>
+
+      <div class="scene-banner" aria-live="polite">
+        <span class="scene-chip">📍 {{ scene.location }}</span>
+        <span class="scene-chip">🌤️ {{ scene.weather }}</span>
+        <span class="scene-chip">🕰️ {{ scene.time_of_day }}</span>
+        <span class="ws-pill" :class="wsStatus">
+          <span class="ws-dot" aria-hidden="true"></span>
+          {{ wsStatus === 'connected' ? 'WSS 即時連線中' : wsStatus === 'connecting' ? '連線傳送門…' : '重連中…' }}
+        </span>
+      </div>
+
+      <div class="adventurer-bar" v-if="user">
+        <img v-if="user.picture" :src="user.picture" :alt="user.name" class="user-avatar" referrerpolicy="no-referrer" />
+        <div class="user-meta">
+          <span class="user-name">{{ user.name }}</span>
+          <span class="user-role">{{ RACES.find((r) => r.id === currentRace)?.label }}・{{ CLASSES.find((c) => c.id === currentClass)?.label }}</span>
+        </div>
+        <button type="button" class="btn-logout" @click="handleSignOut">離開公會</button>
+      </div>
+    </header>
+
+    <!-- 3-Column RPG Stage -->
+    <div class="workspace-grid">
+      <!-- Left Column: Character Sheet, Rooms & Active NPCs -->
+      <aside class="panel left-panel" aria-label="冒險者與在場角色">
+        <section class="panel-block">
+          <h2 class="panel-heading">🛡️ 你的冒險者身分</h2>
+          <div class="select-grid">
+            <label class="field-label">
+              <span>種族</span>
+              <select v-model="currentRace" class="rpg-select">
+                <option v-for="r in RACES" :key="r.id" :value="r.id">{{ r.label }}（{{ r.trait }}）</option>
+              </select>
+            </label>
+            <label class="field-label">
+              <span>職業</span>
+              <select v-model="currentClass" class="rpg-select">
+                <option v-for="c in CLASSES" :key="c.id" :value="c.id">{{ c.emblem }} {{ c.label }}</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <section class="panel-block">
+          <h2 class="panel-heading">🗺️ 切換冒險據點</h2>
+          <div class="room-list">
+            <button
+              v-for="room in ROOMS"
+              :key="room.id"
+              type="button"
+              class="room-btn"
+              :class="{ active: currentRoomId === room.id }"
+              @click="currentRoomId = room.id"
+            >
+              <span class="room-name">{{ room.label }}</span>
+              <span class="room-desc">{{ room.desc }}</span>
+            </button>
+          </div>
+        </section>
+
+        <section class="panel-block">
+          <h2 class="panel-heading">🧙 在場 NPC（{{ TAVERN_NPCS.length }}）</h2>
+          <div class="npc-list">
+            <article
+              v-for="npc in TAVERN_NPCS"
+              :key="npc.id"
+              class="npc-card"
+              :class="{ speaking: activeSpeakerId === npc.id }"
+            >
+              <img :src="npc.avatar" :alt="npc.name" class="npc-avatar" />
+              <div class="npc-info">
+                <div class="npc-title-row">
+                  <strong>{{ npc.name }}</strong>
+                  <span v-if="activeSpeakerId === npc.id" class="speaking-tag">詠唱回覆中…</span>
+                </div>
+                <span class="npc-tags">{{ npc.race }} · {{ npc.rpgClass }}</span>
+                <p class="npc-bio">{{ npc.bio }}</p>
+              </div>
+            </article>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Center Column: Live Multi-NPC Streaming Chat -->
+      <main class="panel chat-stage">
+        <div class="history-toolbar">
+          <div class="engine-switch">
+            <span class="toolbar-label">熱點歷史引擎：</span>
+            <button
+              type="button"
+              class="engine-pill"
+              :class="{ active: selectedEngine === 'go' }"
+              @click="selectedEngine = 'go'"
+            >
+              Go (go-chat)
+            </button>
+            <button
+              type="button"
+              class="engine-pill"
+              :class="{ active: selectedEngine === 'laravel-swoole' }"
+              @click="selectedEngine = 'laravel-swoole'"
+            >
+              Laravel Swoole
+            </button>
+            <button type="button" class="btn-history" :disabled="loadingHistory" @click="fetchHistory">
+              {{ loadingHistory ? '讀取中…' : '載入歷史紀錄' }}
+            </button>
+          </div>
+          <span v-if="historyStats" class="history-metric">
+            engine: <b>{{ historyStats.engine }}</b> · cache_hit: <b>{{ historyStats.cacheHit }}</b> · {{ historyStats.ms }}ms
+          </span>
+        </div>
+
+        <div ref="chatScrollRef" class="chat-feed" aria-live="polite">
+          <div v-if="messages.length === 0" class="empty-chronicle">
+            <p class="empty-rune">✦ 冒險日誌已展開 ✦</p>
+            <p>向酒館裡的老闆娘艾琳與流浪劍士雷恩打聲招呼，或點右側「天氣變涼」觸發場景旁白與多 NPC 接力對話！</p>
+          </div>
+
+          <template v-for="msg in messages" :key="msg.id">
+            <!-- Scene Narrator Banner -->
+            <article v-if="msg.sender_type === 'narrator'" class="msg-narrator">
+              <div class="narrator-label">✦ 場景旁白 · {{ msg.scene_snapshot?.weather || scene.weather }} ✦</div>
+              <p class="narrator-text">
+                {{ msg.content }}<span v-if="msg.streaming" class="stream-cursor" aria-hidden="true">▍</span>
+              </p>
+            </article>
+
+            <!-- Player Bubble -->
+            <article v-else-if="msg.sender_type === 'user'" class="msg-row is-user">
+              <div class="bubble user-bubble">
+                <div class="bubble-header">{{ msg.sender_name }}</div>
+                <p class="bubble-body">{{ msg.content }}</p>
+              </div>
+            </article>
+
+            <!-- NPC Character Card -->
+            <article v-else class="msg-row is-npc">
+              <img :src="getNpcAvatar(msg.sender_id)" :alt="msg.sender_name" class="msg-avatar" />
+              <div class="bubble npc-bubble">
+                <div class="bubble-header">
+                  <span>{{ msg.sender_name }}</span>
+                  <span v-if="msg.streaming" class="typing-indicator">串流中</span>
+                </div>
+                <p class="bubble-body">
+                  {{ msg.content }}<span v-if="msg.streaming" class="stream-cursor" aria-hidden="true">▍</span>
+                </p>
+              </div>
+            </article>
+          </template>
+        </div>
+
+        <form ref="chatFormRef" class="composer" @submit.prevent="sendChatMessage">
+          <label for="rpg-chat-input" class="visually-hidden">對酒館裡的 NPC 說點什麼</label>
+          <textarea
+            id="rpg-chat-input"
+            v-model="draftMessage"
+            rows="2"
+            class="composer-input"
+            placeholder="輸入對話內容…（Enter 送出，Shift+Enter 換行，完整支援繁中輸入法）"
+            @compositionend="handleCompositionEnd"
+            @keydown="handleTextareaKeydown"
+          ></textarea>
+          <button
+            type="submit"
+            class="btn-send"
+            :disabled="wsStatus !== 'connected' || !draftMessage.trim()"
+          >
+            發言 ⚔️
+          </button>
+        </form>
+      </main>
+
+      <!-- Right Column: Scene Director Controls -->
+      <aside class="panel right-panel" aria-label="場景導演控制面板">
+        <section class="panel-block">
+          <h2 class="panel-heading">🌩️ 觸發天氣變化</h2>
+          <p class="director-hint">點擊立即廣播 `scene.update`，喚醒場景旁白並讓在場 NPC 依序回應！</p>
+          <div class="chip-grid">
+            <button
+              v-for="w in WEATHERS"
+              :key="w"
+              type="button"
+              class="director-btn"
+              :class="{ active: scene.weather === w }"
+              :disabled="wsStatus !== 'connected'"
+              @click="triggerSceneChange({ weather: w })"
+            >
+              {{ w }}
+            </button>
+          </div>
+        </section>
+
+        <section class="panel-block">
+          <h2 class="panel-heading">🕰️ 切換時辰</h2>
+          <div class="chip-grid">
+            <button
+              v-for="t in TIMES"
+              :key="t"
+              type="button"
+              class="director-btn"
+              :class="{ active: scene.time_of_day === t }"
+              :disabled="wsStatus !== 'connected'"
+              @click="triggerSceneChange({ time_of_day: t })"
+            >
+              {{ t }}
+            </button>
+          </div>
+        </section>
+
+        <section class="panel-block">
+          <h2 class="panel-heading">🏰 自訂場景地點</h2>
+          <form class="location-form" @submit.prevent="applyCustomLocation">
+            <label for="custom-location" class="visually-hidden">輸入新地點</label>
+            <input
+              id="custom-location"
+              v-model="customLocation"
+              type="text"
+              class="rpg-input"
+              placeholder="例如：古老地下城入口"
+            />
+            <button type="submit" class="btn-secondary" :disabled="wsStatus !== 'connected' || !customLocation.trim()">
+              切換場景
+            </button>
+          </form>
+        </section>
+
+        <section class="panel-block atmosphere-box">
+          <h2 class="panel-heading">✨ 當前世界氛圍</h2>
+          <p class="atmosphere-text">{{ scene.atmosphere }}</p>
+        </section>
+      </aside>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.tavern-shell {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(224, 122, 61, 0.14), transparent 42%),
+    radial-gradient(circle at 82% 8%, rgba(76, 201, 240, 0.12), transparent 40%),
+    linear-gradient(180deg, #0f0c14 0%, #0a080d 100%);
+  transition: background 0.6s ease;
+}
+
+.tavern-shell.weather-chilly {
+  background:
+    radial-gradient(circle at 20% 10%, rgba(76, 201, 240, 0.18), transparent 45%),
+    radial-gradient(circle at 82% 14%, rgba(120, 150, 220, 0.14), transparent 42%),
+    linear-gradient(180deg, #0b101a 0%, #090a12 100%);
+}
+
+.tavern-shell.weather-storm {
+  background:
+    radial-gradient(circle at 50% 0%, rgba(114, 137, 218, 0.22), transparent 48%),
+    linear-gradient(180deg, #090b14 0%, #07070c 100%);
+}
+
+.top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem 1.25rem;
+  padding: 0.85rem 1.4rem;
+  background: rgba(16, 13, 22, 0.9);
+  border-bottom: 1px solid var(--border-gold);
+  backdrop-filter: blur(12px);
+}
+
+.brand-group {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.brand-emblem {
+  font-size: 1.5rem;
+}
+
+.brand-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+  letter-spacing: 0.08em;
+  color: var(--accent-gold);
+}
+
+.brand-sub {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.scene-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.scene-chip {
+  padding: 0.3rem 0.72rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  background: rgba(214, 168, 86, 0.1);
+  border: 1px solid rgba(214, 168, 86, 0.26);
+}
+
+.ws-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.ws-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--accent-gold);
+}
+
+.ws-pill.connected {
+  color: #9bf0c5;
+  border-color: rgba(82, 209, 149, 0.4);
+  background: rgba(82, 209, 149, 0.1);
+}
+
+.ws-pill.connected .ws-dot {
+  background: var(--accent-emerald);
+  box-shadow: 0 0 8px var(--accent-emerald);
+}
+
+.ws-pill.disconnected .ws-dot {
+  background: #ef6f6c;
+}
+
+.adventurer-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+}
+
+.user-avatar {
+  width: 2.2rem;
+  height: 2.2rem;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent-gold);
+  object-fit: cover;
+}
+
+.user-meta {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.user-name {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.user-role {
+  font-size: 0.74rem;
+  color: var(--accent-gold);
+}
+
+.btn-logout {
+  padding: 0.38rem 0.8rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(240, 120, 120, 0.38);
+  background: rgba(180, 50, 50, 0.18);
+  color: #ffcccc;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.btn-logout:hover {
+  background: rgba(180, 50, 50, 0.32);
+}
+
+.workspace-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 19rem minmax(0, 1fr) 17.5rem;
+  gap: 1rem;
+  padding: 1rem 1.25rem;
+  min-height: 0;
+}
+
+.panel {
+  border-radius: 1rem;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-gold);
+  box-shadow: inset 0 1px 0 rgba(240, 201, 122, 0.12);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.left-panel,
+.right-panel {
+  padding: 1rem;
+  gap: 1.15rem;
+  overflow-y: auto;
+  max-height: calc(100dvh - 6.2rem);
+}
+
+.panel-heading {
+  margin: 0 0 0.65rem;
+  font-family: var(--font-serif);
+  font-size: 0.92rem;
+  color: var(--accent-gold);
+  letter-spacing: 0.05em;
+}
+
+.select-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.rpg-select,
+.rpg-input {
+  width: 100%;
+  padding: 0.5rem 0.65rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(214, 168, 86, 0.3);
+  background: rgba(12, 10, 17, 0.88);
+  font-size: 0.84rem;
+}
+
+.room-list,
+.npc-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.room-btn {
+  text-align: left;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.room-btn.active,
+.room-btn:hover {
+  border-color: var(--border-gold-strong);
+  background: rgba(214, 168, 86, 0.12);
+}
+
+.room-name {
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.room-desc {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.npc-card {
+  display: flex;
+  gap: 0.7rem;
+  padding: 0.65rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(13, 10, 18, 0.7);
+  transition: border-color 0.25s, box-shadow 0.25s;
+}
+
+.npc-card.speaking {
+  border-color: var(--accent-arcane);
+  box-shadow: 0 0 18px rgba(76, 201, 240, 0.28);
+}
+
+.npc-avatar {
+  width: 3.2rem;
+  height: 3.2rem;
+  border-radius: 0.65rem;
+  object-fit: cover;
+  border: 1px solid var(--border-gold);
+  flex-shrink: 0;
+}
+
+.npc-info {
+  min-width: 0;
+}
+
+.npc-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.86rem;
+}
+
+.speaking-tag {
+  font-size: 0.68rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: rgba(76, 201, 240, 0.2);
+  color: var(--accent-arcane);
+}
+
+.npc-tags {
+  display: block;
+  font-size: 0.74rem;
+  color: var(--accent-gold);
+}
+
+.npc-bio {
+  margin: 0.25rem 0 0;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.chat-stage {
+  max-height: calc(100dvh - 6.2rem);
+  overflow: hidden;
+}
+
+.history-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.65rem 1rem;
+  border-bottom: 1px solid rgba(214, 168, 86, 0.2);
+  background: rgba(12, 10, 17, 0.65);
+}
+
+.engine-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.toolbar-label {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.engine-pill,
+.btn-history {
+  padding: 0.28rem 0.65rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  border: 1px solid rgba(214, 168, 86, 0.28);
+  background: transparent;
+  cursor: pointer;
+}
+
+.engine-pill.active {
+  background: rgba(214, 168, 86, 0.22);
+  border-color: var(--accent-gold);
+  color: var(--text-parchment);
+}
+
+.btn-history {
+  border-color: var(--border-arcane);
+  color: #bceeff;
+}
+
+.history-metric {
+  font-size: 0.76rem;
+  color: var(--accent-emerald);
+}
+
+.chat-feed {
+  flex: 1;
+  overflow-y: auto;
+  padding: 1.15rem 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.empty-chronicle {
+  margin: auto;
+  max-width: 28rem;
+  text-align: center;
+  padding: 1.5rem;
+  border-radius: 0.9rem;
+  border: 1px dashed rgba(214, 168, 86, 0.35);
+  color: var(--text-muted);
+}
+
+.empty-rune {
+  margin: 0 0 0.5rem;
+  font-family: var(--font-serif);
+  color: var(--accent-gold);
+  letter-spacing: 0.14em;
+}
+
+.msg-narrator {
+  margin: 0.25rem auto;
+  width: min(100%, 42rem);
+  padding: 0.85rem 1.25rem;
+  border-radius: 0.85rem;
+  text-align: center;
+  background: linear-gradient(90deg, rgba(214, 168, 86, 0.06), rgba(214, 168, 86, 0.16), rgba(214, 168, 86, 0.06));
+  border-top: 1px solid rgba(214, 168, 86, 0.38);
+  border-bottom: 1px solid rgba(214, 168, 86, 0.38);
+}
+
+.narrator-label {
+  font-size: 0.74rem;
+  letter-spacing: 0.16em;
+  color: var(--accent-gold);
+  margin-bottom: 0.3rem;
+}
+
+.narrator-text {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-style: italic;
+  color: #f6eedc;
+}
+
+.msg-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.msg-row.is-user {
+  justify-content: flex-end;
+}
+
+.msg-avatar {
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 0.65rem;
+  object-fit: cover;
+  border: 1px solid var(--border-gold);
+  flex-shrink: 0;
+}
+
+.bubble {
+  max-width: min(82%, 38rem);
+  padding: 0.75rem 1rem;
+  border-radius: 0.9rem;
+}
+
+.npc-bubble {
+  background: rgba(29, 24, 39, 0.9);
+  border: 1px solid rgba(214, 168, 86, 0.28);
+}
+
+.user-bubble {
+  background: linear-gradient(135deg, rgba(164, 112, 42, 0.34), rgba(114, 72, 30, 0.44));
+  border: 1px solid rgba(240, 201, 122, 0.48);
+}
+
+.bubble-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--accent-gold);
+  margin-bottom: 0.25rem;
+}
+
+.typing-indicator {
+  font-size: 0.68rem;
+  color: var(--accent-arcane);
+}
+
+.bubble-body {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.94rem;
+}
+
+.stream-cursor {
+  display: inline-block;
+  margin-left: 2px;
+  color: var(--accent-arcane);
+  animation: blink 0.85s steps(2, start) infinite;
+}
+
+@keyframes blink {
+  to {
+    visibility: hidden;
+  }
+}
+
+.composer {
+  display: flex;
+  gap: 0.65rem;
+  padding: 0.85rem 1rem;
+  border-top: 1px solid rgba(214, 168, 86, 0.24);
+  background: rgba(14, 11, 20, 0.9);
+}
+
+.composer-input {
+  flex: 1;
+  resize: none;
+  padding: 0.65rem 0.85rem;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(214, 168, 86, 0.32);
+  background: rgba(9, 7, 13, 0.92);
+  font-size: 0.92rem;
+}
+
+.btn-send {
+  padding: 0 1.25rem;
+  border-radius: 0.7rem;
+  border: 1px solid var(--border-gold-strong);
+  background: linear-gradient(135deg, #c9923b, #9c6622);
+  color: #16100a;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-send:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.director-hint {
+  margin: 0 0 0.7rem;
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.chip-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.director-btn {
+  padding: 0.5rem 0.55rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.director-btn.active,
+.director-btn:hover:not(:disabled) {
+  border-color: var(--accent-arcane);
+  background: rgba(76, 201, 240, 0.15);
+}
+
+.location-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.btn-secondary {
+  padding: 0.48rem 0.75rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--border-gold);
+  background: rgba(214, 168, 86, 0.14);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.atmosphere-box {
+  padding: 0.75rem;
+  border-radius: 0.75rem;
+  background: rgba(214, 168, 86, 0.07);
+  border: 1px solid rgba(214, 168, 86, 0.24);
+}
+
+.atmosphere-text {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 0.88rem;
+  color: #efe2c6;
+}
+
+@media (max-width: 1120px) {
+  .workspace-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .left-panel,
+  .right-panel,
+  .chat-stage {
+    max-height: none;
+  }
+
+  .chat-stage {
+    min-height: 62dvh;
+  }
+}
+</style>

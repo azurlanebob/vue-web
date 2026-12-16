@@ -1,0 +1,13 @@
+# Secrets & Local Overrides (Public Repo Guardrail)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Node & Vite Build Artifacts
+node_modules/
+dist/
+.DS_Store
+.vscode/
+.idea/
