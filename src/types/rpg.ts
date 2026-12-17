@@ -204,6 +204,31 @@ export interface NpcProfile {
   bio: string
   lifeGoal?: string
   personalityHint?: string
+  mobility?: 'anchored' | 'companion'
+  homeLocation?: string
+  appearanceSummary?: string
+  isActive?: boolean
+  isEngaged?: boolean
+}
+
+export interface RawRoomNpc {
+  id: string
+  name: string
+  race?: string
+  rpg_class?: string
+  avatar_url?: string
+  persona_prompt?: string
+  speaking_style?: string
+  life_goal?: string
+  personality_profile?: {
+    suspicion_level?: number
+    traits?: string[]
+  }
+  mobility?: string
+  home_location?: string
+  appearance_summary?: string
+  is_active?: boolean
+  is_engaged?: boolean
 }
 
 export interface WSEventPayload {
@@ -222,6 +247,9 @@ export interface WSEventPayload {
   content?: string
   chunk?: string
   scene?: SceneSnapshot
+  npcs?: RawRoomNpc[]
+  location_history?: string[]
+  transition_reason?: string
   time_confirmation?: TimeAdvanceConfirmation
   calendar_id?: string
   llm?: LLMStatusSnapshot
@@ -408,6 +436,10 @@ export const TAVERN_NPCS: NpcProfile[] = [
     bio: '港邊酒館的靈魂人物，熟知商船航線與各地冒險者傳聞，總會在起風時遞上一碗熱湯。',
     lifeGoal: '把星錨酒館經營成港邊最溫暖的旅人避風港',
     personalityHint: '世故圓融 · 戒備度 40',
+    mobility: 'anchored',
+    homeLocation: '港邊酒館',
+    isActive: true,
+    isEngaged: true,
   },
   {
     id: 'npc-knight',
@@ -419,5 +451,44 @@ export const TAVERN_NPCS: NpcProfile[] = [
     bio: '佩帶微光符文長劍的沉默劍客，對魔力波動與天氣異象有著近乎本能的警覺。',
     lifeGoal: '追尋失落的符文劍術傳承並守護旅人',
     personalityHint: '高度戒備 · 戒備度 85',
+    mobility: 'companion',
+    homeLocation: '港邊酒館',
+    isActive: true,
+    isEngaged: true,
   },
 ]
+
+export function normalizeRoomNpc(raw: RawRoomNpc): NpcProfile {
+  const known = TAVERN_NPCS.find((n) => n.id === raw.id)
+  const traits = raw.personality_profile?.traits ?? []
+  const suspicion = raw.personality_profile?.suspicion_level
+  const computedHint =
+    traits.length > 0 || suspicion !== undefined
+      ? [traits[0], suspicion !== undefined ? `戒備度 ${suspicion}` : ''].filter(Boolean).join(' · ')
+      : known?.personalityHint
+
+  return {
+    id: raw.id,
+    name: raw.name || known?.name || '無名旅伴',
+    race: raw.race || known?.race || '人類',
+    rpgClass: raw.rpg_class || known?.rpgClass || '旅人',
+    avatar: raw.avatar_url || known?.avatar || '',
+    badgeColor: known?.badgeColor || '#a78bfa',
+    bio: raw.appearance_summary || raw.persona_prompt || known?.bio || '',
+    lifeGoal: raw.life_goal || known?.lifeGoal,
+    personalityHint: computedHint,
+    mobility: raw.mobility === 'companion' ? 'companion' : known?.mobility || 'anchored',
+    homeLocation: raw.home_location || known?.homeLocation,
+    appearanceSummary: raw.appearance_summary,
+    isActive: raw.is_active ?? true,
+    isEngaged: raw.is_engaged ?? true,
+  }
+}
+
+export function normalizeRoomNpcs(rawList: unknown): NpcProfile[] {
+  if (!Array.isArray(rawList)) return []
+  return rawList
+    .filter((item): item is RawRoomNpc => Boolean(item && typeof item === 'object' && 'id' in item))
+    .map(normalizeRoomNpc)
+    .filter((npc) => npc.isActive !== false)
+}

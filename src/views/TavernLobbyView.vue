@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import CharacterCardModal from '@/components/CharacterCardModal.vue'
 import { useAuth } from '@/composables/useAuth'
@@ -7,11 +7,13 @@ import { useCharacters } from '@/composables/useCharacters'
 import {
   KNOWLEDGE_CATEGORY_LABELS,
   KNOWLEDGE_SOURCE_LABELS,
+  normalizeRoomNpcs,
   TAVERN_NPCS,
   type CardEntryStatus,
   type ChatMessageItem,
   type LLMStatusSnapshot,
   type NpcCharacterKnowledge,
+  type NpcProfile,
   type SceneSnapshot,
   type StarTime,
   type TimeAdvanceConfirmation,
@@ -49,12 +51,6 @@ const {
 const wsBaseUrl = (import.meta.env.VITE_WS_BASE_URL as string) || 'wss://ws-uat.azurlane.uk'
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string) || 'https://api-uat.azurlane.uk'
 
-const ROOMS = [
-  { id: 'tavern-1', label: '港邊酒館・星錨廳', location: '港邊酒館', desc: '爐火搖曳、冒險者交換情報的起點' },
-  { id: 'forest-1', label: '迷霧精靈林營地', location: '迷霧精靈林', desc: '古樹環繞、魔力微粒在霧氣中飄浮' },
-  { id: 'tower-1', label: '王都星詠魔法塔', location: '王都魔法塔', desc: '高聳石塔、奧術星圖映照夜空' },
-]
-
 const WEATHERS = ['晴朗微風', '微風轉涼', '細雨綿綿', '雷鳴暴雨', '初雪飄落']
 const TIMES = ['清晨', '正午', '黃昏', '深夜']
 
@@ -71,6 +67,10 @@ const scene = ref<SceneSnapshot>({
   calendar_name: '奧瑞恩曆',
   calendar_year_offset: -1000,
 })
+const activeNpcs = ref<NpcProfile[]>([...TAVERN_NPCS])
+const locationHistory = ref<string[]>(['港邊酒館'])
+const chapterNotice = ref<string | null>(null)
+let chapterTimer: number | null = null
 const selectedCalendarId = ref<string>('orion')
 const pendingTimeConfirmation = ref<TimeAdvanceConfirmation | null>(null)
 const messages = ref<ChatMessageItem[]>([])
@@ -257,8 +257,21 @@ function scrollToBottom(): void {
   })
 }
 
-function getNpcAvatar(senderId: string): string {
-  return TAVERN_NPCS.find((n) => n.id === senderId)?.avatar ?? '/assets/npc-innkeeper.jpg'
+function showChapterNotice(message: string): void {
+  chapterNotice.value = message
+  if (chapterTimer !== null) {
+    window.clearTimeout(chapterTimer)
+  }
+  chapterTimer = window.setTimeout(() => {
+    chapterNotice.value = null
+  }, 6000)
+}
+
+function getNpcAvatar(senderId: string): string | null {
+  const fromActive = activeNpcs.value.find((n) => n.id === senderId)?.avatar
+  if (fromActive) return fromActive
+  const fromKnown = TAVERN_NPCS.find((n) => n.id === senderId)?.avatar
+  return fromKnown ?? null
 }
 
 function connectWebSocket(roomId: string): void {
@@ -315,7 +328,8 @@ function handleWsEvent(evt: WSEventPayload): void {
 
   switch (evt.type) {
     case 'scene.snapshot':
-    case 'scene.updated':
+    case 'scene.updated': {
+      const prevLocation = scene.value.location
       if (evt.scene) {
         scene.value = { ...scene.value, ...evt.scene }
         if (evt.scene.calendar_id && !selectedCalendarId.value) {
@@ -325,7 +339,22 @@ function handleWsEvent(evt: WSEventPayload): void {
           syncActiveCharacterStarTime(evt.scene.star_time)
         }
       }
+      if (Array.isArray(evt.npcs)) {
+        activeNpcs.value = normalizeRoomNpcs(evt.npcs)
+      }
+      if (Array.isArray(evt.location_history) && evt.location_history.length > 0) {
+        locationHistory.value = evt.location_history
+      } else if (evt.scene?.location) {
+        const last = locationHistory.value[locationHistory.value.length - 1]
+        if (last !== evt.scene.location) {
+          locationHistory.value = [...locationHistory.value, evt.scene.location].slice(-20)
+        }
+      }
+      if (evt.type === 'scene.updated' && evt.scene?.location && evt.scene.location !== prevLocation) {
+        showChapterNotice(`🧭 踏入新章節：${evt.scene.location}`)
+      }
       break
+    }
 
     case 'time.advance.confirm_required':
       if (evt.time_confirmation) {
@@ -561,24 +590,14 @@ function handleSignOut(): void {
   void router.push({ name: 'login' })
 }
 
-watch(currentRoomId, (newRoomId) => {
-  const room = ROOMS.find((r) => r.id === newRoomId)
-  messages.value = []
-  historyStats.value = null
-  if (room) {
-    scene.value = { ...scene.value, location: room.location }
-  }
-  connectWebSocket(newRoomId)
-})
-
 onMounted(() => {
   if (typeof HTMLElement !== 'undefined' && !Object.hasOwn(HTMLElement.prototype, 'popover')) {
     const popoverPolyfillUrl = 'https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js'
-    void import(/* @vite-ignore */ popoverPolyfillUrl)
+    void import(/* @vite-ignore */ popoverPolyfillUrl).catch(() => {})
   }
   if (typeof HTMLButtonElement !== 'undefined' && !('commandForElement' in HTMLButtonElement.prototype)) {
     const invokerPolyfillUrl = 'https://esm.run/invokers-polyfill'
-    void import(/* @vite-ignore */ invokerPolyfillUrl)
+    void import(/* @vite-ignore */ invokerPolyfillUrl).catch(() => {})
   }
   void loadCharacters()
   void fetchLLMStatus()
@@ -588,6 +607,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
   if (noticeTimer !== null) window.clearTimeout(noticeTimer)
+  if (chapterTimer !== null) window.clearTimeout(chapterTimer)
   if (socket) {
     socket.onclose = null
     socket.close()
@@ -762,37 +782,49 @@ onBeforeUnmount(() => {
         </section>
 
         <section class="panel-block">
-          <h2 class="panel-heading">🗺️ 切換冒險據點</h2>
-          <div class="room-list">
-            <button
-              v-for="room in ROOMS"
-              :key="room.id"
-              type="button"
-              class="room-btn"
-              :class="{ active: currentRoomId === room.id }"
-              @click="currentRoomId = room.id"
-            >
-              <span class="room-name">{{ room.label }}</span>
-              <span class="room-desc">{{ room.desc }}</span>
-            </button>
+          <h2 class="panel-heading">📖 當前章節與冒險足跡</h2>
+          <div class="chapter-card">
+            <div class="chapter-current">
+              <span class="chapter-loc">📍 {{ scene.location }}</span>
+              <span class="chapter-meta">{{ scene.weather }} · {{ scene.time_of_day }}</span>
+              <p v-if="scene.atmosphere" class="chapter-atmo">{{ scene.atmosphere }}</p>
+            </div>
+            <div v-if="locationHistory.length" class="footprint-trail" aria-label="冒險足跡">
+              <span class="footprint-label">冒險足跡</span>
+              <ol class="footprint-list">
+                <li
+                  v-for="(loc, idx) in locationHistory"
+                  :key="`${loc}-${idx}`"
+                  class="footprint-step"
+                  :class="{ current: idx === locationHistory.length - 1 }"
+                >
+                  <span>{{ loc }}</span>
+                </li>
+              </ol>
+            </div>
           </div>
         </section>
 
         <section class="panel-block">
-          <h2 class="panel-heading">🧙 在場 NPC（{{ TAVERN_NPCS.length }}）</h2>
+          <h2 class="panel-heading">🧙 在場 NPC（{{ activeNpcs.length }}）</h2>
           <div class="npc-list">
             <article
-              v-for="npc in TAVERN_NPCS"
+              v-for="npc in activeNpcs"
               :key="npc.id"
               class="npc-card"
-              :class="{ speaking: activeSpeakerId === npc.id }"
+              :class="{ speaking: activeSpeakerId === npc.id, passive: npc.isEngaged === false }"
             >
               <div class="npc-main-row">
-                <img :src="npc.avatar" :alt="npc.name" class="npc-avatar" />
+                <img v-if="npc.avatar" :src="npc.avatar" :alt="npc.name" class="npc-avatar" />
+                <div v-else class="npc-avatar npc-avatar-monogram" :style="{ borderColor: npc.badgeColor }">
+                  {{ npc.name.slice(0, 1) }}
+                </div>
                 <div class="npc-info">
                   <div class="npc-title-row">
                     <strong>{{ npc.name }}</strong>
                     <span v-if="activeSpeakerId === npc.id" class="speaking-tag">詠唱回覆中…</span>
+                    <span v-else-if="npc.mobility === 'companion'" class="npc-role-pill is-companion">隨行</span>
+                    <span v-else-if="npc.isEngaged === false" class="npc-role-pill is-passive">在旁留意</span>
                   </div>
                   <span class="npc-tags">{{ npc.race }} · {{ npc.rpgClass }}</span>
                   <span v-if="npc.personalityHint" class="npc-personality">{{ npc.personalityHint }}</span>
@@ -873,16 +905,17 @@ onBeforeUnmount(() => {
         </div>
 
         <div ref="chatScrollRef" class="chat-feed" aria-live="polite">
+          <div v-if="chapterNotice" class="chapter-transition-pill" role="status">{{ chapterNotice }}</div>
           <div v-if="messages.length === 0" class="empty-chronicle">
             <p class="empty-rune">✦ 冒險日誌已展開 ✦</p>
-            <p>向酒館裡的老闆娘艾琳與流浪劍士雷恩打聲招呼，或點右側「天氣變涼」觸發場景旁白與多 NPC 接力對話！</p>
+            <p>向眼前的夥伴打聲招呼，或在對話中描寫離開據點、冒雨前行，讓故事書隨你的步伐展開新章節！</p>
           </div>
 
           <template v-for="msg in messages" :key="msg.id">
             <!-- Scene Narrator Banner -->
             <article v-if="msg.sender_type === 'narrator'" class="msg-narrator">
               <div class="narrator-label">
-                <span>✦ 場景旁白 · {{ msg.scene_snapshot?.weather || scene.weather }} ✦</span>
+                <span>✦ 場景旁白 · {{ msg.scene_snapshot?.location || scene.location }} · {{ msg.scene_snapshot?.weather || scene.weather }} ✦</span>
                 <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
                 <span v-if="msg.llm_model" class="msg-model-tag" :class="{ fallback: msg.llm_fallback }">
                   {{ msg.llm_fallback ? '備援 · ' : '' }}{{ msg.llm_provider }} / {{ msg.llm_model }}
@@ -906,7 +939,8 @@ onBeforeUnmount(() => {
 
             <!-- NPC Character Card -->
             <article v-else class="msg-row is-npc">
-              <img :src="getNpcAvatar(msg.sender_id)" :alt="msg.sender_name" class="msg-avatar" />
+              <img v-if="getNpcAvatar(msg.sender_id)" :src="getNpcAvatar(msg.sender_id)!" :alt="msg.sender_name" class="msg-avatar" />
+              <div v-else class="msg-avatar npc-avatar-monogram">{{ msg.sender_name.slice(0, 1) }}</div>
               <div class="bubble npc-bubble">
                 <div class="bubble-header">
                   <span>{{ msg.sender_name }}</span>
@@ -2360,5 +2394,128 @@ onBeforeUnmount(() => {
 .time-confirm-btn:hover {
   border-color: var(--accent-gold);
   background: rgba(214, 168, 86, 0.28);
+}
+
+.chapter-card {
+  padding: 0.72rem 0.8rem;
+  border-radius: 0.75rem;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid rgba(214, 168, 86, 0.26);
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.chapter-current {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.chapter-loc {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--accent-gold);
+}
+
+.chapter-meta {
+  font-size: 0.74rem;
+  color: #cdeeff;
+}
+
+.chapter-atmo {
+  margin: 0.1rem 0 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.footprint-trail {
+  border-top: 1px dashed rgba(255, 255, 255, 0.12);
+  padding-top: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.footprint-label {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
+.footprint-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.footprint-step {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.footprint-step + .footprint-step::before {
+  content: '➔';
+  font-size: 0.65rem;
+  opacity: 0.55;
+}
+
+.footprint-step.current {
+  color: #f9e8be;
+  font-weight: 600;
+}
+
+.npc-avatar-monogram {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 30% 30%, rgba(167, 139, 250, 0.28), rgba(20, 15, 32, 0.92));
+  color: #f3e8ff;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.1rem;
+  border: 1px solid var(--border-gold);
+}
+
+.npc-card.passive {
+  opacity: 0.86;
+  border-style: dashed;
+}
+
+.npc-role-pill {
+  font-size: 0.66rem;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+}
+
+.npc-role-pill.is-companion {
+  background: rgba(76, 201, 240, 0.16);
+  color: #9ae6ff;
+  border: 1px solid rgba(76, 201, 240, 0.32);
+}
+
+.npc-role-pill.is-passive {
+  background: rgba(214, 168, 86, 0.14);
+  color: #f6d58e;
+  border: 1px solid rgba(214, 168, 86, 0.28);
+}
+
+.chapter-transition-pill {
+  align-self: center;
+  padding: 0.32rem 0.85rem;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  background: rgba(214, 168, 86, 0.16);
+  border: 1px solid rgba(214, 168, 86, 0.42);
+  color: #f9e8be;
+  margin-bottom: 0.4rem;
 }
 </style>
