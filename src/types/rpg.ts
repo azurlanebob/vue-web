@@ -6,6 +6,15 @@ export interface StarTime {
   minute: number
 }
 
+export type CreationTimePeriod = 'morning' | 'noon' | 'afternoon' | 'evening'
+
+export interface CreationTimePeriodOption {
+  key: CreationTimePeriod
+  label: '早上' | '中午' | '下午' | '晚上'
+  hour: number
+  minute: number
+}
+
 export interface CalendarConfig {
   id: string
   name: string

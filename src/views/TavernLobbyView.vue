@@ -178,6 +178,7 @@ function syncCharacterToSocket(characterId: string): void {
 
 async function handleCreateCard(payload: {
   age: number
+  time_period?: 'morning' | 'noon' | 'afternoon' | 'evening'
   starting_star_time: StarTime
   visibility_profile: VisibilityProfile
 }): Promise<void> {

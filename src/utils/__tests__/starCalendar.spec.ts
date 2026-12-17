@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CREATION_TIME_PERIODS,
   DEFAULT_CALENDARS,
   DEFAULT_STAR_TIME,
   advanceStarTime,
@@ -8,9 +9,11 @@ import {
   formatCalendarOptionLabel,
   formatLocalCalendarYear,
   formatStarTimeBanner,
+  formatStarTimePeriodBanner,
   formatStarTimeShort,
   formatStarYear,
   fromStarTimestamp,
+  getCreationTimePeriodOption,
   getSeason,
   getTimeOfDay,
   normalizeStarTime,
@@ -90,5 +93,17 @@ describe('starCalendar', () => {
     expect(formatStarTimeBanner({ year: 900, month: 4, day: 5, hour: 9, minute: 0 }, orion)).toBe(
       '星歷 900 年 4 月 5 日 09:00（春） · 奧瑞恩建國前 100 年',
     )
+  })
+
+  it('maps broad creation time periods (早上/中午/下午/晚上) without granular clock digits', () => {
+    expect(CREATION_TIME_PERIODS.map((p) => p.label)).toEqual(['早上', '中午', '下午', '晚上'])
+    expect(getCreationTimePeriodOption('morning')).toMatchObject({ hour: 8, minute: 0 })
+    expect(getCreationTimePeriodOption('noon')).toMatchObject({ hour: 12, minute: 0 })
+    expect(getCreationTimePeriodOption('afternoon')).toMatchObject({ hour: 15, minute: 0 })
+    expect(getCreationTimePeriodOption('evening')).toMatchObject({ hour: 20, minute: 0 })
+
+    expect(
+      formatStarTimePeriodBanner({ year: 1100, month: 3, day: 15 }, 'afternoon', DEFAULT_CALENDARS[1]),
+    ).toBe('星歷 1100 年 3 月 15 日 下午（春） · 奧瑞恩曆 100 年')
   })
 })

@@ -176,6 +176,7 @@ export function useCharacters() {
 
   async function createCharacter(payload: {
     age: number
+    time_period?: 'morning' | 'noon' | 'afternoon' | 'evening'
     starting_star_time: StarTime
     visibility_profile: VisibilityProfile
     activate?: boolean
@@ -192,6 +193,7 @@ export function useCharacters() {
         body: JSON.stringify({
           activate: payload.activate ?? true,
           age: payload.age,
+          ...(payload.time_period ? { time_period: payload.time_period } : {}),
           starting_star_time: payload.starting_star_time,
           visibility_profile: {
             ...payload.visibility_profile,

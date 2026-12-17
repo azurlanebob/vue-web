@@ -7,19 +7,21 @@ import {
   RACE_WHITELIST,
   VISIBLE_EQUIPMENT_WHITELIST,
   type CardEntry,
+  type CreationTimePeriod,
   type PlayerCharacter,
   type StarTime,
   type VisibilityProfile,
 } from '@/types/rpg'
 import {
   computeBirthStarYear,
+  CREATION_TIME_PERIODS,
   DEFAULT_CALENDARS,
   DEFAULT_STAR_TIME,
-  formatStarTimeBanner,
+  formatStarTimePeriodBanner,
   formatStarTimeShort,
   formatStarYear,
+  getCreationTimePeriodOption,
   getSeason,
-  getTimeOfDay,
   normalizeStarTime,
 } from '@/utils/starCalendar'
 
@@ -35,6 +37,7 @@ const emit = defineEmits<{
   create: [
     payload: {
       age: number
+      time_period: CreationTimePeriod
       starting_star_time: StarTime
       visibility_profile: VisibilityProfile
     },
@@ -44,7 +47,12 @@ const emit = defineEmits<{
 const dialogRef = ref<HTMLDialogElement | null>(null)
 
 const formAge = ref<number>(20)
-const formStartTime = reactive<StarTime>({ ...DEFAULT_STAR_TIME })
+const formStartPeriod = ref<CreationTimePeriod>('morning')
+const formStartTime = reactive<StarTime>({
+  ...DEFAULT_STAR_TIME,
+  hour: 8,
+  minute: 0,
+})
 const formVisibility = reactive<{
   race: string
   gender: string
@@ -76,8 +84,12 @@ const CARD_SECTIONS: {
   { key: 'items', label: '4. 隨身行囊（非外顯物品）', emptyText: '行囊空空如也' },
 ]
 
+const selectedPeriodOption = computed(() =>
+  getCreationTimePeriodOption(formStartPeriod.value),
+)
+
 const previewStartBanner = computed(() =>
-  formatStarTimeBanner(formStartTime, DEFAULT_CALENDARS[1]),
+  formatStarTimePeriodBanner(formStartTime, formStartPeriod.value, DEFAULT_CALENDARS[1]),
 )
 
 const previewBirthYear = computed(() =>
@@ -87,7 +99,12 @@ const previewBirthYear = computed(() =>
 function syncFromProps(): void {
   if (props.mode === 'create') {
     formAge.value = 20
-    Object.assign(formStartTime, DEFAULT_STAR_TIME)
+    formStartPeriod.value = 'morning'
+    Object.assign(formStartTime, {
+      ...DEFAULT_STAR_TIME,
+      hour: 8,
+      minute: 0,
+    })
     formVisibility.race = '人類'
     formVisibility.gender = '未指定'
     formVisibility.body_type = '一般體型'
@@ -116,12 +133,20 @@ function handleSubmit(): void {
     emit('close')
     return
   }
-  const normalized = normalizeStarTime(formStartTime)
+  const periodOpt = getCreationTimePeriodOption(formStartPeriod.value)
+  const normalized = normalizeStarTime({
+    year: formStartTime.year,
+    month: formStartTime.month,
+    day: formStartTime.day,
+    hour: periodOpt.hour,
+    minute: periodOpt.minute,
+  })
   const safeAge = Math.max(1, Math.floor(Number(formAge.value) || 1))
   const tpl = APPEARANCE_TEMPLATES.find((t) => t.key === formVisibility.appearance_template)
 
   emit('create', {
     age: safeAge,
+    time_period: formStartPeriod.value,
     starting_star_time: normalized,
     visibility_profile: {
       race: formVisibility.race,
@@ -247,7 +272,7 @@ onBeforeUnmount(() => {
         <div>
           <h1 id="character-dialog-title" class="dialog-title">✨ 建立新冒險角色（開局：無名旅人）</h1>
           <p class="dialog-subtitle">
-            姓名、職業與能力皆不可手填——由故事對話自然寫出；創角僅需設定起始星歷、年齡與第一眼公開外觀，建立後唯讀鎖定。
+            姓名、職業與能力皆不可手填——由故事對話自然寫出；創角僅需設定起始星歷日期與時段、年齡與第一眼公開外觀，建立後唯讀鎖定。
           </p>
         </div>
         <button type="button" class="btn-close-icon" aria-label="關閉視窗" @click="requestClose">✕</button>
@@ -276,12 +301,12 @@ onBeforeUnmount(() => {
               <input id="start-day" v-model.number="formStartTime.day" type="number" min="1" max="30" required class="field-input" />
             </div>
             <div class="field-group">
-              <label for="start-hour">時（0–23）</label>
-              <input id="start-hour" v-model.number="formStartTime.hour" type="number" min="0" max="23" required class="field-input" />
-            </div>
-            <div class="field-group">
-              <label for="start-minute">分（0–59）</label>
-              <input id="start-minute" v-model.number="formStartTime.minute" type="number" min="0" max="59" required class="field-input" />
+              <label for="start-period">時段</label>
+              <select id="start-period" v-model="formStartPeriod" class="field-input">
+                <option v-for="p in CREATION_TIME_PERIODS" :key="p.key" :value="p.key">
+                  {{ p.label }}
+                </option>
+              </select>
             </div>
             <div class="field-group">
               <label for="char-age">角色年齡（不限上限）</label>
@@ -290,7 +315,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="timeline-preview">
-            <span>📅 起始時刻：<strong>{{ previewStartBanner }}</strong>（{{ getTimeOfDay(formStartTime.hour) }} · {{ getSeason(formStartTime.month) }}季）</span>
+            <span>📅 起始時刻：<strong>{{ previewStartBanner }}</strong>（{{ selectedPeriodOption.label }} · {{ getSeason(formStartTime.month) }}季）</span>
             <span>🕰️ 系統反推出生星歷：<strong>{{ formatStarYear(previewBirthYear) }}</strong>（真實年齡對 NPC 隱藏，僅供旁觀猜測）</span>
           </div>
         </fieldset>
