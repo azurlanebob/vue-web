@@ -246,7 +246,64 @@ export const APPEARANCE_TEMPLATES: AppearanceTemplateOption[] = [
   { key: 'rugged_mercenary', label: '歷練風霜', notes: '眉宇間帶著歷練風霜的粗獷輪廓' },
 ]
 
-export const RACE_WHITELIST: string[] = ['人類', '精靈', '半精靈', '矮人', '獸人', '龍裔', '星詠混血']
+export interface RaceProfileOption {
+  name: string
+  tagline: string
+  visibleTraits: string
+  loreHint: string
+}
+
+export const RACE_PROFILES: RaceProfileOption[] = [
+  {
+    name: '人類',
+    tagline: '平凡多樣・適應力強',
+    visibleTraits: '五官與身形貼近常人，常見黑髮或栗棕髮與深色雙瞳，無尖耳或鱗片等異族標記。',
+    loreHint: '遍佈各大王國與酒館的常見旅人，不靠天生異能立足，全憑歷練、技藝與故事寫出傳奇。',
+  },
+  {
+    name: '精靈',
+    tagline: '長壽優雅・森野靈氣',
+    visibleTraits: '修長尖耳、清冽勻稱的五官輪廓，髮色多偏向銀白、亞麻金或翠綠，舉止輕盈從容。',
+    loreHint: '天性敏銳且壽命遠勝常人，對自然魔力與古老歌謠有深厚感知，常帶有一分疏離與沉靜。',
+  },
+  {
+    name: '半精靈',
+    tagline: '雙脈交會・剛柔並濟',
+    visibleTraits: '耳尖略呈微弧尖形、輪廓柔和立體，兼有精靈的靈氣與人類的親和感。',
+    loreHint: '游走於人類城鎮與精靈聚落之間的旅者，既懂得世俗人情，也保留了對風與林木的微弱感應。',
+  },
+  {
+    name: '矮人',
+    tagline: '鋼鐵鍛魂・堅實敦厚',
+    visibleTraits: '身形結實敦厚、肩背寬闊，多蓄濃密絡腮鬍或厚實編辮，雙手佈滿鍛打與勞作痕跡。',
+    loreHint: '重視承諾與工藝的山地子民，天生親近鍛鐵、礦石與烈酒，在酒館裡往往是最直爽可靠的存在。',
+  },
+  {
+    name: '獸人',
+    tagline: '荒原血性・剛猛無畏',
+    visibleTraits: '體格高大健壯，下顎微露犬齒、膚色偏灰綠或古銅，眉骨與肩線粗獷剛硬。',
+    loreHint: '崇尚力量、榮譽與直覺的戰士血脈，初見常令人敬畏三分，但對認可的同伴極為忠誠。',
+  },
+  {
+    name: '龍裔',
+    tagline: '古龍餘韻・威嚴熾烈',
+    visibleTraits: '臉頰、頸側或手背覆有細緻龍鱗紋理，瞳孔呈金色或琥珀色豎瞳，神態沉穩威嚴。',
+    loreHint: '體內流淌遠古龍族稀薄血脈的後裔，自帶令常人側目的異質威壓，舉手投足隱含元素共鳴。',
+  },
+  {
+    name: '星詠混血',
+    tagline: '星塵血脈・靈視微光',
+    visibleTraits: '瞳孔深處隱約流轉星塵般的銀藍或紫金微光，髮絲偶夾一縷銀白，眉心或鎖骨常帶有淡微星紋印記。',
+    loreHint: '人類或精靈與星界詠唱者血脈交織的後裔，對星象與魔力波動格外敏銳；整體輪廓仍接近常人，若刻意壓低兜帽或遮掩印記亦能低調融入人群。',
+  },
+]
+
+export const RACE_WHITELIST: string[] = RACE_PROFILES.map((race) => race.name)
+
+export function getRaceProfile(race?: string | null): RaceProfileOption {
+  const normalized = typeof race === 'string' ? race.trim() : ''
+  return RACE_PROFILES.find((item) => item.name === normalized) ?? RACE_PROFILES[0]!
+}
 export const GENDER_WHITELIST: string[] = ['未指定', '男性', '女性', '中性']
 export const BODY_TYPE_WHITELIST: string[] = ['一般體型', '纖細', '勻稱', '高大結實', '嬌小靈巧', '壯碩', '修長']
 export const VISIBLE_EQUIPMENT_WHITELIST: string[] = [

@@ -43,6 +43,18 @@ describe('CharacterCardModal', () => {
     await periodSelect.setValue('afternoon')
     expect(wrapper.text()).toContain('星歷 1100 年 3 月 15 日 下午（春）')
 
+    // Submit button must not leak discussion jargon like "鎖定"
+    const submitBtn = wrapper.find('button[type="submit"]')
+    expect(submitBtn.text()).toBe('建立角色並啟用')
+    expect(submitBtn.text()).not.toContain('鎖定')
+
+    // Selecting a race shows its visible traits & lore description (e.g. 星詠混血)
+    const starHybridBtn = wrapper.findAll('.race-chip').find((b) => b.text() === '星詠混血')
+    expect(starHybridBtn).toBeTruthy()
+    await starHybridBtn!.trigger('click')
+    expect(wrapper.find('.race-info-card').text()).toContain('星塵')
+    expect(wrapper.find('.race-info-card').text()).toContain('星紋印記')
+
     // Unlimited age updates birth Star Year preview (1100 - 350 = 750)
     const ageInput = wrapper.find('#char-age')
     await ageInput.setValue('350')
@@ -63,6 +75,7 @@ describe('CharacterCardModal', () => {
     expect(payload.age).toBe(350)
     expect(payload.time_period).toBe('afternoon')
     expect(payload.starting_star_time).toEqual({ year: 1100, month: 3, day: 15, hour: 15, minute: 0 })
+    expect(payload.visibility_profile.race).toBe('星詠混血')
     expect(payload.visibility_profile.appearance_template).toBe('ordinary')
     expect(payload.visibility_profile.visible_equipment).toHaveLength(5)
   })
