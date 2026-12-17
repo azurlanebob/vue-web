@@ -6,6 +6,7 @@ import { useAuth } from '@/composables/useAuth'
 import { useCharacters } from '@/composables/useCharacters'
 import { useLocale } from '@/composables/useLocale'
 import type { SupportedLocale } from '@/i18n/locales'
+import { formatFrontendVersionLabel } from '@/utils/appVersion'
 import {
   translateAppearanceNotes,
   translateAtmosphere,
@@ -103,9 +104,12 @@ const selectedEngine = ref<'go' | 'laravel-swoole'>('go')
 const historyStats = ref<{ engine: string; cacheHit: boolean; ms: number; count: number } | null>(null)
 const loadingHistory = ref(false)
 
-// Live LLM provider & fallback chain status synced via /healthz & WebSocket events
+// Live LLM provider, fallback chain & service versions synced via /healthz & WebSocket events
 const llmStatus = ref<LLMStatusSnapshot | null>(null)
 const lastTurnLLM = ref<{ provider: string; model: string; fallback: boolean } | null>(null)
+const frontendVersionLabel = formatFrontendVersionLabel()
+const goChatVersion = ref<string | null>(null)
+const laravelApiVersion = ref<string | null>(null)
 
 const activeLLMProvider = computed(() => lastTurnLLM.value?.provider || llmStatus.value?.active_provider || '')
 const activeLLMModel = computed(() => lastTurnLLM.value?.model || llmStatus.value?.active_model || '')
@@ -113,14 +117,33 @@ const isFallbackActive = computed(() => Boolean(llmStatus.value?.fallback_active
 
 async function fetchLLMStatus(): Promise<void> {
   const httpBase = wsBaseUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, '')
-  try {
-    const res = await fetch(`${httpBase}/healthz`, { headers: { Accept: 'application/json' } })
-    const json = (await res.json()) as { llm?: LLMStatusSnapshot }
-    if (json.llm) {
-      llmStatus.value = json.llm
+  const apiBase = apiBaseUrl.replace(/\/$/, '')
+  const [goResult, apiResult] = await Promise.allSettled([
+    fetch(`${httpBase}/healthz`, { headers: { Accept: 'application/json' } }),
+    fetch(`${apiBase}/healthz`, { headers: { Accept: 'application/json' } }),
+  ])
+  if (goResult.status === 'fulfilled') {
+    try {
+      const json = (await goResult.value.json()) as { llm?: LLMStatusSnapshot; version?: string }
+      if (json.llm) {
+        llmStatus.value = json.llm
+      }
+      if (json.version) {
+        goChatVersion.value = json.version
+      }
+    } catch {
+      // WebSocket snapshot will populate when connected
     }
-  } catch {
-    // WebSocket snapshot will populate when connected
+  }
+  if (apiResult.status === 'fulfilled') {
+    try {
+      const json = (await apiResult.value.json()) as { version?: string }
+      if (json.version) {
+        laravelApiVersion.value = json.version
+      }
+    } catch {
+      // ignore if api healthz is unavailable
+    }
   }
 }
 
@@ -745,7 +768,10 @@ onBeforeUnmount(() => {
       <div class="brand-group">
         <img src="/favicon.svg" alt="Storing Crest" class="brand-logo" />
         <div>
-          <h1 class="brand-title">Storing</h1>
+          <h1 class="brand-title">
+            Storing
+            <span class="brand-version" :title="`Web ${frontendVersionLabel}`">{{ frontendVersionLabel }}</span>
+          </h1>
           <p class="brand-sub">{{ m.header.subtitle }}</p>
         </div>
       </div>
@@ -799,6 +825,11 @@ onBeforeUnmount(() => {
               </span>
             </li>
           </ol>
+          <div class="version-meta-grid">
+            <span>Web: <code>{{ frontendVersionLabel }}</code></span>
+            <span v-if="goChatVersion">go-chat: <code>{{ goChatVersion }}</code></span>
+            <span v-if="laravelApiVersion">laravel-api: <code>{{ laravelApiVersion }}</code></span>
+          </div>
         </div>
         <span class="ws-pill" :class="wsStatus">
           <span class="ws-dot" aria-hidden="true"></span>
@@ -1274,6 +1305,12 @@ onBeforeUnmount(() => {
             </li>
           </ol>
         </section>
+
+        <div class="service-version-bar">
+          <span>Web <code>{{ frontendVersionLabel }}</code></span>
+          <span v-if="goChatVersion">go-chat <code>{{ goChatVersion }}</code></span>
+          <span v-if="laravelApiVersion">api <code>{{ laravelApiVersion }}</code></span>
+        </div>
       </aside>
     </div>
     <CharacterCardModal
@@ -1339,10 +1376,26 @@ onBeforeUnmount(() => {
 
 .brand-title {
   margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
   font-family: var(--font-display);
   font-size: 1.15rem;
   letter-spacing: 0.08em;
   color: var(--accent-gold);
+}
+
+.brand-version {
+  font-family: var(--font-sans, sans-serif);
+  font-size: 0.68rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: rgba(236, 224, 200, 0.72);
+  padding: 0.1rem 0.42rem;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 168, 86, 0.28);
+  background: rgba(214, 168, 86, 0.08);
+  font-variant-numeric: tabular-nums;
 }
 
 .brand-sub {
@@ -2454,6 +2507,24 @@ onBeforeUnmount(() => {
 
 .mini-status {
   font-size: 0.7rem;
+}
+
+.version-meta-grid,
+.service-version-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.65rem;
+  margin-top: 0.55rem;
+  padding-top: 0.45rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.version-meta-grid code,
+.service-version-bar code {
+  color: rgba(240, 224, 188, 0.85);
 }
 
 @media (max-width: 1120px) {
