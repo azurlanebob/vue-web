@@ -97,10 +97,38 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0')
 }
 
+export function formatStarYear(year: number): string {
+  if (year > 0) return `星歷 ${year} 年`
+  if (year === 0) return '星歷元年'
+  return `星歷前 ${Math.abs(year)} 年`
+}
+
+export function formatLocalCalendarYear(starYear: number, calendar: CalendarConfig): string {
+  if (calendar.is_canonical || calendar.year_offset === 0) {
+    return formatStarYear(starYear)
+  }
+  const localYear = starYear + calendar.year_offset
+  const eraLabel = calendar.era_label || calendar.name
+  const realmPrefix = eraLabel.replace(/曆$/, '')
+  if (localYear > 0) return `${eraLabel} ${localYear} 年`
+  if (localYear === 0) return `${realmPrefix}建國元年`
+  return `${realmPrefix}建國前 ${Math.abs(localYear)} 年`
+}
+
+export function formatCalendarOptionLabel(
+  calendar: CalendarConfig,
+  currentStarYear: number = DEFAULT_STAR_TIME.year,
+): string {
+  if (calendar.is_canonical || calendar.year_offset === 0) {
+    return `${calendar.name}（世界紀年）`
+  }
+  return `${calendar.name}（${formatLocalCalendarYear(currentStarYear, calendar)}）`
+}
+
 export function formatStarTimeShort(st?: StarTime | null): string {
   if (!st) return '星歷 1100 年 1 月 1 日 18:30'
   const n = normalizeStarTime(st)
-  return `星歷 ${n.year} 年 ${n.month} 月 ${n.day} 日 ${pad2(n.hour)}:${pad2(n.minute)}`
+  return `${formatStarYear(n.year)} ${n.month} 月 ${n.day} 日 ${pad2(n.hour)}:${pad2(n.minute)}`
 }
 
 export function formatStarTimeBanner(
@@ -109,9 +137,9 @@ export function formatStarTimeBanner(
 ): string {
   const n = normalizeStarTime(st)
   const season = getSeason(n.month)
-  const base = `星歷 ${n.year} 年 ${n.month} 月 ${n.day} 日 ${pad2(n.hour)}:${pad2(n.minute)}（${season}）`
+  const base = `${formatStarYear(n.year)} ${n.month} 月 ${n.day} 日 ${pad2(n.hour)}:${pad2(n.minute)}（${season}）`
   if (calendar && calendar.year_offset !== 0 && calendar.era_label) {
-    return `${base} · ${calendar.era_label} ${n.year + calendar.year_offset} 年`
+    return `${base} · ${formatLocalCalendarYear(n.year, calendar)}`
   }
   return base
 }

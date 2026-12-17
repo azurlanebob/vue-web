@@ -5,8 +5,11 @@ import {
   advanceStarTime,
   advanceToNextMorning,
   computeBirthStarYear,
+  formatCalendarOptionLabel,
+  formatLocalCalendarYear,
   formatStarTimeBanner,
   formatStarTimeShort,
+  formatStarYear,
   fromStarTimestamp,
   getSeason,
   getTimeOfDay,
@@ -68,6 +71,24 @@ describe('starCalendar', () => {
     )
     expect(formatStarTimeBanner(DEFAULT_STAR_TIME, DEFAULT_CALENDARS[1])).toBe(
       '星歷 1100 年 1 月 1 日 18:30（冬） · 奧瑞恩曆 100 年',
+    )
+  })
+
+  it('formats pre-founding kingdom years and calendar options without programmer jargon', () => {
+    const orion = DEFAULT_CALENDARS[1]
+    expect(formatLocalCalendarYear(900, orion)).toBe('奧瑞恩建國前 100 年')
+    expect(formatLocalCalendarYear(1000, orion)).toBe('奧瑞恩建國元年')
+    expect(formatLocalCalendarYear(1100, orion)).toBe('奧瑞恩曆 100 年')
+
+    expect(formatCalendarOptionLabel(DEFAULT_CALENDARS[0], 1100)).toBe('星歷（世界紀年）')
+    expect(formatCalendarOptionLabel(orion, 1100)).toBe('奧瑞恩王國曆（奧瑞恩曆 100 年）')
+    expect(formatCalendarOptionLabel(orion, 900)).toBe('奧瑞恩王國曆（奧瑞恩建國前 100 年）')
+    expect(formatCalendarOptionLabel(orion, 1100).toLowerCase()).not.toContain('offset')
+
+    expect(formatStarYear(-400)).toBe('星歷前 400 年')
+    expect(formatStarYear(0)).toBe('星歷元年')
+    expect(formatStarTimeBanner({ year: 900, month: 4, day: 5, hour: 9, minute: 0 }, orion)).toBe(
+      '星歷 900 年 4 月 5 日 09:00（春） · 奧瑞恩建國前 100 年',
     )
   })
 })

@@ -22,6 +22,7 @@ import {
   advanceStarTime,
   advanceToNextMorning,
   DEFAULT_STAR_TIME,
+  formatCalendarOptionLabel,
   formatStarTimeBanner,
   formatStarTimeShort,
   normalizeStarTime,
@@ -657,7 +658,7 @@ onBeforeUnmount(() => {
         </div>
         <span class="ws-pill" :class="wsStatus">
           <span class="ws-dot" aria-hidden="true"></span>
-          {{ wsStatus === 'connected' ? 'WSS 即時連線中' : wsStatus === 'connecting' ? '連線傳送門…' : '重連中…' }}
+          {{ wsStatus === 'connected' ? '酒館傳訊連線中' : wsStatus === 'connecting' ? '連線傳送門…' : '重連中…' }}
         </span>
       </div>
 
@@ -912,7 +913,7 @@ onBeforeUnmount(() => {
                   <span v-if="msg.llm_model" class="msg-model-tag" :class="{ fallback: msg.llm_fallback }">
                     {{ msg.llm_fallback ? '備援 · ' : '' }}{{ msg.llm_provider }} · {{ msg.llm_model }}
                   </span>
-                  <span v-if="msg.streaming" class="typing-indicator">串流中</span>
+                  <span v-if="msg.streaming" class="typing-indicator">述說中…</span>
                 </div>
                 <p class="bubble-body">
                   {{ msg.content }}<span v-if="msg.streaming" class="stream-cursor" aria-hidden="true">▍</span>
@@ -971,7 +972,7 @@ onBeforeUnmount(() => {
       <aside class="panel right-panel" aria-label="場景導演控制面板">
         <section class="panel-block">
           <h2 class="panel-heading">🌩️ 觸發天氣變化</h2>
-          <p class="director-hint">點擊立即廣播 `scene.update`，喚醒場景旁白並讓在場 NPC 依序回應！</p>
+          <p class="director-hint">點擊立即切換現場天候，喚醒場景旁白並讓在場 NPC 依序回應。</p>
           <div class="chip-grid">
             <button
               v-for="w in WEATHERS"
@@ -1011,7 +1012,7 @@ onBeforeUnmount(() => {
             <span>切換顯示王國曆法</span>
             <select v-model="selectedCalendarId" class="rpg-select">
               <option v-for="cal in calendars" :key="cal.id" :value="cal.id">
-                {{ cal.name }}（offset {{ cal.year_offset >= 0 ? `+${cal.year_offset}` : cal.year_offset }}）
+                {{ formatCalendarOptionLabel(cal, activeStarTime.year) }}
               </option>
             </select>
           </label>

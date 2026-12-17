@@ -17,6 +17,7 @@ import {
   DEFAULT_STAR_TIME,
   formatStarTimeBanner,
   formatStarTimeShort,
+  formatStarYear,
   getSeason,
   getTimeOfDay,
   normalizeStarTime,
@@ -290,7 +291,7 @@ onBeforeUnmount(() => {
 
           <div class="timeline-preview">
             <span>📅 起始時刻：<strong>{{ previewStartBanner }}</strong>（{{ getTimeOfDay(formStartTime.hour) }} · {{ getSeason(formStartTime.month) }}季）</span>
-            <span>🕰️ 系統反推出生星歷：<strong>星歷 {{ previewBirthYear }} 年</strong>（真實年齡對 NPC 隱藏，僅供旁觀猜測）</span>
+            <span>🕰️ 系統反推出生星歷：<strong>{{ formatStarYear(previewBirthYear) }}</strong>（真實年齡對 NPC 隱藏，僅供旁觀猜測）</span>
           </div>
         </fieldset>
 
@@ -399,7 +400,7 @@ onBeforeUnmount(() => {
             </div>
             <div class="ro-stat">
               <span class="ro-stat-label">當前年齡 / 出生星歷</span>
-              <strong>{{ character.age ?? 20 }} 歲（星歷 {{ character.birth_star_year ?? 1080 }} 年生）</strong>
+              <strong>{{ character.age ?? 20 }} 歲（{{ formatStarYear(character.birth_star_year ?? 1080) }}生）</strong>
             </div>
           </div>
         </section>
@@ -487,7 +488,7 @@ onBeforeUnmount(() => {
           </div>
 
           <div v-if="character.card_history?.length" class="ro-history-box">
-            <span class="ro-group-label">🕰️ 星歷異動軌跡（Append-Only）</span>
+            <span class="ro-group-label">🕰️ 星歷異動軌跡（永不抹除）</span>
             <ul class="ro-history-list">
               <li
                 v-for="entry in character.card_history"
