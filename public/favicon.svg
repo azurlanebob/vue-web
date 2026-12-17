@@ -1,7 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Storing">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1e172a" />
+    <linearGradient id="bg-left" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#241b35" />
+      <stop offset="100%" stop-color="#130e1d" />
+    </linearGradient>
+    <linearGradient id="bg-right" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#171124" />
       <stop offset="100%" stop-color="#0b0910" />
     </linearGradient>
     <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
@@ -9,40 +13,74 @@
       <stop offset="50%" stop-color="#d6a34a" />
       <stop offset="100%" stop-color="#9e6d24" />
     </linearGradient>
-    <radialGradient id="arcane" cx="50%" cy="50%" r="50%">
+    <linearGradient id="parchment" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#f6dda0" />
+      <stop offset="100%" stop-color="#cfa04d" />
+    </linearGradient>
+    <radialGradient id="arcane" cx="50%" cy="46%" r="50%">
       <stop offset="0%" stop-color="#7ce6ff" />
       <stop offset="100%" stop-color="#4cc9f0" stop-opacity="0" />
     </radialGradient>
+    <clipPath id="shield-clip">
+      <path d="M32 6 L51 14 V31 C51 44.5 42.5 53.5 32 57.5 C21.5 53.5 13 44.5 13 31 V14 Z" />
+    </clipPath>
   </defs>
 
-  <!-- Medieval Shield Crest -->
+  <!-- Open Book Pages Behind Shield (Outer Layered Edges) -->
   <path
-    d="M32 3 L56 12 V31 C56 46.5 45.2 56.8 32 61 C18.8 56.8 8 46.5 8 31 V12 Z"
-    fill="url(#bg)"
+    d="M32 52.5 C22.5 49 13.5 48 4.5 49.5 V20 L8.5 19.5 V46.5 C16.5 45.2 24.5 46.2 32 49.5 C39.5 46.2 47.5 45.2 55.5 46.5 V19.5 L59.5 20 V49.5 C50.5 48 41.5 49 32 52.5 Z"
+    fill="none"
     stroke="url(#gold)"
-    stroke-width="3.5"
+    stroke-width="1.8"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M32 50 C23.5 46.8 15 45.6 7 47 V16.8 L10 16.3 V44 C17.5 42.8 25 44 32 47.2 C39 44 46.5 42.8 54 44 V16.3 L57 16.8 V47 C49 45.6 40.5 46.8 32 50 Z"
+    fill="none"
+    stroke="url(#gold)"
+    stroke-width="1.7"
     stroke-linejoin="round"
   />
 
-  <!-- Inner Arcane Glow -->
-  <circle cx="32" cy="31" r="19" fill="url(#arcane)" opacity="0.28" />
+  <!-- Open Book Main Parchment Spread -->
+  <path
+    d="M32 22 C24.5 14 16 12.2 9.5 14.2 V44.2 C16.5 42.4 24.5 43.8 32 48 C39.5 43.8 47.5 42.4 54.5 44.2 V14.2 C48 12.2 39.5 14 32 22 Z"
+    fill="url(#parchment)"
+    stroke="#2a1c0a"
+    stroke-width="1.4"
+    stroke-linejoin="round"
+  />
+
+  <!-- Medieval Shield Crest -->
+  <g clip-path="url(#shield-clip)">
+    <rect x="12" y="5" width="20" height="54" fill="url(#bg-left)" />
+    <rect x="32" y="5" width="20" height="54" fill="url(#bg-right)" />
+    <circle cx="32" cy="29" r="16" fill="url(#arcane)" opacity="0.26" />
+  </g>
+  <path
+    d="M32 6 L51 14 V31 C51 44.5 42.5 53.5 32 57.5 C21.5 53.5 13 44.5 13 31 V14 Z"
+    fill="none"
+    stroke="url(#gold)"
+    stroke-width="2.6"
+    stroke-linejoin="round"
+  />
 
   <!-- Top Four-Point Magic Star -->
   <path
-    d="M32 9.5 L33.6 13.4 L37.5 15 L33.6 16.6 L32 20.5 L30.4 16.6 L26.5 15 L30.4 13.4 Z"
+    d="M32 11.2 L33.5 15 L37.3 16.5 L33.5 18 L32 21.8 L30.5 18 L26.7 16.5 L30.5 15 Z"
     fill="#7ce6ff"
   />
 
-  <!-- Bold Ornate 'S' Monogram for Storing (High contrast at 16x16) -->
+  <!-- Bold Ornate 'S' Monogram -->
   <text
     x="32"
-    y="47"
+    y="45.8"
     text-anchor="middle"
     font-family="Georgia, 'Times New Roman', serif"
-    font-size="33"
+    font-size="28"
     font-weight="700"
     fill="url(#gold)"
     stroke="#2b1b09"
-    stroke-width="0.9"
+    stroke-width="0.8"
   >S</text>
 </svg>
