@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import TavernLobbyView from '@/views/TavernLobbyView.vue'
+import { useLocale } from '@/composables/useLocale'
 
 vi.mock('vue-router', () => ({
   useRouter: () => ({ push: vi.fn() }),
@@ -55,6 +56,8 @@ class MockWebSocket {
 
 describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
   beforeEach(() => {
+    localStorage.clear()
+    useLocale().setLocale('zh-TW', false)
     MockWebSocket.instances = []
     vi.stubGlobal('WebSocket', MockWebSocket)
     vi.stubGlobal(
@@ -165,5 +168,115 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     // Zero out-of-world engineering jargon in player-facing chapter/NPC UI
     expect(wrapper.find('.left-panel').text()).not.toContain('scene.updated')
     expect(wrapper.find('.left-panel').text()).not.toContain('room_id')
+  })
+
+  it('supports 11-locale UI switching, original/translated toggle, custom location hints, and async translation backfill', async () => {
+    useLocale().setLocale('en', false)
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/messages')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                id: 'msg-hist-1',
+                room_id: 'tavern-1',
+                sender_type: 'npc',
+                sender_id: 'npc-innkeeper',
+                sender_name: '老闆娘・艾琳',
+                content: 'Welcome, traveler.',
+                canonical_content: 'Welcome, traveler.',
+                source_locale: 'en',
+                translation_pending: true,
+                created_at: '2026-12-17T03:00:00Z',
+              },
+            ],
+            meta: { engine: 'go', cache_hit: false },
+          }),
+        })
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({ data: [], calendars: [] }),
+      })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Traveler Ledger')
+    expect(wrapper.text()).toContain('Harbor Tavern')
+    expect(wrapper.text()).toContain('Clear Breeze')
+    expect(wrapper.text()).toContain('Innkeeper · Irene')
+
+    const ws = MockWebSocket.instances[0]
+    expect(ws.url).toContain('locale=en')
+
+    // Custom scene location displays parenthetical translation in active locale
+    ws.emitServerEvent({
+      type: 'scene.updated',
+      room_id: 'tavern-1',
+      scene: {
+        location: '古老地下城',
+        location_translations: { en: 'Ancient Dungeon', ja: '古代ダンジョン' },
+        weather: '晴朗微風',
+        time_of_day: '黃昏',
+        atmosphere: '溫暖熱鬧',
+      },
+    })
+    await nextTick()
+    expect(wrapper.find('.scene-banner').text()).toContain('古老地下城 (Ancient Dungeon)')
+
+    // Cross-locale player message supports Original / Translated toggle
+    ws.emitServerEvent({
+      type: 'message.created',
+      room_id: 'tavern-1',
+      message_id: 'msg-cross-1',
+      sender_type: 'user',
+      sender_id: 'player-ja',
+      sender_name: '無名旅人',
+      source_locale: 'ja',
+      content: 'Good evening, everyone!',
+      original_content: '皆さん、こんばんは！',
+      canonical_content: 'Good evening, everyone!',
+      is_translated: true,
+    })
+    await nextTick()
+
+    expect(wrapper.text()).toContain('Good evening, everyone!')
+    const toggleBtn = wrapper.find('.btn-toggle-original')
+    expect(toggleBtn.text()).toBe('Original')
+    await toggleBtn.trigger('click')
+    expect(wrapper.text()).toContain('皆さん、こんばんは！')
+    expect(wrapper.find('.btn-toggle-original').text()).toBe('Translated')
+
+    // Switch locale manually to ja -> persists, notifies WS, reloads history, and backfills pending translations
+    await wrapper.find('#tavern-locale-select').setValue('ja')
+    await flushPromises()
+
+    expect(localStorage.getItem('storing_locale')).toBe('ja')
+    expect(wrapper.text()).toContain('旅人の履歴書')
+    expect(ws.sent.some((raw) => raw.includes('"type":"session.locale"') && raw.includes('"locale":"ja"'))).toBe(true)
+    expect(ws.sent.some((raw) => raw.includes('"type":"messages.translate"') && raw.includes('msg-hist-1'))).toBe(true)
+
+    // Receiving message.translation.ready updates the pending message in place
+    ws.emitServerEvent({
+      type: 'message.translation.ready',
+      room_id: 'tavern-1',
+      message_id: 'msg-hist-1',
+      locale: 'ja',
+      content: 'ようこそ、旅人さん。',
+      canonical_content: 'Welcome, traveler.',
+      is_translated: true,
+    })
+    await nextTick()
+    expect(wrapper.text()).toContain('ようこそ、旅人さん。')
   })
 })

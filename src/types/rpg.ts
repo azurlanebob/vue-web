@@ -125,6 +125,7 @@ export interface AdventurerUser {
 
 export interface SceneSnapshot {
   location: string
+  location_translations?: Record<string, string>
   weather: string
   time_of_day: string
   atmosphere: string
@@ -186,6 +187,12 @@ export interface ChatMessageItem {
   sender_id: string
   sender_name: string
   content: string
+  source_locale?: string
+  original_content?: string | null
+  canonical_content?: string
+  locale?: string
+  is_translated?: boolean
+  translation_pending?: boolean
   scene_snapshot?: SceneSnapshot | null
   created_at: string
   streaming?: boolean
@@ -235,6 +242,7 @@ export interface WSEventPayload {
   type: string
   room_id?: string
   message_id?: string
+  message_ids?: string[]
   sender_type?: SenderType
   sender_id?: string
   sender_name?: string
@@ -245,6 +253,11 @@ export interface WSEventPayload {
   changes?: CharacterCardChange[]
   npc_knowledge_added?: NpcCharacterKnowledge[]
   content?: string
+  original_content?: string
+  canonical_content?: string
+  source_locale?: string
+  locale?: string
+  is_translated?: boolean
   chunk?: string
   scene?: SceneSnapshot
   npcs?: RawRoomNpc[]

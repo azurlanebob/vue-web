@@ -4,9 +4,25 @@ import { useRouter } from 'vue-router'
 import CharacterCardModal from '@/components/CharacterCardModal.vue'
 import { useAuth } from '@/composables/useAuth'
 import { useCharacters } from '@/composables/useCharacters'
+import { useLocale } from '@/composables/useLocale'
+import type { SupportedLocale } from '@/i18n/locales'
 import {
-  KNOWLEDGE_CATEGORY_LABELS,
-  KNOWLEDGE_SOURCE_LABELS,
+  translateAppearanceNotes,
+  translateAtmosphere,
+  translateBodyType,
+  translateCardField,
+  translateCharacterName,
+  translateEquipment,
+  translateKnowledgeCategory,
+  translateKnowledgeSource,
+  translateLocationDisplay,
+  translateNpcInfo,
+  translateOrigin,
+  translateRaceInfo,
+  translateTimeOfDay,
+  translateWeather,
+} from '@/i18n/gameTerms'
+import {
   normalizeRoomNpcs,
   TAVERN_NPCS,
   type CardEntryStatus,
@@ -32,6 +48,8 @@ import {
 
 const router = useRouter()
 const { user, logout } = useAuth()
+const { locale, localeOptions, tavernMessages, setLocale } = useLocale()
+const m = tavernMessages
 const {
   characters,
   activeCharacter,
@@ -126,19 +144,52 @@ const activeCalendarConfig = computed(
 )
 
 const displayedStarBanner = computed(() =>
-  formatStarTimeBanner(activeStarTime.value, activeCalendarConfig.value),
+  formatStarTimeBanner(activeStarTime.value, activeCalendarConfig.value, locale.value),
 )
 
-const adventurerName = computed(() => activeCharacter.value?.name || '無名旅人')
+const showOriginalById = ref<Record<string, boolean>>({})
+
+function toggleOriginalMessage(messageId: string): void {
+  showOriginalById.value = {
+    ...showOriginalById.value,
+    [messageId]: !showOriginalById.value[messageId],
+  }
+}
+
+function canToggleOriginal(msg: ChatMessageItem): boolean {
+  if (msg.streaming) return false
+  if (msg.is_translated) return true
+  if (msg.original_content && msg.original_content !== msg.content) return true
+  if (msg.canonical_content && msg.canonical_content !== msg.content) return true
+  return false
+}
+
+function displayedMessageContent(msg: ChatMessageItem): string {
+  if (showOriginalById.value[msg.id]) {
+    return msg.original_content || msg.canonical_content || msg.content
+  }
+  return msg.content
+}
+
+function displayLocation(loc?: string | null, translations?: Record<string, string> | null): string {
+  return translateLocationDisplay(loc, locale.value, translations ?? scene.value.location_translations)
+}
+
+function localizedNpc(npc: NpcProfile) {
+  return translateNpcInfo(npc.id, npc, locale.value)
+}
+
+const adventurerName = computed(() => translateCharacterName(activeCharacter.value?.name, locale.value))
 
 const adventurerSummary = computed(() => {
   const c = activeCharacter.value
-  if (!c) return '人類 · 旅人'
-  const race = c.visibility_profile.race || '人類'
+  const sm = m.value.sidebar
+  if (!c) return `${translateRaceInfo('人類', locale.value).name} · ${translateOrigin('旅人', locale.value)}`
+  const race = translateRaceInfo(c.visibility_profile.race || '人類', locale.value).name
   const activeTitle = c.identity_card.titles.find((t) => t.status !== 'historical')?.value
   const activeOrigin = c.identity_card.origins.find((o) => o.status !== 'historical')?.value
-  const badge = activeTitle || activeOrigin || '旅人'
-  return `${race} · ${badge} · ${c.age ?? 20} 歲`
+  const badge = activeTitle || translateOrigin(activeOrigin || '旅人', locale.value)
+  return `${race} · ${badge} · ${sm.yearsOld.replace('{age}', String(c.age ?? 20))}`
 })
 
 const hiddenTagsSummary = computed<
@@ -146,13 +197,14 @@ const hiddenTagsSummary = computed<
 >(() => {
   const card = activeCharacter.value?.identity_card
   if (!card) return []
+  const loc = locale.value
   return [
-    ...card.names.map((e) => ({ group: '稱呼', text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
-    ...card.origins.map((e) => ({ group: '身分', text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
-    ...card.titles.map((e) => ({ group: '稱號', text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
-    ...card.skills.map((e) => ({ group: '能力', text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
-    ...card.passives.map((e) => ({ group: '特質', text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
-    ...card.items.map((e) => ({ group: '行囊', text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
+    ...card.names.map((e) => ({ group: translateCardField('names', loc), text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
+    ...card.origins.map((e) => ({ group: translateCardField('origins', loc), text: translateOrigin(e.value, loc), status: e.status, recordedAt: e.recorded_at, note: e.note })),
+    ...card.titles.map((e) => ({ group: translateCardField('titles', loc), text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
+    ...card.skills.map((e) => ({ group: translateCardField('skills', loc), text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
+    ...card.passives.map((e) => ({ group: translateCardField('passives', loc), text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
+    ...card.items.map((e) => ({ group: translateCardField('items', loc), text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
   ]
 })
 
@@ -186,7 +238,7 @@ async function handleCreateCard(payload: {
   if (created) {
     cardModalOpen.value = false
     syncCharacterToSocket(created.id)
-    showCardNotice('✨ 已開啟新的無名旅人冒險槽位')
+    showCardNotice(m.value.sidebar.newTravelerCreatedNotice)
   }
 }
 
@@ -220,13 +272,13 @@ function formatLearnedAt(input?: NpcCharacterKnowledge | string | null): string 
   if (!input) return ''
   if (typeof input !== 'string') {
     if (input.learned_star_time) {
-      return formatStarTimeShort(input.learned_star_time)
+      return formatStarTimeShort(input.learned_star_time, locale.value)
     }
     return formatLearnedAt(input.learned_at)
   }
   const d = new Date(input)
   if (Number.isNaN(d.getTime())) return input
-  return d.toLocaleString('zh-TW', {
+  return d.toLocaleString(locale.value, {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -237,7 +289,7 @@ function formatLearnedAt(input?: NpcCharacterKnowledge | string | null): string 
 
 function formatMessageStarTime(msg: ChatMessageItem): string {
   if (msg.scene_snapshot?.star_time) {
-    return formatStarTimeShort(msg.scene_snapshot.star_time)
+    return formatStarTimeShort(msg.scene_snapshot.star_time, locale.value)
   }
   return ''
 }
@@ -286,12 +338,13 @@ function connectWebSocket(roomId: string): void {
   }
 
   wsStatus.value = 'connecting'
-  const wsUrl = `${wsBaseUrl.replace(/\/$/, '')}/ws/${encodeURIComponent(roomId)}`
+  const wsUrl = `${wsBaseUrl.replace(/\/$/, '')}/ws/${encodeURIComponent(roomId)}?locale=${encodeURIComponent(locale.value)}`
   const ws = new WebSocket(wsUrl)
   socket = ws
 
   ws.onopen = () => {
     wsStatus.value = 'connected'
+    ws.send(JSON.stringify({ type: 'session.locale', locale: locale.value }))
     if (activeCharacter.value?.id) {
       syncCharacterToSocket(activeCharacter.value.id)
     }
@@ -351,7 +404,7 @@ function handleWsEvent(evt: WSEventPayload): void {
         }
       }
       if (evt.type === 'scene.updated' && evt.scene?.location && evt.scene.location !== prevLocation) {
-        showChapterNotice(`🧭 踏入新章節：${evt.scene.location}`)
+        showChapterNotice(`${m.value.chat.chapterEnteredPrefix}${displayLocation(evt.scene.location, evt.scene.location_translations)}`)
       }
       break
     }
@@ -365,14 +418,19 @@ function handleWsEvent(evt: WSEventPayload): void {
 
     case 'message.created':
       if (!evt.message_id || !evt.content) break
-      if (!messages.value.some((m) => m.id === evt.message_id)) {
+      if (!messages.value.some((mItem) => mItem.id === evt.message_id)) {
         messages.value.push({
           id: evt.message_id,
           room_id: evt.room_id ?? currentRoomId.value,
           sender_type: evt.sender_type ?? 'user',
           sender_id: evt.sender_id ?? 'player',
-          sender_name: evt.sender_name ?? '旅人',
+          sender_name: evt.sender_name ?? translateCharacterName('無名旅人', locale.value),
           content: evt.content,
+          source_locale: evt.source_locale,
+          original_content: evt.original_content,
+          canonical_content: evt.canonical_content,
+          locale: evt.locale,
+          is_translated: evt.is_translated,
           scene_snapshot: evt.scene ?? null,
           created_at: evt.created_at ?? new Date().toISOString(),
         })
@@ -390,6 +448,7 @@ function handleWsEvent(evt: WSEventPayload): void {
         sender_id: evt.sender_id ?? 'npc',
         sender_name: evt.sender_name ?? 'NPC',
         content: '',
+        source_locale: evt.source_locale ?? 'en',
         scene_snapshot: evt.scene ?? null,
         created_at: new Date().toISOString(),
         streaming: true,
@@ -402,9 +461,15 @@ function handleWsEvent(evt: WSEventPayload): void {
 
     case 'message.stream.delta': {
       if (!evt.message_id || !evt.chunk) break
-      const target = messages.value.find((m) => m.id === evt.message_id)
+      const target = messages.value.find((mItem) => mItem.id === evt.message_id)
       if (target) {
+        if (evt.is_translated && target.content && !target.content.endsWith(' ')) {
+          target.content += ' '
+        }
         target.content += evt.chunk
+        if (evt.is_translated) {
+          target.is_translated = true
+        }
         if (evt.llm_provider) {
           target.llm_provider = evt.llm_provider
           target.llm_model = evt.llm_model
@@ -430,9 +495,14 @@ function handleWsEvent(evt: WSEventPayload): void {
 
     case 'message.stream.end': {
       if (!evt.message_id) break
-      const target = messages.value.find((m) => m.id === evt.message_id)
+      const target = messages.value.find((mItem) => mItem.id === evt.message_id)
       if (target) {
         target.content = evt.content ?? target.content
+        target.source_locale = evt.source_locale ?? target.source_locale
+        target.original_content = evt.original_content ?? target.original_content
+        target.canonical_content = evt.canonical_content ?? target.canonical_content
+        target.locale = evt.locale ?? target.locale
+        target.is_translated = evt.is_translated ?? target.is_translated
         target.created_at = evt.created_at ?? target.created_at
         target.streaming = false
         if (evt.llm_provider) {
@@ -452,6 +522,34 @@ function handleWsEvent(evt: WSEventPayload): void {
       scrollToBottom()
       break
     }
+
+    case 'message.translation.ready': {
+      if (!evt.message_id || !evt.content) break
+      if (evt.locale && evt.locale !== locale.value) break
+      const target = messages.value.find((mItem) => mItem.id === evt.message_id)
+      if (target) {
+        target.content = evt.content
+        target.canonical_content = evt.canonical_content ?? target.canonical_content
+        target.original_content = evt.original_content ?? target.original_content
+        target.source_locale = evt.source_locale ?? target.source_locale
+        target.locale = evt.locale ?? locale.value
+        target.is_translated = evt.is_translated ?? true
+        target.translation_pending = false
+      }
+      break
+    }
+  }
+}
+
+function handleLocaleChange(event: Event): void {
+  const select = event.target as HTMLSelectElement
+  const next = select.value as SupportedLocale
+  setLocale(next)
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ type: 'session.locale', locale: next }))
+  }
+  if (messages.value.length > 0) {
+    void fetchHistory()
   }
 }
 
@@ -466,6 +564,7 @@ function sendChatMessage(): void {
       sender_name: adventurerName.value,
       character_id: activeCharacter.value?.id ?? '',
       visibility_profile: activeCharacter.value?.visibility_profile,
+      locale: locale.value,
       content: text,
     }),
   )
@@ -532,9 +631,12 @@ async function fetchHistory(): Promise<void> {
   const base = selectedEngine.value === 'go' ? wsBaseUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:') : apiBaseUrl
   const started = performance.now()
   try {
-    const res = await fetch(`${base.replace(/\/$/, '')}/v1/rooms/${encodeURIComponent(currentRoomId.value)}/messages?limit=30`, {
-      headers: { Accept: 'application/json' },
-    })
+    const res = await fetch(
+      `${base.replace(/\/$/, '')}/v1/rooms/${encodeURIComponent(currentRoomId.value)}/messages?limit=30&locale=${encodeURIComponent(locale.value)}`,
+      {
+        headers: { Accept: 'application/json' },
+      },
+    )
     const json = (await res.json()) as {
       data?: ChatMessageItem[]
       meta?: { engine?: string; cache_hit?: boolean }
@@ -542,11 +644,22 @@ async function fetchHistory(): Promise<void> {
     const elapsed = Math.round(performance.now() - started)
     const loaded = (json.data ?? []).slice().reverse()
     if (loaded.length > 0) {
-      messages.value = loaded.map((m) => ({
-        ...m,
-        sender_name: m.sender_name || m.sender_id,
+      messages.value = loaded.map((item) => ({
+        ...item,
+        sender_name: item.sender_name || item.sender_id,
       }))
       scrollToBottom()
+
+      const pendingIds = loaded.filter((item) => item.translation_pending).map((item) => item.id)
+      if (pendingIds.length > 0 && socket && socket.readyState === WebSocket.OPEN) {
+        socket.send(
+          JSON.stringify({
+            type: 'messages.translate',
+            locale: locale.value,
+            message_ids: pendingIds,
+          }),
+        )
+      }
     }
     historyStats.value = {
       engine: json.meta?.engine ?? selectedEngine.value,
@@ -620,18 +733,18 @@ onBeforeUnmount(() => {
     <!-- Top Header: Adventurer Profile & Live World Scene Status -->
     <header class="top-bar">
       <div class="brand-group">
-        <img src="/favicon.svg" alt="Storing 徽章" class="brand-logo" />
+        <img src="/favicon.svg" alt="Storing Crest" class="brand-logo" />
         <div>
           <h1 class="brand-title">Storing</h1>
-          <p class="brand-sub">中世紀劍與魔法多 NPC 冒險物語</p>
+          <p class="brand-sub">{{ m.header.subtitle }}</p>
         </div>
       </div>
 
       <div class="scene-banner" aria-live="polite">
         <span class="scene-chip is-calendar">📅 {{ displayedStarBanner }}</span>
-        <span class="scene-chip">📍 {{ scene.location }}</span>
-        <span class="scene-chip">🌤️ {{ scene.weather }}</span>
-        <span class="scene-chip">🕰️ {{ scene.time_of_day }}</span>
+        <span class="scene-chip">📍 {{ displayLocation(scene.location, scene.location_translations) }}</span>
+        <span class="scene-chip">🌤️ {{ translateWeather(scene.weather, locale) }}</span>
+        <span class="scene-chip">🕰️ {{ translateTimeOfDay(scene.time_of_day, locale) }}</span>
         <button
           v-if="activeLLMModel"
           type="button"
@@ -639,17 +752,17 @@ onBeforeUnmount(() => {
           :class="{ fallback: isFallbackActive }"
           commandfor="llm-chain-popover"
           command="toggle-popover"
-          title="點擊查看即時 AI 模型與備援鏈狀態"
+          :title="m.header.llmTitle"
         >
           <span class="model-dot" aria-hidden="true"></span>
-          <span>{{ isFallbackActive ? '⚡ 備援' : '🧠' }} {{ activeLLMProvider }} · {{ activeLLMModel }}</span>
+          <span>{{ isFallbackActive ? m.header.llmFallbackBadge : '🧠' }} {{ activeLLMProvider }} · {{ activeLLMModel }}</span>
         </button>
         <div id="llm-chain-popover" popover class="llm-popover">
           <div class="llm-popover-head">
-            <strong>🧠 即時 LLM 備援鏈狀態</strong>
-            <button type="button" class="llm-popover-close" commandfor="llm-chain-popover" command="hide-popover" aria-label="關閉">✕</button>
+            <strong>{{ m.header.llmPanelTitle }}</strong>
+            <button type="button" class="llm-popover-close" commandfor="llm-chain-popover" command="hide-popover" aria-label="Close">✕</button>
           </div>
-          <p class="llm-popover-desc">依 Infisical 順位路由，遇 429 / 402 / 5xx 自動冷卻並切換下一層：</p>
+          <p class="llm-popover-desc">{{ m.header.llmDesc }}</p>
           <ol v-if="llmStatus?.chain?.length" class="llm-chain-list">
             <li
               v-for="(node, i) in llmStatus.chain"
@@ -668,10 +781,10 @@ onBeforeUnmount(() => {
               <span class="chain-state">
                 {{
                   !node.healthy
-                    ? `冷卻 ${node.cooldown_remaining_sec ?? 0}s`
+                    ? `${m.header.llmCooling} ${node.cooldown_remaining_sec ?? 0}s`
                     : node.name === activeLLMProvider
-                      ? '使用中'
-                      : '待命'
+                      ? m.header.llmActive
+                      : m.header.llmStandby
                 }}
               </span>
             </li>
@@ -679,34 +792,48 @@ onBeforeUnmount(() => {
         </div>
         <span class="ws-pill" :class="wsStatus">
           <span class="ws-dot" aria-hidden="true"></span>
-          {{ wsStatus === 'connected' ? '酒館傳訊連線中' : wsStatus === 'connecting' ? '連線傳送門…' : '重連中…' }}
+          {{ wsStatus === 'connected' ? m.header.wsConnected : wsStatus === 'connecting' ? m.header.wsConnecting : m.header.wsDisconnected }}
         </span>
       </div>
 
-      <div class="adventurer-bar" v-if="user">
-        <img v-if="user.picture" :src="user.picture" :alt="user.name" class="user-avatar" referrerpolicy="no-referrer" />
-        <div class="user-meta">
-          <span class="user-name">{{ adventurerName }}</span>
-          <span class="user-role">{{ adventurerSummary }}</span>
-        </div>
-        <button type="button" class="btn-logout" @click="handleSignOut">離開公會</button>
+      <div class="adventurer-bar">
+        <label for="tavern-locale-select" class="visually-hidden">{{ m.localeSelectorLabel }}</label>
+        <select
+          id="tavern-locale-select"
+          class="locale-select"
+          :value="locale"
+          :aria-label="m.localeSelectorLabel"
+          @change="handleLocaleChange"
+        >
+          <option v-for="opt in localeOptions" :key="opt.code" :value="opt.code">
+            🌐 {{ opt.label }}
+          </option>
+        </select>
+        <template v-if="user">
+          <img v-if="user.picture" :src="user.picture" :alt="user.name" class="user-avatar" referrerpolicy="no-referrer" />
+          <div class="user-meta">
+            <span class="user-name">{{ adventurerName }}</span>
+            <span class="user-role">{{ adventurerSummary }}</span>
+          </div>
+          <button type="button" class="btn-logout" @click="handleSignOut">{{ m.header.signOut }}</button>
+        </template>
       </div>
     </header>
 
     <!-- 3-Column RPG Stage -->
     <div class="workspace-grid">
       <!-- Left Column: Character Sheet, Rooms & Active NPCs -->
-      <aside class="panel left-panel" aria-label="冒險者與在場角色">
+      <aside class="panel left-panel" :aria-label="m.sidebar.identityCardHeading">
         <section class="panel-block">
           <div class="panel-head-row">
-            <h2 class="panel-heading">🪪 玩家身份卡</h2>
+            <h2 class="panel-heading">{{ m.sidebar.identityCardHeading }}</h2>
             <button type="button" class="btn-mini-action" :disabled="savingCharacter" @click="handleCreateNewTraveler">
-              {{ savingCharacter ? '建立中…' : '＋ 新角色' }}
+              {{ savingCharacter ? m.sidebar.creatingBtn : m.sidebar.newCharacterBtn }}
             </button>
           </div>
 
           <div class="character-switcher">
-            <label for="character-select" class="visually-hidden">切換當前扮演角色</label>
+            <label for="character-select" class="visually-hidden">{{ m.sidebar.switchCharacterLabel }}</label>
             <select
               id="character-select"
               class="rpg-select"
@@ -715,7 +842,7 @@ onBeforeUnmount(() => {
               @change="handleSwitchCharacter"
             >
               <option v-for="char in characters" :key="char.id" :value="char.id">
-                {{ char.name }}（{{ char.visibility_profile.race || '人類' }}）
+                {{ translateCharacterName(char.name, locale) }} ({{ translateRaceInfo(char.visibility_profile.race || '人類', locale).name }})
               </option>
             </select>
           </div>
@@ -723,21 +850,21 @@ onBeforeUnmount(() => {
           <div v-if="activeCharacter" class="identity-preview-card">
             <div class="preview-header">
               <div>
-                <strong class="preview-name">{{ activeCharacter.name }}</strong>
+                <strong class="preview-name">{{ translateCharacterName(activeCharacter.name, locale) }}</strong>
                 <span class="preview-sub">
-                  {{ activeCharacter.visibility_profile.race || '人類' }}
-                  <template v-if="activeCharacter.visibility_profile.body_type"> · {{ activeCharacter.visibility_profile.body_type }}</template>
-                  · {{ activeCharacter.age ?? 20 }} 歲
+                  {{ translateRaceInfo(activeCharacter.visibility_profile.race || '人類', locale).name }}
+                  <template v-if="activeCharacter.visibility_profile.body_type"> · {{ translateBodyType(activeCharacter.visibility_profile.body_type, locale) }}</template>
+                  · {{ m.sidebar.yearsOld.replace('{age}', String(activeCharacter.age ?? 20)) }}
                 </span>
-                <span class="preview-time">📅 {{ formatStarTimeShort(activeCharacter.current_star_time ?? activeStarTime) }}</span>
+                <span class="preview-time">📅 {{ formatStarTimeShort(activeCharacter.current_star_time ?? activeStarTime, locale) }}</span>
               </div>
-              <button type="button" class="btn-edit-card" @click="openViewCardModal">查看詳情</button>
+              <button type="button" class="btn-edit-card" @click="openViewCardModal">{{ m.sidebar.viewDetailsBtn }}</button>
             </div>
 
             <div class="preview-zone">
-              <span class="zone-label is-public">👁️ 公開外觀（NPC 肉眼可見）</span>
+              <span class="zone-label is-public">{{ m.sidebar.publicAppearanceLabel }}</span>
               <p class="zone-note">
-                {{ activeCharacter.visibility_profile.appearance_notes || '一般長相' }}
+                {{ translateAppearanceNotes(activeCharacter.visibility_profile.appearance_template || activeCharacter.visibility_profile.appearance_notes, locale) }}
               </p>
               <div v-if="activeCharacter.visibility_profile.visible_equipment.length" class="mini-tags">
                 <span
@@ -745,17 +872,17 @@ onBeforeUnmount(() => {
                   :key="`${eq.value}-${idx}`"
                   class="mini-tag is-public"
                   :class="{ 'is-suspected': eq.status === 'suspected', 'is-historical': eq.status === 'historical' }"
-                  :title="eq.recorded_at ? `記錄時間：${formatLearnedAt(eq.recorded_at)}` : undefined"
+                  :title="eq.recorded_at ? `${m.sidebar.recordedAtPrefix}${formatLearnedAt(eq.recorded_at)}` : undefined"
                 >
-                  {{ eq.value }}
-                  <sup v-if="eq.status === 'suspected'">疑</sup>
-                  <sup v-else-if="eq.status === 'historical'">舊</sup>
+                  {{ translateEquipment(eq.value, locale) }}
+                  <sup v-if="eq.status === 'suspected'">{{ m.sidebar.suspectedShort }}</sup>
+                  <sup v-else-if="eq.status === 'historical'">{{ m.sidebar.historicalShort }}</sup>
                 </span>
               </div>
             </div>
 
             <div class="preview-zone">
-              <span class="zone-label is-private">🔒 身份與經歷（純故事只增不刪）</span>
+              <span class="zone-label is-private">{{ m.sidebar.privateHistoryLabel }}</span>
               <div v-if="hiddenTagsSummary.length" class="mini-tags">
                 <span
                   v-for="(item, idx) in hiddenTagsSummary.slice(0, 10)"
@@ -765,12 +892,12 @@ onBeforeUnmount(() => {
                   :title="item.recordedAt ? `${formatLearnedAt(item.recordedAt)}${item.note ? ' · ' + item.note : ''}` : item.note || undefined"
                 >
                   <em>{{ item.group }}</em> {{ item.text }}
-                  <sup v-if="item.status === 'suspected'">疑似</sup>
-                  <sup v-else-if="item.status === 'historical'">過往</sup>
+                  <sup v-if="item.status === 'suspected'">{{ m.sidebar.suspectedBadge }}</sup>
+                  <sup v-else-if="item.status === 'historical'">{{ m.sidebar.historicalBadge }}</sup>
                 </span>
-                <span v-if="hiddenTagsSummary.length > 10" class="mini-more">+{{ hiddenTagsSummary.length - 10 }} 項</span>
+                <span v-if="hiddenTagsSummary.length > 10" class="mini-more">{{ m.sidebar.moreCount.replace('{n}', String(hiddenTagsSummary.length - 10)) }}</span>
               </div>
-              <p v-else class="zone-empty">無名旅人狀態——在聊天對話中寫下你的名字與傳奇吧</p>
+              <p v-else class="zone-empty">{{ m.sidebar.emptyIdentityHint }}</p>
               <p v-if="activeCharacter.identity_card.backstory" class="zone-backstory">
                 {{ activeCharacter.identity_card.backstory }}
               </p>
@@ -782,15 +909,15 @@ onBeforeUnmount(() => {
         </section>
 
         <section class="panel-block">
-          <h2 class="panel-heading">📖 當前章節與冒險足跡</h2>
+          <h2 class="panel-heading">{{ m.sidebar.currentChapterHeading }}</h2>
           <div class="chapter-card">
             <div class="chapter-current">
-              <span class="chapter-loc">📍 {{ scene.location }}</span>
-              <span class="chapter-meta">{{ scene.weather }} · {{ scene.time_of_day }}</span>
-              <p v-if="scene.atmosphere" class="chapter-atmo">{{ scene.atmosphere }}</p>
+              <span class="chapter-loc">📍 {{ displayLocation(scene.location, scene.location_translations) }}</span>
+              <span class="chapter-meta">{{ translateWeather(scene.weather, locale) }} · {{ translateTimeOfDay(scene.time_of_day, locale) }}</span>
+              <p v-if="scene.atmosphere" class="chapter-atmo">{{ translateAtmosphere(scene.atmosphere, locale) }}</p>
             </div>
-            <div v-if="locationHistory.length" class="footprint-trail" aria-label="冒險足跡">
-              <span class="footprint-label">冒險足跡</span>
+            <div v-if="locationHistory.length" class="footprint-trail" :aria-label="m.sidebar.footprintsLabel">
+              <span class="footprint-label">{{ m.sidebar.footprintsLabel }}</span>
               <ol class="footprint-list">
                 <li
                   v-for="(loc, idx) in locationHistory"
@@ -798,7 +925,7 @@ onBeforeUnmount(() => {
                   class="footprint-step"
                   :class="{ current: idx === locationHistory.length - 1 }"
                 >
-                  <span>{{ loc }}</span>
+                  <span>{{ displayLocation(loc) }}</span>
                 </li>
               </ol>
             </div>
@@ -806,7 +933,7 @@ onBeforeUnmount(() => {
         </section>
 
         <section class="panel-block">
-          <h2 class="panel-heading">🧙 在場 NPC（{{ activeNpcs.length }}）</h2>
+          <h2 class="panel-heading">{{ m.sidebar.presentNpcsHeading.replace('{n}', String(activeNpcs.length)) }}</h2>
           <div class="npc-list">
             <article
               v-for="npc in activeNpcs"
@@ -815,20 +942,20 @@ onBeforeUnmount(() => {
               :class="{ speaking: activeSpeakerId === npc.id, passive: npc.isEngaged === false }"
             >
               <div class="npc-main-row">
-                <img v-if="npc.avatar" :src="npc.avatar" :alt="npc.name" class="npc-avatar" />
+                <img v-if="npc.avatar" :src="npc.avatar" :alt="localizedNpc(npc).name" class="npc-avatar" />
                 <div v-else class="npc-avatar npc-avatar-monogram" :style="{ borderColor: npc.badgeColor }">
-                  {{ npc.name.slice(0, 1) }}
+                  {{ localizedNpc(npc).name.slice(0, 1) }}
                 </div>
                 <div class="npc-info">
                   <div class="npc-title-row">
-                    <strong>{{ npc.name }}</strong>
-                    <span v-if="activeSpeakerId === npc.id" class="speaking-tag">詠唱回覆中…</span>
-                    <span v-else-if="npc.mobility === 'companion'" class="npc-role-pill is-companion">隨行</span>
-                    <span v-else-if="npc.isEngaged === false" class="npc-role-pill is-passive">在旁留意</span>
+                    <strong>{{ localizedNpc(npc).name }}</strong>
+                    <span v-if="activeSpeakerId === npc.id" class="speaking-tag">{{ m.sidebar.speakingStatus }}</span>
+                    <span v-else-if="npc.mobility === 'companion'" class="npc-role-pill is-companion">{{ m.sidebar.companionBadge }}</span>
+                    <span v-else-if="npc.isEngaged === false" class="npc-role-pill is-passive">{{ m.sidebar.passiveBadge }}</span>
                   </div>
-                  <span class="npc-tags">{{ npc.race }} · {{ npc.rpgClass }}</span>
+                  <span class="npc-tags">{{ localizedNpc(npc).race }} · {{ localizedNpc(npc).rpgClass }}</span>
                   <span v-if="npc.personalityHint" class="npc-personality">{{ npc.personalityHint }}</span>
-                  <p class="npc-bio">{{ npc.bio }}</p>
+                  <p class="npc-bio">{{ localizedNpc(npc).bio }}</p>
                 </div>
               </div>
 
@@ -839,8 +966,8 @@ onBeforeUnmount(() => {
                   :aria-expanded="expandedNpcId === npc.id"
                   @click="toggleNpcKnowledge(npc.id)"
                 >
-                  <span>🧠 對你的已知情報（{{ knowledgeForNpc(npc.id).length }}）</span>
-                  <span>{{ expandedNpcId === npc.id ? '收起 ▲' : '查看 ▼' }}</span>
+                  <span>{{ m.sidebar.npcKnowledgeToggle.replace('{n}', String(knowledgeForNpc(npc.id).length)) }}</span>
+                  <span>{{ expandedNpcId === npc.id ? m.sidebar.collapse : m.sidebar.expand }}</span>
                 </button>
 
                 <div v-if="expandedNpcId === npc.id" class="npc-knowledge-drawer">
@@ -853,19 +980,19 @@ onBeforeUnmount(() => {
                     >
                       <div class="knowledge-meta">
                         <span class="k-cat" :class="{ 'is-suspicion': fact.fact_category === 'suspicion' }">
-                          {{ KNOWLEDGE_CATEGORY_LABELS[fact.fact_category] ?? fact.fact_category }}
+                          {{ translateKnowledgeCategory(fact.fact_category, locale) }}
                         </span>
-                        <span class="k-src">{{ KNOWLEDGE_SOURCE_LABELS[fact.source_type] ?? fact.source_type }} · {{ fact.source_actor_name }}</span>
+                        <span class="k-src">{{ translateKnowledgeSource(fact.source_type, locale) }} · {{ fact.source_actor_name }}</span>
                         <time class="k-time">{{ formatLearnedAt(fact) }}</time>
                       </div>
                       <p class="k-content">
                         {{ fact.fact_content }}
-                        <em v-if="fact.is_suspected" class="k-suspected-tag">（懷疑）</em>
+                        <em v-if="fact.is_suspected" class="k-suspected-tag">{{ m.sidebar.suspectedTag }}</em>
                       </p>
                     </li>
                   </ul>
                   <p v-else class="knowledge-empty">
-                    {{ npc.name }} 目前只看得到你的公開外觀，尚未得知你的姓名、能力或秘密。
+                    {{ m.sidebar.npcKnowledgeEmpty.replace('{name}', localizedNpc(npc).name) }}
                   </p>
                 </div>
               </div>
@@ -878,14 +1005,14 @@ onBeforeUnmount(() => {
       <main class="panel chat-stage">
         <div class="history-toolbar">
           <div class="engine-switch">
-            <span class="toolbar-label">熱點歷史引擎：</span>
+            <span class="toolbar-label">{{ m.chat.engineSwitchLabel }}</span>
             <button
               type="button"
               class="engine-pill"
               :class="{ active: selectedEngine === 'go' }"
               @click="selectedEngine = 'go'"
             >
-              Go (go-chat)
+              {{ m.chat.engineGo }}
             </button>
             <button
               type="button"
@@ -893,10 +1020,10 @@ onBeforeUnmount(() => {
               :class="{ active: selectedEngine === 'laravel-swoole' }"
               @click="selectedEngine = 'laravel-swoole'"
             >
-              Laravel Swoole
+              {{ m.chat.engineLaravel }}
             </button>
             <button type="button" class="btn-history" :disabled="loadingHistory" @click="fetchHistory">
-              {{ loadingHistory ? '讀取中…' : '載入歷史紀錄' }}
+              {{ loadingHistory ? m.chat.loadingHistoryBtn : m.chat.loadHistoryBtn }}
             </button>
           </div>
           <span v-if="historyStats" class="history-metric">
@@ -907,22 +1034,30 @@ onBeforeUnmount(() => {
         <div ref="chatScrollRef" class="chat-feed" aria-live="polite">
           <div v-if="chapterNotice" class="chapter-transition-pill" role="status">{{ chapterNotice }}</div>
           <div v-if="messages.length === 0" class="empty-chronicle">
-            <p class="empty-rune">✦ 冒險日誌已展開 ✦</p>
-            <p>向眼前的夥伴打聲招呼，或在對話中描寫離開據點、冒雨前行，讓故事書隨你的步伐展開新章節！</p>
+            <p class="empty-rune">{{ m.chat.emptyChronicleTitle }}</p>
+            <p>{{ m.chat.emptyChronicleBody }}</p>
           </div>
 
           <template v-for="msg in messages" :key="msg.id">
             <!-- Scene Narrator Banner -->
             <article v-if="msg.sender_type === 'narrator'" class="msg-narrator">
               <div class="narrator-label">
-                <span>✦ 場景旁白 · {{ msg.scene_snapshot?.location || scene.location }} · {{ msg.scene_snapshot?.weather || scene.weather }} ✦</span>
+                <span>✦ {{ m.chat.narratorName }} · {{ displayLocation(msg.scene_snapshot?.location || scene.location, msg.scene_snapshot?.location_translations) }} · {{ translateWeather(msg.scene_snapshot?.weather || scene.weather, locale) }} ✦</span>
                 <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
                 <span v-if="msg.llm_model" class="msg-model-tag" :class="{ fallback: msg.llm_fallback }">
-                  {{ msg.llm_fallback ? '備援 · ' : '' }}{{ msg.llm_provider }} / {{ msg.llm_model }}
+                  {{ msg.llm_fallback ? m.chat.fallbackTag : '' }}{{ msg.llm_provider }} / {{ msg.llm_model }}
                 </span>
+                <button
+                  v-if="canToggleOriginal(msg)"
+                  type="button"
+                  class="btn-toggle-original"
+                  @click="toggleOriginalMessage(msg.id)"
+                >
+                  {{ showOriginalById[msg.id] ? m.chat.showTranslated : m.chat.showOriginal }}
+                </button>
               </div>
               <p class="narrator-text">
-                {{ msg.content }}<span v-if="msg.streaming" class="stream-cursor" aria-hidden="true">▍</span>
+                {{ displayedMessageContent(msg) }}<span v-if="msg.streaming" class="stream-cursor" aria-hidden="true">▍</span>
               </p>
             </article>
 
@@ -930,10 +1065,18 @@ onBeforeUnmount(() => {
             <article v-else-if="msg.sender_type === 'user'" class="msg-row is-user">
               <div class="bubble user-bubble">
                 <div class="bubble-header">
-                  <span>{{ msg.sender_name }}</span>
+                  <span>{{ translateCharacterName(msg.sender_name, locale) }}</span>
                   <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
+                  <button
+                    v-if="canToggleOriginal(msg)"
+                    type="button"
+                    class="btn-toggle-original"
+                    @click="toggleOriginalMessage(msg.id)"
+                  >
+                    {{ showOriginalById[msg.id] ? m.chat.showTranslated : m.chat.showOriginal }}
+                  </button>
                 </div>
-                <p class="bubble-body">{{ msg.content }}</p>
+                <p class="bubble-body">{{ displayedMessageContent(msg) }}</p>
               </div>
             </article>
 
@@ -943,15 +1086,24 @@ onBeforeUnmount(() => {
               <div v-else class="msg-avatar npc-avatar-monogram">{{ msg.sender_name.slice(0, 1) }}</div>
               <div class="bubble npc-bubble">
                 <div class="bubble-header">
-                  <span>{{ msg.sender_name }}</span>
+                  <span>{{ translateNpcInfo(msg.sender_id, { name: msg.sender_name, rpgClass: '', bio: '' }, locale).name }}</span>
                   <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
                   <span v-if="msg.llm_model" class="msg-model-tag" :class="{ fallback: msg.llm_fallback }">
-                    {{ msg.llm_fallback ? '備援 · ' : '' }}{{ msg.llm_provider }} · {{ msg.llm_model }}
+                    {{ msg.llm_fallback ? m.chat.fallbackTag : '' }}{{ msg.llm_provider }} · {{ msg.llm_model }}
                   </span>
-                  <span v-if="msg.streaming" class="typing-indicator">述說中…</span>
+                  <span v-if="msg.streaming" class="typing-indicator">{{ m.chat.narratorStreaming }}</span>
+                  <span v-else-if="msg.translation_pending" class="typing-indicator">{{ m.chat.translatingHint }}</span>
+                  <button
+                    v-if="canToggleOriginal(msg)"
+                    type="button"
+                    class="btn-toggle-original"
+                    @click="toggleOriginalMessage(msg.id)"
+                  >
+                    {{ showOriginalById[msg.id] ? m.chat.showTranslated : m.chat.showOriginal }}
+                  </button>
                 </div>
                 <p class="bubble-body">
-                  {{ msg.content }}<span v-if="msg.streaming" class="stream-cursor" aria-hidden="true">▍</span>
+                  {{ displayedMessageContent(msg) }}<span v-if="msg.streaming" class="stream-cursor" aria-hidden="true">▍</span>
                 </p>
               </div>
             </article>
@@ -960,12 +1112,12 @@ onBeforeUnmount(() => {
           <!-- Fuzzy Time Advance Confirmation Card (Paused until player confirms) -->
           <aside v-if="pendingTimeConfirmation" class="time-confirm-card" role="status" aria-live="polite">
             <div class="time-confirm-head">
-              <strong>⏳ 時間推進確認（旁白與 NPC 已暫停等待確認）</strong>
+              <strong>{{ m.chat.timeConfirmTitle }}</strong>
               <span class="time-confirm-reason">{{ pendingTimeConfirmation.reason }}</span>
             </div>
             <p class="time-confirm-quote">「{{ pendingTimeConfirmation.original_text }}」</p>
             <p class="time-confirm-current">
-              目前時間：<b>{{ formatStarTimeShort(pendingTimeConfirmation.current_time) }}</b>
+              {{ m.chat.timeConfirmCurrent }}<b>{{ formatStarTimeShort(pendingTimeConfirmation.current_time, locale) }}</b>
             </p>
             <div class="time-confirm-actions">
               <button
@@ -976,20 +1128,20 @@ onBeforeUnmount(() => {
                 :class="{ recommended: opt.next_morning }"
                 @click="confirmTimeAdvance(opt.id)"
               >
-                {{ opt.next_morning ? '★ 推薦：' : '' }}{{ opt.label }}
+                {{ opt.next_morning ? m.chat.timeConfirmRecommended : '' }}{{ opt.label }}
               </button>
             </div>
           </aside>
         </div>
 
         <form ref="chatFormRef" class="composer" @submit.prevent="sendChatMessage">
-          <label for="rpg-chat-input" class="visually-hidden">對酒館裡的 NPC 說點什麼</label>
+          <label for="rpg-chat-input" class="visually-hidden">{{ m.chat.inputLabel }}</label>
           <textarea
             id="rpg-chat-input"
             v-model="draftMessage"
             rows="2"
             class="composer-input"
-            placeholder="輸入對話內容…（Enter 送出，Shift+Enter 換行，完整支援繁中輸入法）"
+            :placeholder="m.chat.inputPlaceholder"
             @compositionend="handleCompositionEnd"
             @keydown="handleTextareaKeydown"
           ></textarea>
@@ -998,16 +1150,16 @@ onBeforeUnmount(() => {
             class="btn-send"
             :disabled="wsStatus !== 'connected' || !draftMessage.trim()"
           >
-            發言 ⚔️
+            {{ m.chat.sendBtn }}
           </button>
         </form>
       </main>
 
       <!-- Right Column: Scene Director Controls -->
-      <aside class="panel right-panel" aria-label="場景導演控制面板">
+      <aside class="panel right-panel" :aria-label="m.director.weatherHeading">
         <section class="panel-block">
-          <h2 class="panel-heading">🌩️ 觸發天氣變化</h2>
-          <p class="director-hint">點擊立即切換現場天候，喚醒場景旁白並讓在場 NPC 依序回應。</p>
+          <h2 class="panel-heading">{{ m.director.weatherHeading }}</h2>
+          <p class="director-hint">{{ m.director.weatherHint }}</p>
           <div class="chip-grid">
             <button
               v-for="w in WEATHERS"
@@ -1018,43 +1170,43 @@ onBeforeUnmount(() => {
               :disabled="wsStatus !== 'connected'"
               @click="triggerSceneChange({ weather: w })"
             >
-              {{ w }}
+              {{ translateWeather(w, locale) }}
             </button>
           </div>
         </section>
 
         <section class="panel-block">
-          <h2 class="panel-heading">📅 星歷推進與王國年歷</h2>
-          <p class="director-hint">手動快轉遊戲星歷時間（或直接於聊天敘事「過了三個月」）：</p>
+          <h2 class="panel-heading">{{ m.director.calendarHeading }}</h2>
+          <p class="director-hint">{{ m.director.calendarHint }}</p>
           <div class="chip-grid">
             <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceQuickTime({ hours: 1 })">
-              +1 小時
+              {{ m.director.plusOneHour }}
             </button>
             <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceNextMorning">
-              隔天清晨 06:00
+              {{ m.director.nextMorning }}
             </button>
             <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceQuickTime({ days: 1 })">
-              +1 天
+              {{ m.director.plusOneDay }}
             </button>
             <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceQuickTime({ months: 1 })">
-              +1 個月
+              {{ m.director.plusOneMonth }}
             </button>
             <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceQuickTime({ months: 3 })">
-              +3 個月
+              {{ m.director.plusThreeMonths }}
             </button>
           </div>
           <label class="field-label calendar-switch-label">
-            <span>切換顯示王國曆法</span>
+            <span>{{ m.director.switchCalendarLabel }}</span>
             <select v-model="selectedCalendarId" class="rpg-select">
               <option v-for="cal in calendars" :key="cal.id" :value="cal.id">
-                {{ formatCalendarOptionLabel(cal, activeStarTime.year) }}
+                {{ formatCalendarOptionLabel(cal, activeStarTime.year, locale) }}
               </option>
             </select>
           </label>
         </section>
 
         <section class="panel-block">
-          <h2 class="panel-heading">🕰️ 切換時辰</h2>
+          <h2 class="panel-heading">{{ m.director.timeOfDayHeading }}</h2>
           <div class="chip-grid">
             <button
               v-for="t in TIMES"
@@ -1065,35 +1217,35 @@ onBeforeUnmount(() => {
               :disabled="wsStatus !== 'connected'"
               @click="triggerSceneChange({ time_of_day: t })"
             >
-              {{ t }}
+              {{ translateTimeOfDay(t, locale) }}
             </button>
           </div>
         </section>
 
         <section class="panel-block">
-          <h2 class="panel-heading">🏰 自訂場景地點</h2>
+          <h2 class="panel-heading">{{ m.director.customLocationHeading }}</h2>
           <form class="location-form" @submit.prevent="applyCustomLocation">
-            <label for="custom-location" class="visually-hidden">輸入新地點</label>
+            <label for="custom-location" class="visually-hidden">{{ m.director.customLocationHeading }}</label>
             <input
               id="custom-location"
               v-model="customLocation"
               type="text"
               class="rpg-input"
-              placeholder="例如：古老地下城入口"
+              :placeholder="m.director.customLocationPlaceholder"
             />
             <button type="submit" class="btn-secondary" :disabled="wsStatus !== 'connected' || !customLocation.trim()">
-              切換場景
+              {{ m.director.switchLocationBtn }}
             </button>
           </form>
         </section>
 
         <section class="panel-block atmosphere-box">
-          <h2 class="panel-heading">✨ 當前世界氛圍</h2>
-          <p class="atmosphere-text">{{ scene.atmosphere }}</p>
+          <h2 class="panel-heading">{{ m.director.atmosphereHeading }}</h2>
+          <p class="atmosphere-text">{{ translateAtmosphere(scene.atmosphere, locale) }}</p>
         </section>
 
         <section v-if="llmStatus" class="panel-block llm-panel-box">
-          <h2 class="panel-heading">🧠 即時 AI 模型引擎</h2>
+          <h2 class="panel-heading">{{ m.header.llmPanelTitle }}</h2>
           <div class="llm-active-line" :class="{ fallback: isFallbackActive }">
             <span class="model-dot" aria-hidden="true"></span>
             <span class="llm-active-name">{{ activeLLMProvider }}</span>
@@ -1107,7 +1259,7 @@ onBeforeUnmount(() => {
             >
               <span>{{ idx + 1 }}. {{ node.name }}</span>
               <span class="mini-status">
-                {{ !node.healthy ? `冷卻 ${node.cooldown_remaining_sec ?? 0}s` : node.name === activeLLMProvider ? '主力運作' : '備援待命' }}
+                {{ !node.healthy ? `${m.header.llmCooling} ${node.cooldown_remaining_sec ?? 0}s` : node.name === activeLLMProvider ? m.header.llmPrimaryStatus : m.header.llmStandbyStatus }}
               </span>
             </li>
           </ol>
@@ -1278,6 +1430,31 @@ onBeforeUnmount(() => {
 
 .btn-logout:hover {
   background: rgba(180, 50, 50, 0.32);
+}
+
+.locale-select {
+  padding: 0.34rem 0.65rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-gold);
+  background: rgba(16, 13, 22, 0.85);
+  color: var(--text-parchment);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.btn-toggle-original {
+  margin-left: auto;
+  padding: 0.14rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 168, 86, 0.38);
+  background: rgba(214, 168, 86, 0.1);
+  color: var(--accent-gold);
+  font-size: 0.7rem;
+  cursor: pointer;
+}
+
+.btn-toggle-original:hover {
+  background: rgba(214, 168, 86, 0.22);
 }
 
 .workspace-grid {

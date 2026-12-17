@@ -3,10 +3,11 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { useLocale } from '@/composables/useLocale'
+import type { SupportedLocale } from '@/i18n/locales'
 
 const router = useRouter()
 const { loginWithGoogleCredential } = useAuth()
-const { loginMessages, googleLocale, syncDetectedLocale } = useLocale()
+const { locale, localeOptions, loginMessages, tavernMessages, googleLocale, setLocale, syncDetectedLocale } = useLocale()
 
 syncDetectedLocale()
 
@@ -58,6 +59,16 @@ function mountGoogleSignIn(): void {
   isSdkReady.value = true
 }
 
+function handleLocaleChange(event: Event): void {
+  const select = event.target as HTMLSelectElement
+  setLocale(select.value as SupportedLocale)
+  if (!googleClientId || googleClientId.startsWith('your-google-client-id')) {
+    errorMessage.value = loginMessages.value.missingClientIdError
+  } else if (window.google?.accounts?.id) {
+    mountGoogleSignIn()
+  }
+}
+
 onMounted(() => {
   syncDetectedLocale()
 
@@ -91,6 +102,21 @@ onMounted(() => {
     <div class="gate-vignette" aria-hidden="true"></div>
     <div class="ember-glow ember-left" aria-hidden="true"></div>
     <div class="ember-glow ember-right" aria-hidden="true"></div>
+
+    <div class="gate-locale-bar">
+      <label for="gate-locale-select" class="visually-hidden">{{ tavernMessages.localeSelectorLabel }}</label>
+      <select
+        id="gate-locale-select"
+        class="gate-locale-select"
+        :value="locale"
+        :aria-label="tavernMessages.localeSelectorLabel"
+        @change="handleLocaleChange"
+      >
+        <option v-for="opt in localeOptions" :key="opt.code" :value="opt.code">
+          🌐 {{ opt.label }}
+        </option>
+      </select>
+    </div>
 
     <div class="gate-stage">
       <header class="hero-lockup">
@@ -200,6 +226,33 @@ onMounted(() => {
   top: -10rem;
   right: -8rem;
   background: radial-gradient(circle, var(--accent-arcane), transparent 70%);
+}
+
+.gate-locale-bar {
+  position: fixed;
+  top: 1rem;
+  right: 1.25rem;
+  z-index: 10;
+}
+
+.gate-locale-select {
+  padding: 0.42rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-gold);
+  background: rgba(16, 13, 22, 0.85);
+  color: var(--text-parchment);
+  font-size: 0.8rem;
+  backdrop-filter: blur(8px);
+  cursor: pointer;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .gate-stage {

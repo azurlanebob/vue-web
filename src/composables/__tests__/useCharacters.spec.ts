@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { useCharacters } from '@/composables/useCharacters'
+import { useLocale } from '@/composables/useLocale'
 import { toStarTimestamp } from '@/utils/starCalendar'
 import type { PlayerCharacter } from '@/types/rpg'
 
@@ -41,6 +42,7 @@ function buildCharacter(overrides: Partial<PlayerCharacter> = {}): PlayerCharact
 describe('useCharacters', () => {
   beforeEach(() => {
     localStorage.clear()
+    useLocale().setLocale('zh-TW', false)
     const state = useCharacters()
     state.characters.value = [buildCharacter()]
     state.activeCharacterId.value = 'char-1'

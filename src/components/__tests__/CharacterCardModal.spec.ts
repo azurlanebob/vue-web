@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mount } from '@vue/test-utils'
 import CharacterCardModal from '@/components/CharacterCardModal.vue'
+import { useLocale } from '@/composables/useLocale'
 import type { PlayerCharacter } from '@/types/rpg'
 
 describe('CharacterCardModal', () => {
   beforeEach(() => {
+    localStorage.clear()
+    useLocale().setLocale('zh-TW', false)
     if (!HTMLDialogElement.prototype.showModal) {
       HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
         this.setAttribute('open', '')
@@ -139,5 +142,23 @@ describe('CharacterCardModal', () => {
     expect(wrapper.text()).toContain('疑似')
     expect(wrapper.text()).toContain('過往')
     expect(wrapper.text()).toContain('星歷 1100 年 4 月 12 日 09:15')
+  })
+
+  it('renders native English create mode without programming jargon or negative years', async () => {
+    useLocale().setLocale('en', false)
+    const wrapper = mount(CharacterCardModal, {
+      props: {
+        open: true,
+        mode: 'create',
+        character: null,
+        saving: false,
+      },
+    })
+
+    expect(wrapper.text()).toContain('Nameless Traveler')
+    expect(wrapper.text()).toContain('Create & Enter World')
+    await wrapper.find('#char-age').setValue('1500')
+    expect(wrapper.text()).toContain('400 years before Star Era')
+    expect(wrapper.text()).not.toMatch(/offset|append-only|json|enum|-400/i)
   })
 })

@@ -11,6 +11,7 @@ import {
   type WSEventPayload,
 } from '@/types/rpg'
 import { useAuth } from '@/composables/useAuth'
+import { useLocale } from '@/composables/useLocale'
 import {
   computeBirthStarYear,
   DEFAULT_CALENDARS,
@@ -99,6 +100,7 @@ function loadLocalCache(sub: string): PlayerCharacter[] | null {
 
 export function useCharacters() {
   const { user } = useAuth()
+  const { tavernMessages } = useLocale()
 
   const activeCharacter = computed<PlayerCharacter | null>(() => {
     if (characters.value.length === 0) return null
@@ -168,7 +170,7 @@ export function useCharacters() {
       characters.value = cached
       activeCharacterId.value = cached.find((c) => c.is_active)?.id ?? cached[0].id
       npcKnowledge.value = []
-      characterError.value = '目前處於離線快取模式，身份卡將在後端連線恢復後同步。'
+      characterError.value = tavernMessages.value.sidebar.offlineCacheNotice
     } finally {
       loadingCharacters.value = false
     }
@@ -204,7 +206,7 @@ export function useCharacters() {
         }),
       })
       if (!res.ok) {
-        throw new Error(`建立角色失敗 (${res.status})`)
+        throw new Error(`${tavernMessages.value.sidebar.createCharError} (${res.status})`)
       }
       const json = (await res.json()) as { data: PlayerCharacter }
       const created = normalizePlayerCharacter(json.data)
@@ -218,7 +220,7 @@ export function useCharacters() {
       await loadNpcKnowledge(created.id)
       return created
     } catch (err) {
-      characterError.value = err instanceof Error ? err.message : '建立角色失敗'
+      characterError.value = err instanceof Error ? err.message : tavernMessages.value.sidebar.createCharError
       return null
     } finally {
       savingCharacter.value = false
@@ -259,7 +261,7 @@ export function useCharacters() {
         headers: authHeaders(),
       })
       if (!res.ok) {
-        throw new Error(`切換角色失敗 (${res.status})`)
+        throw new Error(`${tavernMessages.value.sidebar.switchCharError} (${res.status})`)
       }
       const json = (await res.json()) as { data: PlayerCharacter }
       const activated = normalizePlayerCharacter(json.data)
@@ -270,7 +272,7 @@ export function useCharacters() {
       saveLocalCache(current.sub, characters.value)
       await loadNpcKnowledge(activated.id)
     } catch (err) {
-      characterError.value = err instanceof Error ? err.message : '切換角色失敗'
+      characterError.value = err instanceof Error ? err.message : tavernMessages.value.sidebar.switchCharError
     }
   }
 
@@ -336,11 +338,18 @@ export function useCharacters() {
       return null
     }
 
+    const tm = tavernMessages.value.sidebar
     const summary = evt.changes
       .slice(0, 3)
-      .map((ch) => (ch.status === 'suspected' ? `${ch.value}（疑似）` : ch.status === 'historical' ? `${ch.value}（過往）` : ch.value))
+      .map((ch) =>
+        ch.status === 'suspected'
+          ? `${ch.value}（${tm.suspectedBadge}）`
+          : ch.status === 'historical'
+            ? `${ch.value}（${tm.historicalBadge}）`
+            : ch.value,
+      )
       .join('、')
-    return `✨ 身份卡已從故事更新：${summary}`
+    return `${tm.cardUpdatedToastPrefix}${summary}`
   }
 
   return {
