@@ -2,9 +2,13 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
+import { useLocale } from '@/composables/useLocale'
 
 const router = useRouter()
 const { loginWithGoogleCredential } = useAuth()
+const { loginMessages, googleLocale, syncDetectedLocale } = useLocale()
+
+syncDetectedLocale()
 
 const googleBtnContainer = ref<HTMLElement | null>(null)
 const errorMessage = ref<string | null>(null)
@@ -14,7 +18,7 @@ const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefin
 
 function mountGoogleSignIn(): void {
   if (!googleClientId || googleClientId.startsWith('your-google-client-id')) {
-    errorMessage.value = '尚未設定 VITE_GOOGLE_CLIENT_ID，無法初始化 Google 登入。'
+    errorMessage.value = loginMessages.value.missingClientIdError
     return
   }
 
@@ -31,7 +35,8 @@ function mountGoogleSignIn(): void {
         loginWithGoogleCredential(response.credential)
         void router.push({ name: 'tavern' })
       } catch (err) {
-        errorMessage.value = err instanceof Error ? err.message : 'Google 驗證失敗，請重試。'
+        errorMessage.value =
+          err instanceof Error && err.message ? err.message : loginMessages.value.authFailedError
       }
     },
     auto_select: false,
@@ -47,13 +52,20 @@ function mountGoogleSignIn(): void {
     shape: 'pill',
     logo_alignment: 'left',
     width: 300,
-    locale: 'zh_TW',
+    locale: googleLocale.value,
   })
 
   isSdkReady.value = true
 }
 
 onMounted(() => {
+  syncDetectedLocale()
+
+  if (!googleClientId || googleClientId.startsWith('your-google-client-id')) {
+    errorMessage.value = loginMessages.value.missingClientIdError
+    return
+  }
+
   if (window.google?.accounts?.id) {
     mountGoogleSignIn()
     return
@@ -67,7 +79,7 @@ onMounted(() => {
       mountGoogleSignIn()
     } else if (attempts >= 40) {
       window.clearInterval(timer)
-      errorMessage.value = '無法載入 Google 登入服務，請確認網路連線後重新整理頁面。'
+      errorMessage.value = loginMessages.value.sdkLoadError
     }
   }, 150)
 })
@@ -80,49 +92,61 @@ onMounted(() => {
     <div class="ember-glow ember-left" aria-hidden="true"></div>
     <div class="ember-glow ember-right" aria-hidden="true"></div>
 
-    <section class="guild-card" aria-labelledby="guild-title">
-      <div class="crest" aria-hidden="true">
-        <span class="crest-rune">✦</span>
-        <span class="crest-sword">⚔️</span>
-        <span class="crest-rune">✦</span>
-      </div>
+    <div class="gate-stage">
+      <header class="hero-lockup">
+        <img
+          src="/assets/storing-hero-title.png"
+          :alt="loginMessages.heroAlt"
+          width="508"
+          height="370"
+          fetchpriority="high"
+          class="hero-emblem"
+        />
+        <div class="realm-subtitle-row">
+          <span class="ornament-line ornament-left" aria-hidden="true"></span>
+          <p class="realm-subtitle">{{ loginMessages.realmSubtitle }}</p>
+          <span class="ornament-line ornament-right" aria-hidden="true"></span>
+        </div>
+      </header>
 
-      <p class="realm-kicker">STORING · 劍與魔法之境</p>
-      <h1 id="guild-title" class="guild-title">Storing 冒險者公會</h1>
-      <p class="guild-subtitle">
-        踏入港邊酒館與多變的奇幻大陸——不再受限於單一職業，建立你的多角色身份卡，在風起轉涼的黃昏裡與活生生的多位 AI 冒險夥伴共同譜寫篇章。
-      </p>
+      <section class="guild-card" aria-labelledby="guild-title">
+        <div class="card-heading-row">
+          <span class="heading-flourish" aria-hidden="true"></span>
+          <h1 id="guild-title" class="guild-title">{{ loginMessages.guildTitle }}</h1>
+          <span class="heading-flourish heading-flourish-right" aria-hidden="true"></span>
+        </div>
 
-      <ul class="feature-pills" aria-label="世界特色">
-        <li>🪪 自由混搭身份卡（聖光・打鐵・劍術並存）</li>
-        <li>🎭 多角色切換與 NPC 獨立情報認知</li>
-        <li>🌩️ 動態天氣與多 NPC 即時串流</li>
-      </ul>
-
-      <div class="divider" aria-hidden="true">
-        <span>公會紋章驗證</span>
-      </div>
-
-      <div class="auth-box">
-        <div
-          ref="googleBtnContainer"
-          class="google-btn-slot"
-          aria-label="使用 Google 帳號登入冒險者公會"
-        ></div>
-
-        <p v-if="!isSdkReady && !errorMessage" class="status-hint">
-          正在喚醒星界傳送門（載入 Google 登入中）…
+        <p class="guild-subtitle">
+          {{ loginMessages.guildSubtitle }}
         </p>
 
-        <p v-if="errorMessage" class="error-banner" role="alert">
-          {{ errorMessage }}
-        </p>
+        <ul class="feature-pills" :aria-label="loginMessages.featurePillsLabel">
+          <li v-for="pill in loginMessages.featurePills" :key="pill">
+            {{ pill }}
+          </li>
+        </ul>
 
-        <p class="lock-notice">
-          🔒 僅限持有 Google 冒險者通行證之旅人方可推開公會大門。
-        </p>
-      </div>
-    </section>
+        <div class="divider" aria-hidden="true">
+          <span>{{ loginMessages.dividerLabel }}</span>
+        </div>
+
+        <div class="auth-box">
+          <div ref="googleBtnContainer" class="google-btn-slot"></div>
+
+          <p v-if="!isSdkReady && !errorMessage" class="status-hint">
+            {{ loginMessages.loadingGateHint }}
+          </p>
+
+          <p v-if="errorMessage" class="error-banner" role="alert">
+            {{ errorMessage }}
+          </p>
+
+          <p class="lock-notice">
+            {{ loginMessages.lockNotice }}
+          </p>
+        </div>
+      </section>
+    </div>
   </main>
 </template>
 
@@ -132,8 +156,8 @@ onMounted(() => {
   min-height: 100dvh;
   display: grid;
   place-items: center;
-  padding: clamp(1.25rem, 3vw, 2.5rem);
-  overflow: hidden;
+  padding: clamp(1rem, 3vw, 2rem);
+  overflow-x: hidden;
   isolation: isolate;
 }
 
@@ -142,7 +166,7 @@ onMounted(() => {
   inset: 0;
   background: url('/assets/tavern-hero.jpg') center center / cover no-repeat;
   transform: scale(1.03);
-  filter: saturate(0.92) contrast(1.06) brightness(0.58);
+  filter: saturate(0.94) contrast(1.06) brightness(0.62);
   z-index: -3;
 }
 
@@ -150,8 +174,8 @@ onMounted(() => {
   position: fixed;
   inset: 0;
   background:
-    radial-gradient(circle at 50% 38%, rgba(20, 14, 24, 0.25) 0%, rgba(10, 8, 13, 0.86) 76%),
-    linear-gradient(180deg, rgba(11, 9, 14, 0.55) 0%, rgba(11, 9, 14, 0.92) 100%);
+    radial-gradient(circle at 50% 34%, rgba(20, 14, 24, 0.16) 0%, rgba(10, 8, 13, 0.84) 76%),
+    linear-gradient(180deg, rgba(11, 9, 14, 0.48) 0%, rgba(11, 9, 14, 0.9) 100%);
   z-index: -2;
 }
 
@@ -178,92 +202,140 @@ onMounted(() => {
   background: radial-gradient(circle, var(--accent-arcane), transparent 70%);
 }
 
+.gate-stage {
+  width: min(100%, 35rem);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(0.65rem, 1.8dvh, 1.15rem);
+}
+
+.hero-lockup {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: 100%;
+}
+
+.hero-emblem {
+  display: block;
+  width: clamp(14.5rem, 48vw, 22.5rem);
+  height: auto;
+  aspect-ratio: 508 / 370;
+  object-fit: contain;
+  filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.72));
+  user-select: none;
+}
+
+.realm-subtitle-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  width: min(100%, 24rem);
+  margin-top: -0.25rem;
+}
+
+.ornament-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(240, 201, 122, 0.75));
+}
+
+.ornament-right {
+  background: linear-gradient(90deg, rgba(240, 201, 122, 0.75), transparent);
+}
+
+.realm-subtitle {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: clamp(0.95rem, 2.2vw, 1.15rem);
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-indent: 0.22em;
+  color: #f6e7c3;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
+}
+
 .guild-card {
-  width: min(100%, 34rem);
-  padding: clamp(2rem, 4vw, 3rem) clamp(1.5rem, 4vw, 2.75rem);
-  border-radius: 1.25rem;
-  background: linear-gradient(165deg, rgba(24, 19, 32, 0.88) 0%, rgba(14, 11, 19, 0.94) 100%);
+  position: relative;
+  width: 100%;
+  padding: clamp(1.65rem, 3.6vw, 2.35rem) clamp(1.35rem, 4vw, 2.5rem);
+  border-radius: 1.15rem;
+  background: linear-gradient(165deg, rgba(24, 19, 32, 0.86) 0%, rgba(14, 11, 19, 0.93) 100%);
   border: 1px solid var(--border-gold);
   box-shadow:
-    0 30px 80px rgba(0, 0, 0, 0.72),
+    0 28px 72px rgba(0, 0, 0, 0.74),
     inset 0 1px 0 rgba(240, 201, 122, 0.28),
+    inset 0 0 0 1px rgba(240, 201, 122, 0.08),
     0 0 42px rgba(224, 178, 92, 0.08);
   backdrop-filter: blur(14px);
   text-align: center;
 }
 
-.crest {
-  display: inline-flex;
+.card-heading-row {
+  display: flex;
   align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.9rem;
-  padding: 0.45rem 1.15rem;
-  border-radius: 999px;
-  border: 1px solid var(--border-gold);
-  background: rgba(214, 168, 86, 0.1);
+  justify-content: center;
+  gap: 0.85rem;
+  margin-bottom: 0.75rem;
 }
 
-.crest-rune {
-  color: var(--accent-gold);
-  font-size: 0.95rem;
+.heading-flourish {
+  width: clamp(1.5rem, 6vw, 2.75rem);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--border-gold-strong));
 }
 
-.crest-sword {
-  font-size: 1.35rem;
-}
-
-.realm-kicker {
-  margin: 0 0 0.45rem;
-  font-family: var(--font-display);
-  font-size: 0.78rem;
-  letter-spacing: 0.2em;
-  color: var(--accent-gold);
+.heading-flourish-right {
+  background: linear-gradient(90deg, var(--border-gold-strong), transparent);
 }
 
 .guild-title {
-  margin: 0 0 0.9rem;
+  margin: 0;
   font-family: var(--font-serif);
-  font-size: clamp(1.85rem, 4vw, 2.45rem);
+  font-size: clamp(1.5rem, 3.6vw, 2.05rem);
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.12em;
   color: var(--text-parchment);
-  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.65);
 }
 
 .guild-subtitle {
-  margin: 0 auto 1.5rem;
-  max-width: 28rem;
-  font-size: 0.96rem;
+  margin: 0 auto 1.25rem;
+  max-width: 27rem;
+  font-size: 0.94rem;
   color: var(--text-muted);
 }
 
 .feature-pills {
   list-style: none;
   padding: 0;
-  margin: 0 0 1.75rem;
+  margin: 0 0 1.45rem;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  gap: 0.55rem;
+  gap: 0.5rem;
 }
 
 .feature-pills li {
-  padding: 0.35rem 0.8rem;
+  padding: 0.34rem 0.78rem;
   border-radius: 999px;
-  font-size: 0.82rem;
+  font-size: 0.81rem;
   color: #e9dec8;
   background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(214, 168, 86, 0.22);
+  border: 1px solid rgba(214, 168, 86, 0.24);
 }
 
 .divider {
   display: flex;
   align-items: center;
   gap: 0.85rem;
-  margin-bottom: 1.4rem;
+  margin-bottom: 1.2rem;
   color: var(--accent-gold);
   font-size: 0.8rem;
-  letter-spacing: 0.15em;
+  letter-spacing: 0.14em;
 }
 
 .divider::before,
@@ -278,7 +350,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 0.9rem;
+  gap: 0.85rem;
 }
 
 .google-btn-slot {
@@ -297,7 +369,7 @@ onMounted(() => {
 
 .status-hint {
   margin: 0;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   color: var(--accent-arcane);
 }
 
@@ -312,8 +384,8 @@ onMounted(() => {
 }
 
 .lock-notice {
-  margin: 0.25rem 0 0;
-  font-size: 0.8rem;
-  color: rgba(182, 169, 148, 0.78);
+  margin: 0.15rem 0 0;
+  font-size: 0.79rem;
+  color: rgba(182, 169, 148, 0.8);
 }
 </style>

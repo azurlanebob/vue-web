@@ -1,0 +1,88 @@
+import { describe, expect, it } from 'vitest'
+import {
+  DEFAULT_LOCALE,
+  GOOGLE_GIS_LOCALE_MAP,
+  LOGIN_MESSAGES,
+  SUPPORTED_LOCALES,
+  detectBrowserLocale,
+  matchLocaleTag,
+} from '@/i18n/locales'
+
+describe('11-locale dictionary and browser detection', () => {
+  it('supports exactly the 11 canonical Storing locales with en as default', () => {
+    expect(DEFAULT_LOCALE).toBe('en')
+    expect(SUPPORTED_LOCALES).toEqual([
+      'en',
+      'zh-CN',
+      'zh-TW',
+      'ja',
+      'ko',
+      'es',
+      'pt-BR',
+      'fr',
+      'de',
+      'ru',
+      'id',
+    ])
+
+    for (const locale of SUPPORTED_LOCALES) {
+      const msg = LOGIN_MESSAGES[locale]
+      expect(msg.pageTitle).toBeTruthy()
+      expect(msg.realmSubtitle).toBeTruthy()
+      expect(msg.guildTitle).toBeTruthy()
+      expect(msg.guildSubtitle).toBeTruthy()
+      expect(msg.featurePills).toHaveLength(3)
+      expect(msg.dividerLabel).toBeTruthy()
+      expect(msg.loadingGateHint).toBeTruthy()
+      expect(msg.lockNotice).toBeTruthy()
+      expect(GOOGLE_GIS_LOCALE_MAP[locale]).toBeTruthy()
+
+      // Enforce zero out-of-world engineering jargon or rule-breaking card edit claims
+      const combined = [
+        msg.realmSubtitle,
+        msg.guildTitle,
+        msg.guildSubtitle,
+        ...msg.featurePills,
+        msg.dividerLabel,
+        msg.loadingGateHint,
+        msg.lockNotice,
+        msg.missingClientIdError,
+        msg.authFailedError,
+        msg.sdkLoadError,
+      ].join(' ')
+      expect(combined).not.toMatch(/offset|append-only|scene\.update|WebSocket|WSS|JSON|VITE_/i)
+      expect(combined).not.toContain('自由混搭身份卡')
+      expect(combined).not.toContain('AI 冒險夥伴')
+      expect(combined).not.toContain('即時串流')
+    }
+  })
+
+  it('maps Traditional/Simplified Chinese, Portuguese, Indonesian, and base tags accurately', () => {
+    expect(matchLocaleTag('zh-TW')).toBe('zh-TW')
+    expect(matchLocaleTag('zh-Hant-HK')).toBe('zh-TW')
+    expect(matchLocaleTag('zh-MO')).toBe('zh-TW')
+    expect(matchLocaleTag('zh-CN')).toBe('zh-CN')
+    expect(matchLocaleTag('zh-Hans-SG')).toBe('zh-CN')
+    expect(matchLocaleTag('zh')).toBe('zh-CN')
+    expect(matchLocaleTag('pt-BR')).toBe('pt-BR')
+    expect(matchLocaleTag('pt-PT')).toBe('pt-BR')
+    expect(matchLocaleTag('en-US')).toBe('en')
+    expect(matchLocaleTag('ja-JP')).toBe('ja')
+    expect(matchLocaleTag('ko-KR')).toBe('ko')
+    expect(matchLocaleTag('es-419')).toBe('es')
+    expect(matchLocaleTag('fr-CA')).toBe('fr')
+    expect(matchLocaleTag('de-AT')).toBe('de')
+    expect(matchLocaleTag('ru-RU')).toBe('ru')
+    expect(matchLocaleTag('id-ID')).toBe('id')
+    expect(matchLocaleTag('in')).toBe('id')
+  })
+
+  it('detects first matching language from browser preference list and falls back to en', () => {
+    expect(detectBrowserLocale(['tlh', 'ja-JP', 'en-US'])).toBe('ja')
+    expect(detectBrowserLocale(['zh-Hant', 'en'])).toBe('zh-TW')
+    expect(detectBrowserLocale(['fr-FR'])).toBe('fr')
+    expect(detectBrowserLocale(['ar-SA', 'th-TH'])).toBe('en')
+    expect(detectBrowserLocale([])).toBe('en')
+    expect(detectBrowserLocale(null)).toBe('en')
+  })
+})
