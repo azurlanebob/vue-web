@@ -286,6 +286,13 @@ onMounted(() => {
   display: flex;
   justify-content: center;
   align-items: center;
+  /* 隔離全域 dark color-scheme，避免瀏覽器為跨網域 light iframe 強制補上不透明白底 */
+  color-scheme: light;
+}
+
+.google-btn-slot :deep(iframe) {
+  color-scheme: light;
+  background-color: transparent;
 }
 
 .status-hint {
