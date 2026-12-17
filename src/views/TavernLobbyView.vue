@@ -348,6 +348,16 @@ function connectWebSocket(roomId: string): void {
     if (activeCharacter.value?.id) {
       syncCharacterToSocket(activeCharacter.value.id)
     }
+    const pendingIds = messages.value.filter((item) => item.translation_pending).map((item) => item.id)
+    if (pendingIds.length > 0) {
+      ws.send(
+        JSON.stringify({
+          type: 'messages.translate',
+          locale: locale.value,
+          message_ids: pendingIds,
+        }),
+      )
+    }
   }
 
   ws.onmessage = (event) => {
