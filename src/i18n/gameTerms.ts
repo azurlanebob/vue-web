@@ -482,65 +482,37 @@ const ATMOSPHERES: TermTable = {
   爐火暖意流轉: { en: 'Hearthfire warmth flows across the room', 'zh-TW': '爐火暖意流轉', 'zh-CN': '炉火暖意流转', ja: '炉の温もりが部屋に満ちる', ko: '난로의 온기가 감돕니다', es: 'El calor de la chimenea llena la sala', 'pt-BR': 'O calor da lareira envolve o salão', fr: 'La chaleur de l’âtre emplit la salle', de: 'Gemütliche Herdwärme erfüllt den Raum', ru: 'Тепло очага разливается по залу', id: 'Kehangatan perapian mengalir memenuhi ruangan' },
 }
 
-const NPCS_LOCALIZED: Record<string, { name: LocaleDict; rpgClass: LocaleDict; bio: LocaleDict; lifeGoal: LocaleDict }> = {
+const NPCS_LOCALIZED: Record<string, { name: LocaleDict; bio: LocaleDict }> = {
   'npc-innkeeper': {
     name: { en: 'Innkeeper · Irene', 'zh-TW': '老闆娘・艾琳', 'zh-CN': '老板娘・艾琳', ja: '女将・アイリーン', ko: '여주인 · 아이린', es: 'Posadera · Irene', 'pt-BR': 'Estalajadeira · Irene', fr: 'Aubergiste · Irène', de: 'Wirtin · Irene', ru: 'Хозяйка · Ирен', id: 'Pemilik Kedai · Irene' },
-    rpgClass: { en: 'Tavern Keeper', 'zh-TW': '酒館掌櫃', 'zh-CN': '酒馆掌柜', ja: '酒場の店主', ko: '선술집 주인', es: 'Tabernera', 'pt-BR': 'Taberneira', fr: 'Aubergiste', de: 'Schankwirtin', ru: 'Трактирщица', id: 'Penjaga Kedai' },
     bio: {
-      en: 'Heart of the harbor tavern, versed in merchant sea lanes and adventurer rumors, always ready with warm soup.',
-      'zh-TW': '港邊酒館的靈魂人物，熟知商船航線與各地冒險者傳聞，總會在起風時遞上一碗熱湯。',
-      'zh-CN': '港边酒馆的灵魂人物，熟知商船航线与各地冒险者传闻，总会在起风时递上一碗热汤。',
-      ja: '港の酒場の要。商船の航路や冒険者の噂に通じ、風の冷たい日には温かいスープを差し出してくれます。',
-      ko: '항구 선술집의 중심이자 상선 항로와 소문에 능하며, 바람 불 때 따뜻한 수프를 건넵니다.',
-      es: 'Alma de la taberna del puerto, conocedora de rutas y rumores, siempre lista con sopa caliente.',
-      'pt-BR': 'Alma da taverna do porto, conhece rotas marítimas e rumores, sempre com sopa quente.',
-      fr: 'Âme de la taverne du port, familière des routes maritimes et des rumeurs, toujours prête avec une soupe chaude.',
-      de: 'Seele der Hafentaverne, kennt alle Handelsrouten und Gerüchte und reicht stets warme Suppe.',
-      ru: 'Душа портовой таверны, знающая морские пути и слухи, всегда готовая угостить горячим супом.',
-      id: 'Jiwa kedai pelabuhan yang hafal jalur kapal dan kabar petualang, selalu siap dengan sup hangat.',
-    },
-    lifeGoal: {
-      en: 'Keep Star Anchor Tavern the warmest haven on the coast',
-      'zh-TW': '把星錨酒館經營成港邊最溫暖的旅人避風港',
-      'zh-CN': '把星锚酒馆经营成港边最温暖的旅人避风港',
-      ja: '星錨の酒場を港で一番温かい旅人の拠り所にすること',
-      ko: '별닻 선술집을 항구에서 가장 따뜻한 쉼터로 가꾸기',
-      es: 'Hacer de la Taberna Ancla Estelar el refugio más cálido del puerto',
-      'pt-BR': 'Fazer da Taverna Âncora Estelar o abrigo mais acolhedor do porto',
-      fr: 'Faire de la Taverne Ancre-d’Étoile le havre le plus chaleureux du port',
-      de: 'Die Sternanker-Taverne zum wärmsten Zufluchtsort des Hafens machen',
-      ru: 'Сделать таверну «Звёздный Якорь» самым тёплым приютом побережья',
-      id: 'Menjadikan Kedai Jangkar Bintang tempat singgah terhangat di pelabuhan',
+      en: 'A warm, capable tavern hostess wearing a clean linen apron.',
+      'zh-TW': '繫著亞麻圍裙、神色溫暖幹練的酒館女主人。',
+      'zh-CN': '系着亚麻围裙、神色温暖干练的酒馆女主人。',
+      ja: '麻のエプロンを掛け、温かく頼もしげな佇まいの酒場の女将。',
+      ko: '아마 앞치마를 두르고 따뜻하면서도 다부진 인상을 주는 선술집 여주인.',
+      es: 'Anfitriona de taberna de semblante cálido y capaz con delantal de lino.',
+      'pt-BR': 'Anfitriã de taverna de porte acolhedor vestindo avental de linho.',
+      fr: 'Hôtesse de taverne à l’air chaleureux et assuré, vêtue d’un tablier de lin.',
+      de: 'Warmherzige, tatkräftige Schankwirtin in einer schlichten Leinenschürze.',
+      ru: 'Радушная хозяйка таверны в льняном переднике.',
+      id: 'Tuan rumah kedai berwajah ramah yang mengenakan celemek linen.',
     },
   },
   'npc-knight': {
     name: { en: 'Wandering Blade · Raine', 'zh-TW': '流浪劍士・雷恩', 'zh-CN': '流浪剑士・雷恩', ja: '流浪の剣士・レイン', ko: '방랑 검사 · 레인', es: 'Espadachín Errante · Raine', 'pt-BR': 'Espadachim Errante · Raine', fr: 'Épéiste Errant · Raine', de: 'Wandernder Schwertkämpfer · Raine', ru: 'Странствующий мечник · Рейн', id: 'Pendekar Pengembara · Raine' },
-    rpgClass: { en: 'Rune Swordsman', 'zh-TW': '符文劍士', 'zh-CN': '符文剑士', ja: 'ルーン剣士', ko: '룬 검사', es: 'Espadachín Rúnico', 'pt-BR': 'Espadachim Rúnico', fr: 'Lame Runique', de: 'Runenschwertkämpfer', ru: 'Рунный мечник', id: 'Pendekar Rune' },
     bio: {
-      en: 'A quiet swordsman bearing a faint-glowing runeblade, instinctively alert to shifting mana and storms.',
-      'zh-TW': '佩帶微光符文長劍的沉默劍客，對魔力波動與天氣異象有著近乎本能的警覺。',
-      'zh-CN': '佩带微光符文长剑的沉默剑客，对魔力波动与天气异象有着近乎本能的警觉。',
-      ja: '淡く光るルーン長剣を帯びた寡黙な剣士。魔力の揺らぎや天候の異変に鋭く反応します。',
-      ko: '은은히 빛나는 룬 장검을 찬 과묵한 검사로, 마력 파동과 날씨 변화에 예민합니다.',
-      es: 'Espadachín silencioso de hoja rúnica, alerta por instinto ante anomalías climáticas y mágicas.',
-      'pt-BR': 'Espadachim silencioso de lâmina rúnica, atento por instinto a anomalias mágicas e climáticas.',
-      fr: 'Épéiste taciturne portant une lame runique luisante, attentif aux remous magiques et aux tempêtes.',
-      de: 'Schweigsamer Schwertkämpfer mit leuchtender Runenklinge, wachsam gegenüber Magie und Wetter.',
-      ru: 'Молчаливый мечник с сияющим рунным клинком, чуткий к всплескам магии и бурям.',
-      id: 'Pendekar pendiam berpedang rune redup yang peka terhadap gejolak sihir dan cuaca.',
-    },
-    lifeGoal: {
-      en: 'Recover lost rune swordsmanship and shield fellow travelers',
-      'zh-TW': '追尋失落的符文劍術傳承並守護旅人',
-      'zh-CN': '追寻失落的符文剑术传承并守护旅人',
-      ja: '失われたルーン剣術の継承を追い、旅人を守ること',
-      ko: '잃어버린 룬 검술의 계승을 찾고 여행자들을 수호하기',
-      es: 'Recuperar la esgrima rúnica perdida y proteger a los viajeros',
-      'pt-BR': 'Resgatar a esgrima rúnica perdida e proteger os viajantes',
-      fr: 'Retrouver l’art perdu des lames runiques et protéger les voyageurs',
-      de: 'Das verlorene Erbe der Runenschwertkunst finden und Reisende schützen',
-      ru: 'Отыскать утраченное искусство рунного клинка и защищать путников',
-      id: 'Mencari warisan ilmu pedang rune yang hilang dan melindungi pengelana',
+      en: 'A half-elf traveler in a deep-blue cloak with a faintly glowing sword at the waist.',
+      'zh-TW': '身披深藍旅袍、腰佩微光符文長劍的半精靈劍士。',
+      'zh-CN': '身披深蓝旅袍、腰佩微光符文长剑的半精灵剑士。',
+      ja: '深い藍の旅マントを羽織り、淡く光る長剣を腰に帯びたハーフエルフ。',
+      ko: '짙은 푸른 망토를 걸치고 허리에 은은히 빛나는 장검을 찬 하프엘프.',
+      es: 'Semielfo de capa azul oscuro con una espada tenuemente luminosa al cinto.',
+      'pt-BR': 'Meio-elfo de manto azul-escuro com uma espada de brilho suave à cintura.',
+      fr: 'Demi-elfe en manteau bleu nuit portant une longue épée à lueur pâle.',
+      de: 'Halbelf im tiefblauen Reisemantel mit schwach schimmerndem Langschwert.',
+      ru: 'Полуэльф в тёмно-синем плаще с тускло мерцающим мечом на поясе.',
+      id: 'Setengah elf berjubah biru tua dengan pedang panjang berpendar lembut.',
     },
   },
 }
@@ -711,26 +683,22 @@ export function translateAtmosphere(raw: string | undefined | null, locale: Supp
 
 export function translateNpcInfo(
   id: string,
-  fallback: { name: string; race?: string; rpgClass: string; bio: string; lifeGoal?: string },
+  fallback: { name: string; race?: string; bio: string },
   locale: SupportedLocale,
-): { name: string; race: string; rpgClass: string; bio: string; lifeGoal?: string } {
+): { name: string; race: string; bio: string } {
   const entry = NPCS_LOCALIZED[id]
   const localizedRace = translateRaceInfo(fallback.race, locale).name
   if (!entry) {
     return {
       name: fallback.name,
       race: localizedRace,
-      rpgClass: fallback.rpgClass,
       bio: fallback.bio,
-      lifeGoal: fallback.lifeGoal,
     }
   }
   return {
     name: entry.name[locale],
     race: localizedRace,
-    rpgClass: entry.rpgClass[locale],
     bio: entry.bio[locale],
-    lifeGoal: entry.lifeGoal[locale],
   }
 }
 

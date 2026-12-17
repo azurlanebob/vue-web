@@ -180,12 +180,26 @@ export interface LLMStatusSnapshot {
 
 export type SenderType = 'user' | 'npc' | 'narrator'
 
+export interface NpcAvatar {
+  id: string
+  npc_id: string
+  effective_star_time?: StarTime | null
+  effective_star_timestamp: number
+  image_url: string
+  appearance_delta?: string | null
+  trigger_reason: 'initial_spawn' | 'equipment_changed' | 'appearance_changed' | string
+  source_message_id?: string | null
+  created_at?: string | null
+}
+
 export interface ChatMessageItem {
   id: string
   room_id: string
   sender_type: SenderType
   sender_id: string
   sender_name: string
+  sender_avatar_url?: string | null
+  star_timestamp?: number
   content: string
   source_locale?: string
   original_content?: string | null
@@ -205,37 +219,30 @@ export interface NpcProfile {
   id: string
   name: string
   race: string
-  rpgClass: string
   avatar: string
+  avatars?: NpcAvatar[]
   badgeColor: string
   bio: string
-  lifeGoal?: string
-  personalityHint?: string
   mobility?: 'anchored' | 'companion'
   homeLocation?: string
   appearanceSummary?: string
   isActive?: boolean
   isEngaged?: boolean
+  discoveredStarTimestamp?: number
 }
 
 export interface RawRoomNpc {
   id: string
   name: string
   race?: string
-  rpg_class?: string
   avatar_url?: string
-  persona_prompt?: string
-  speaking_style?: string
-  life_goal?: string
-  personality_profile?: {
-    suspicion_level?: number
-    traits?: string[]
-  }
+  avatars?: NpcAvatar[]
   mobility?: string
   home_location?: string
   appearance_summary?: string
   is_active?: boolean
   is_engaged?: boolean
+  discovered_star_timestamp?: number
 }
 
 export interface WSEventPayload {
@@ -246,6 +253,12 @@ export interface WSEventPayload {
   sender_type?: SenderType
   sender_id?: string
   sender_name?: string
+  sender_avatar_url?: string
+  npc_id?: string
+  avatar?: NpcAvatar
+  avatar_url?: string
+  effective_star_timestamp?: number
+  star_timestamp?: number
   character_id?: string
   character_name?: string
   visibility_profile?: VisibilityProfile
@@ -443,12 +456,20 @@ export const TAVERN_NPCS: NpcProfile[] = [
     id: 'npc-innkeeper',
     name: '老闆娘・艾琳',
     race: '人類',
-    rpgClass: '酒館掌櫃',
-    avatar: '/assets/npc-innkeeper.jpg',
+    avatar: 'https://cdn.azurlane.uk/npcs/npc-innkeeper/0_initial.jpg',
+    avatars: [
+      {
+        id: '01JFAVATAR0000000000000001',
+        npc_id: 'npc-innkeeper',
+        effective_star_timestamp: 0,
+        image_url: 'https://cdn.azurlane.uk/npcs/npc-innkeeper/0_initial.jpg',
+        appearance_delta: 'Initial baseline appearance',
+        trigger_reason: 'initial_spawn',
+      },
+    ],
     badgeColor: '#e09145',
-    bio: '港邊酒館的靈魂人物，熟知商船航線與各地冒險者傳聞，總會在起風時遞上一碗熱湯。',
-    lifeGoal: '把星錨酒館經營成港邊最溫暖的旅人避風港',
-    personalityHint: '世故圓融 · 戒備度 40',
+    bio: '繫著亞麻圍裙、神色溫暖幹練的酒館女主人。',
+    appearanceSummary: '繫著亞麻圍裙、神色溫暖幹練的酒館女主人。',
     mobility: 'anchored',
     homeLocation: '港邊酒館',
     isActive: true,
@@ -458,12 +479,20 @@ export const TAVERN_NPCS: NpcProfile[] = [
     id: 'npc-knight',
     name: '流浪劍士・雷恩',
     race: '半精靈',
-    rpgClass: '符文劍士',
-    avatar: '/assets/npc-knight.jpg',
+    avatar: 'https://cdn.azurlane.uk/npcs/npc-knight/0_initial.jpg',
+    avatars: [
+      {
+        id: '01JFAVATAR0000000000000002',
+        npc_id: 'npc-knight',
+        effective_star_timestamp: 0,
+        image_url: 'https://cdn.azurlane.uk/npcs/npc-knight/0_initial.jpg',
+        appearance_delta: 'Initial baseline appearance',
+        trigger_reason: 'initial_spawn',
+      },
+    ],
     badgeColor: '#4cc9f0',
-    bio: '佩帶微光符文長劍的沉默劍客，對魔力波動與天氣異象有著近乎本能的警覺。',
-    lifeGoal: '追尋失落的符文劍術傳承並守護旅人',
-    personalityHint: '高度戒備 · 戒備度 85',
+    bio: '身披深藍旅袍、腰佩微光符文長劍的半精靈劍士。',
+    appearanceSummary: '身披深藍旅袍、腰佩微光符文長劍的半精靈劍士。',
     mobility: 'companion',
     homeLocation: '港邊酒館',
     isActive: true,
@@ -471,30 +500,59 @@ export const TAVERN_NPCS: NpcProfile[] = [
   },
 ]
 
+export function resolveNpcAvatarAtTimestamp(
+  avatars: NpcAvatar[] | undefined,
+  starTimestamp?: number | null,
+  fallbackUrl?: string | null,
+): string | null {
+  if (Array.isArray(avatars) && avatars.length > 0) {
+    const cap =
+      typeof starTimestamp === 'number' && Number.isFinite(starTimestamp) && starTimestamp >= 0
+        ? starTimestamp
+        : Number.MAX_SAFE_INTEGER
+    const eligible = avatars
+      .filter((av) => av.effective_star_timestamp <= cap && av.image_url)
+      .sort((a, b) => {
+        if (a.effective_star_timestamp !== b.effective_star_timestamp) {
+          return a.effective_star_timestamp - b.effective_star_timestamp
+        }
+        return a.id.localeCompare(b.id)
+      })
+    if (eligible.length > 0) {
+      return eligible[eligible.length - 1]!.image_url
+    }
+    // If avatars timeline exists for this NPC but all entries are strictly in the future, do not leak fallback
+    return null
+  }
+  return fallbackUrl && fallbackUrl.trim() ? fallbackUrl.trim() : null
+}
+
 export function normalizeRoomNpc(raw: RawRoomNpc): NpcProfile {
   const known = TAVERN_NPCS.find((n) => n.id === raw.id)
-  const traits = raw.personality_profile?.traits ?? []
-  const suspicion = raw.personality_profile?.suspicion_level
-  const computedHint =
-    traits.length > 0 || suspicion !== undefined
-      ? [traits[0], suspicion !== undefined ? `戒備度 ${suspicion}` : ''].filter(Boolean).join(' · ')
-      : known?.personalityHint
+  const rawAvatars = Array.isArray(raw.avatars)
+    ? [...raw.avatars].sort((a, b) => a.effective_star_timestamp - b.effective_star_timestamp || a.id.localeCompare(b.id))
+    : undefined
+  const avatars = rawAvatars && rawAvatars.length > 0 ? rawAvatars : raw.avatars === undefined ? known?.avatars : []
+  const resolvedAvatar =
+    raw.avatar_url ||
+    resolveNpcAvatarAtTimestamp(avatars, undefined, raw.avatars === undefined ? known?.avatar : '') ||
+    ''
 
   return {
     id: raw.id,
     name: raw.name || known?.name || '無名旅伴',
     race: raw.race || known?.race || '人類',
-    rpgClass: raw.rpg_class || known?.rpgClass || '旅人',
-    avatar: raw.avatar_url || known?.avatar || '',
+    avatar: resolvedAvatar,
+    avatars,
     badgeColor: known?.badgeColor || '#a78bfa',
-    bio: raw.appearance_summary || raw.persona_prompt || known?.bio || '',
-    lifeGoal: raw.life_goal || known?.lifeGoal,
-    personalityHint: computedHint,
+    // Strictly visible appearance summary only—never leak persona_prompt, rpg_class, life_goal, or suspicion_level
+    bio: raw.appearance_summary || known?.appearanceSummary || '',
     mobility: raw.mobility === 'companion' ? 'companion' : known?.mobility || 'anchored',
     homeLocation: raw.home_location || known?.homeLocation,
-    appearanceSummary: raw.appearance_summary,
+    appearanceSummary: raw.appearance_summary || known?.appearanceSummary,
     isActive: raw.is_active ?? true,
     isEngaged: raw.is_engaged ?? true,
+    discoveredStarTimestamp: raw.discovered_star_timestamp,
   }
 }
 
