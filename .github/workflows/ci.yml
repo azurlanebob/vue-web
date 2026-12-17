@@ -96,6 +96,15 @@ jobs:
           git tag -a "$NEXT_TAG" -m "Release $NEXT_TAG"
           git push origin "$NEXT_TAG"
           if ! gh release view "$NEXT_TAG" >/dev/null 2>&1; then
-            gh release create "$NEXT_TAG" --generate-notes --title "$NEXT_TAG"
+            if [ -n "${LAST_TAG:-}" ]; then
+              COMMIT_LIST="$(git log --no-merges --pretty=format:'- %s (%h)' "${LAST_TAG}..HEAD")"
+            else
+              COMMIT_LIST="$(git log --no-merges -n 30 --pretty=format:'- %s (%h)' HEAD)"
+            fi
+            if [ -z "$COMMIT_LIST" ]; then
+              COMMIT_LIST="$(git log -n 5 --pretty=format:'- %s (%h)' HEAD)"
+            fi
+            NOTES="### 📝 本版變更紀錄（Commits）"$'\n'"${COMMIT_LIST}"
+            gh release create "$NEXT_TAG" --title "$NEXT_TAG" --notes "$NOTES" --generate-notes
           fi
           echo "Tagged and released $NEXT_TAG"
