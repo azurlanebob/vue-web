@@ -4,7 +4,8 @@ import {
   APPEARANCE_TEMPLATES,
   BODY_TYPE_WHITELIST,
   GENDER_WHITELIST,
-  RACE_WHITELIST,
+  getRaceProfile,
+  RACE_PROFILES,
   VISIBLE_EQUIPMENT_WHITELIST,
   type CardEntry,
   type CreationTimePeriod,
@@ -86,6 +87,18 @@ const CARD_SECTIONS: {
 
 const selectedPeriodOption = computed(() =>
   getCreationTimePeriodOption(formStartPeriod.value),
+)
+
+const selectedRaceProfile = computed(() => getRaceProfile(formVisibility.race))
+
+const selectedAppearanceTemplate = computed(
+  () =>
+    APPEARANCE_TEMPLATES.find((t) => t.key === formVisibility.appearance_template) ??
+    APPEARANCE_TEMPLATES[0]!,
+)
+
+const viewRaceProfile = computed(() =>
+  getRaceProfile(props.character?.visibility_profile.race),
 )
 
 const previewStartBanner = computed(() =>
@@ -272,7 +285,7 @@ onBeforeUnmount(() => {
         <div>
           <h1 id="character-dialog-title" class="dialog-title">✨ 建立新冒險角色（開局：無名旅人）</h1>
           <p class="dialog-subtitle">
-            姓名、職業與能力皆不可手填——由故事對話自然寫出；創角僅需設定起始星歷日期與時段、年齡與第一眼公開外觀，建立後唯讀鎖定。
+            姓名、職業與能力皆不可手填——由故事對話自然寫出；創角僅需設定起始星歷日期與時段、年齡與第一眼公開外觀，建立後將隨冒險歷程保存。
           </p>
         </div>
         <button type="button" class="btn-close-icon" aria-label="關閉視窗" @click="requestClose">✕</button>
@@ -285,7 +298,7 @@ onBeforeUnmount(() => {
 
         <!-- Mandatory Starting Star Time & Unlimited Age -->
         <fieldset class="card-fieldset is-timeline">
-          <legend>📅 創角必選：起始星歷時間與角色年齡（定案後唯讀鎖定）</legend>
+          <legend>📅 創角必選：起始星歷時間與角色年齡</legend>
 
           <div class="timeline-grid">
             <div class="field-group">
@@ -324,7 +337,39 @@ onBeforeUnmount(() => {
         <fieldset class="card-fieldset is-public">
           <legend>👁️ 公開外觀白名單範本（NPC 第一眼肉眼可見，預設一般長相）</legend>
 
-          <div class="two-col">
+          <div class="field-group">
+            <span id="char-race-label" class="field-label-text">種族（點擊檢視外觀特徵與血脈說明）</span>
+            <div class="race-grid" role="radiogroup" aria-labelledby="char-race-label">
+              <button
+                v-for="race in RACE_PROFILES"
+                :key="race.name"
+                type="button"
+                role="radio"
+                class="race-chip"
+                :class="{ selected: formVisibility.race === race.name }"
+                :aria-checked="formVisibility.race === race.name"
+                @click="formVisibility.race = race.name"
+              >
+                {{ race.name }}
+              </button>
+            </div>
+            <div class="race-info-card" aria-live="polite">
+              <div class="race-info-head">
+                <strong class="race-info-name">{{ selectedRaceProfile.name }}</strong>
+                <span class="race-info-tag">{{ selectedRaceProfile.tagline }}</span>
+              </div>
+              <p class="race-info-row">
+                <span class="race-info-label">肉眼特徵</span>
+                <span>{{ selectedRaceProfile.visibleTraits }}</span>
+              </p>
+              <p class="race-info-row">
+                <span class="race-info-label">血脈背景</span>
+                <span>{{ selectedRaceProfile.loreHint }}</span>
+              </p>
+            </div>
+          </div>
+
+          <div class="three-col">
             <div class="field-group">
               <label for="char-appearance-tpl">外貌風格</label>
               <select
@@ -337,17 +382,9 @@ onBeforeUnmount(() => {
                   {{ tpl.label }}
                 </option>
               </select>
+              <span class="field-hint">{{ selectedAppearanceTemplate.notes }}</span>
             </div>
 
-            <div class="field-group">
-              <label for="char-race">種族</label>
-              <select id="char-race" v-model="formVisibility.race" class="field-input">
-                <option v-for="r in RACE_WHITELIST" :key="r" :value="r">{{ r }}</option>
-              </select>
-            </div>
-          </div>
-
-          <div class="two-col">
             <div class="field-group">
               <label for="char-gender">外顯性別</label>
               <select id="char-gender" v-model="formVisibility.gender" class="field-input">
@@ -384,7 +421,7 @@ onBeforeUnmount(() => {
       <footer class="dialog-foot">
         <button type="button" class="btn-cancel" @click="requestClose">取消</button>
         <button type="submit" class="btn-save" :disabled="saving">
-          {{ saving ? '建立中…' : '鎖定創角並啟用' }}
+          {{ saving ? '建立中…' : '建立角色並啟用' }}
         </button>
       </footer>
     </form>
@@ -435,9 +472,10 @@ onBeforeUnmount(() => {
           <h2 class="section-legend is-public">👁️ 公開外觀（在場 NPC 肉眼直接可見，不含未知姓名與真實年齡）</h2>
 
           <div class="meta-grid">
-            <div class="meta-box">
+            <div class="meta-box" :title="viewRaceProfile.visibleTraits">
               <span class="meta-label">種族</span>
               <strong>{{ character.visibility_profile.race || '人類' }}</strong>
+              <span class="meta-sub">{{ viewRaceProfile.tagline }}</span>
             </div>
             <div class="meta-box">
               <span class="meta-label">性別</span>
@@ -686,6 +724,103 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
   gap: 0.65rem;
+}
+
+.three-col {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
+  gap: 0.65rem;
+}
+
+.field-hint {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.race-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+}
+
+.race-chip {
+  padding: 0.38rem 0.85rem;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 168, 86, 0.34);
+  background: rgba(214, 168, 86, 0.06);
+  color: var(--text-parchment);
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+}
+
+.race-chip:hover {
+  border-color: rgba(214, 168, 86, 0.65);
+  background: rgba(214, 168, 86, 0.14);
+}
+
+.race-chip.selected {
+  border-color: var(--accent-gold);
+  background: rgba(214, 168, 86, 0.24);
+  color: #fff6df;
+  font-weight: 700;
+}
+
+.race-info-card {
+  padding: 0.7rem 0.85rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(76, 201, 240, 0.32);
+  background: rgba(12, 14, 24, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.race-info-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.race-info-name {
+  font-size: 0.92rem;
+  color: var(--accent-arcane);
+}
+
+.race-info-tag {
+  font-size: 0.73rem;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid rgba(76, 201, 240, 0.3);
+  background: rgba(76, 201, 240, 0.1);
+  color: #bfe9f7;
+}
+
+.race-info-row {
+  margin: 0;
+  font-size: 0.79rem;
+  line-height: 1.48;
+  color: var(--text-parchment);
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+}
+
+.race-info-label {
+  flex-shrink: 0;
+  font-size: 0.71rem;
+  font-weight: 600;
+  padding: 0.08rem 0.4rem;
+  border-radius: 0.3rem;
+  background: rgba(255, 255, 255, 0.08);
+  color: #d6d3e0;
+}
+
+.meta-sub {
+  font-size: 0.72rem;
+  color: var(--text-muted);
 }
 
 .meta-box {
