@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   normalizeCardEntries,
   normalizePlayerCharacter,
+  normalizeRoomNpcs,
   type PlayerCharacter,
 } from '@/types/rpg'
 
@@ -79,5 +80,51 @@ describe('rpg normalizers', () => {
     expect(normalized.visibility_profile.appearance_notes).toBe('一般長相')
     expect(normalized.visibility_profile.visible_equipment[0].value).toBe('木製旅杖')
     expect(normalized.identity_card.origins[0].value).toBe('旅人')
+  })
+
+  it('normalizes dynamic room NPCs, filters inactive anchored NPCs, and preserves companion mobility', () => {
+    const npcs = normalizeRoomNpcs([
+      {
+        id: 'npc-innkeeper',
+        name: '老闆娘・艾琳',
+        mobility: 'anchored',
+        home_location: '港邊酒館',
+        is_active: false,
+        is_engaged: false,
+      },
+      {
+        id: 'npc-knight',
+        name: '流浪劍士・雷恩',
+        mobility: 'companion',
+        home_location: '港邊酒館',
+        is_active: true,
+        is_engaged: true,
+      },
+      {
+        id: 'npc-dyn-farmer-1',
+        name: '年輕的農夫',
+        race: '人類',
+        rpg_class: '農夫',
+        appearance_summary: '戴著草帽的年輕農夫，與同伴在田邊勞作',
+        mobility: 'anchored',
+        home_location: '新農場',
+        is_active: true,
+        is_engaged: false,
+        personality_profile: {
+          suspicion_level: 35,
+          traits: ['樸實'],
+        },
+      },
+    ])
+
+    expect(npcs).toHaveLength(2)
+    expect(npcs[0].id).toBe('npc-knight')
+    expect(npcs[0].mobility).toBe('companion')
+    expect(npcs[0].avatar).toBe('/assets/npc-knight.jpg')
+
+    expect(npcs[1].id).toBe('npc-dyn-farmer-1')
+    expect(npcs[1].mobility).toBe('anchored')
+    expect(npcs[1].isEngaged).toBe(false)
+    expect(npcs[1].personalityHint).toBe('樸實 · 戒備度 35')
   })
 })
