@@ -1,4 +1,6 @@
 import type { CalendarConfig, CreationTimePeriod, CreationTimePeriodOption, StarTime } from '@/types/rpg'
+import type { SupportedLocale } from '@/i18n/locales'
+import { translateCreationPeriod, translateSeason } from '@/i18n/gameTerms'
 
 export const DEFAULT_STAR_TIME: StarTime = {
   year: 1100,
@@ -108,49 +110,170 @@ function pad2(n: number): string {
   return String(n).padStart(2, '0')
 }
 
-export function formatStarYear(year: number): string {
-  if (year > 0) return `星歷 ${year} 年`
-  if (year === 0) return '星歷元年'
-  return `星歷前 ${Math.abs(year)} 年`
+export function formatStarYear(year: number, locale: SupportedLocale = 'zh-TW'): string {
+  const abs = Math.abs(year)
+  switch (locale) {
+    case 'zh-TW':
+      return year > 0 ? `星歷 ${year} 年` : year === 0 ? '星歷元年' : `星歷前 ${abs} 年`
+    case 'zh-CN':
+      return year > 0 ? `星历 ${year} 年` : year === 0 ? '星历元年' : `星历前 ${abs} 年`
+    case 'ja':
+      return year > 0 ? `星暦 ${year} 年` : year === 0 ? '星暦元年' : `星暦前 ${abs} 年`
+    case 'ko':
+      return year > 0 ? `성력 ${year}년` : year === 0 ? '성력 원년' : `성력 전 ${abs}년`
+    case 'es':
+      return year > 0 ? `Año Estelar ${year}` : year === 0 ? 'Año Estelar 1' : `${abs} años antes de la Era Estelar`
+    case 'pt-BR':
+      return year > 0 ? `Ano Estelar ${year}` : year === 0 ? 'Ano Estelar 1' : `${abs} anos antes da Era Estelar`
+    case 'fr':
+      return year > 0 ? `An Stellaire ${year}` : year === 0 ? 'An Stellaire 1' : `${abs} ans avant l’Ère Stellaire`
+    case 'de':
+      return year > 0 ? `Sternenjahr ${year}` : year === 0 ? 'Sternenjahr 1' : `${abs} Jahre vor der Sternenära`
+    case 'ru':
+      return year > 0 ? `Звёздный год ${year}` : year === 0 ? 'Первый Звёздный год' : `${abs} лет до Звёздной эры`
+    case 'id':
+      return year > 0 ? `Tahun Bintang ${year}` : year === 0 ? 'Tahun Bintang 1' : `${abs} tahun sebelum Era Bintang`
+    case 'en':
+    default:
+      return year > 0 ? `Star Year ${year}` : year === 0 ? 'Star Year 1' : `${abs} years before Star Era`
+  }
 }
 
-export function formatLocalCalendarYear(starYear: number, calendar: CalendarConfig): string {
+function localizedRealmNames(calendar: CalendarConfig, locale: SupportedLocale): { name: string; era: string; realm: string } {
+  if (calendar.id === 'star' || calendar.is_canonical || calendar.year_offset === 0) {
+    switch (locale) {
+      case 'zh-TW': return { name: '星歷', era: '星歷', realm: '星歷' }
+      case 'zh-CN': return { name: '星历', era: '星历', realm: '星历' }
+      case 'ja': return { name: '星暦', era: '星暦', realm: '星暦' }
+      case 'ko': return { name: '성력', era: '성력', realm: '성력' }
+      case 'es': return { name: 'Calendario Estelar', era: 'Era Estelar', realm: 'Estelar' }
+      case 'pt-BR': return { name: 'Calendário Estelar', era: 'Era Estelar', realm: 'Estelar' }
+      case 'fr': return { name: 'Calendrier Stellaire', era: 'Ère Stellaire', realm: 'Stellaire' }
+      case 'de': return { name: 'Sternenkalender', era: 'Sternenära', realm: 'Sternen' }
+      case 'ru': return { name: 'Звёздный календарь', era: 'Звёздная эра', realm: 'Звёздный' }
+      case 'id': return { name: 'Kalender Bintang', era: 'Era Bintang', realm: 'Bintang' }
+      default: return { name: 'Star Calendar', era: 'Star Era', realm: 'Star' }
+    }
+  }
+  if (calendar.id === 'orion') {
+    switch (locale) {
+      case 'zh-TW': return { name: '奧瑞恩王國曆', era: '奧瑞恩曆', realm: '奧瑞恩' }
+      case 'zh-CN': return { name: '奥瑞恩王国历', era: '奥瑞恩历', realm: '奥瑞恩' }
+      case 'ja': return { name: 'オリオン王国暦', era: 'オリオン暦', realm: 'オリオン' }
+      case 'ko': return { name: '오리온 왕국력', era: '오리온력', realm: '오리온' }
+      case 'es': return { name: 'Calendario de Orión', era: 'Era de Orión', realm: 'Orión' }
+      case 'pt-BR': return { name: 'Calendário de Órion', era: 'Era de Órion', realm: 'Órion' }
+      case 'fr': return { name: 'Calendrier d’Orion', era: 'Ère d’Orion', realm: 'Orion' }
+      case 'de': return { name: 'Orion-Kalender', era: 'Orion-Ära', realm: 'Orion' }
+      case 'ru': return { name: 'Календарь Ориона', era: 'Эра Ориона', realm: 'Орион' }
+      case 'id': return { name: 'Kalender Kerajaan Orion', era: 'Era Orion', realm: 'Orion' }
+      default: return { name: 'Kingdom of Orion Calendar', era: 'Orion Year', realm: 'Orion' }
+    }
+  }
+  const era = calendar.era_label || calendar.name
+  return { name: calendar.name, era, realm: era.replace(/曆$|历$/, '') }
+}
+
+export function formatLocalCalendarYear(
+  starYear: number,
+  calendar: CalendarConfig,
+  locale: SupportedLocale = 'zh-TW',
+): string {
   if (calendar.is_canonical || calendar.year_offset === 0) {
-    return formatStarYear(starYear)
+    return formatStarYear(starYear, locale)
   }
   const localYear = starYear + calendar.year_offset
-  const eraLabel = calendar.era_label || calendar.name
-  const realmPrefix = eraLabel.replace(/曆$/, '')
-  if (localYear > 0) return `${eraLabel} ${localYear} 年`
-  if (localYear === 0) return `${realmPrefix}建國元年`
-  return `${realmPrefix}建國前 ${Math.abs(localYear)} 年`
+  const abs = Math.abs(localYear)
+  const { era, realm } = localizedRealmNames(calendar, locale)
+
+  switch (locale) {
+    case 'zh-TW':
+      return localYear > 0 ? `${era} ${localYear} 年` : localYear === 0 ? `${realm}建國元年` : `${realm}建國前 ${abs} 年`
+    case 'zh-CN':
+      return localYear > 0 ? `${era} ${localYear} 年` : localYear === 0 ? `${realm}建国元年` : `${realm}建国前 ${abs} 年`
+    case 'ja':
+      return localYear > 0 ? `${era} ${localYear} 年` : localYear === 0 ? `${realm}建国元年` : `${realm}建国前 ${abs} 年`
+    case 'ko':
+      return localYear > 0 ? `${era} ${localYear}년` : localYear === 0 ? `${realm} 건국 원년` : `${realm} 건국 전 ${abs}년`
+    case 'es':
+      return localYear > 0 ? `${era} ${localYear}` : localYear === 0 ? `Fundación de ${realm}` : `${abs} años antes de ${realm}`
+    case 'pt-BR':
+      return localYear > 0 ? `${era} ${localYear}` : localYear === 0 ? `Fundação de ${realm}` : `${abs} anos antes de ${realm}`
+    case 'fr':
+      return localYear > 0 ? `${era} ${localYear}` : localYear === 0 ? `Fondation d’${realm}` : `${abs} ans avant ${realm}`
+    case 'de':
+      return localYear > 0 ? `${era} ${localYear}` : localYear === 0 ? `${realm}-Gründungsjahr` : `${abs} Jahre vor ${realm}`
+    case 'ru':
+      return localYear > 0 ? `${era} ${localYear}` : localYear === 0 ? `Год основания (${realm})` : `${abs} лет до основания ${realm}`
+    case 'id':
+      return localYear > 0 ? `${era} ${localYear}` : localYear === 0 ? `Tahun Berdiri ${realm}` : `${abs} tahun sebelum ${realm}`
+    case 'en':
+    default:
+      return localYear > 0 ? `${era} ${localYear}` : localYear === 0 ? `${realm} Founding Year` : `${abs} years before ${realm} Founding`
+  }
 }
 
 export function formatCalendarOptionLabel(
   calendar: CalendarConfig,
   currentStarYear: number = DEFAULT_STAR_TIME.year,
+  locale: SupportedLocale = 'zh-TW',
 ): string {
+  const { name } = localizedRealmNames(calendar, locale)
   if (calendar.is_canonical || calendar.year_offset === 0) {
-    return `${calendar.name}（世界紀年）`
+    switch (locale) {
+      case 'zh-TW': return `${name}（世界紀年）`
+      case 'zh-CN': return `${name}（世界纪年）`
+      case 'ja': return `${name}（世界紀年）`
+      case 'ko': return `${name} (세계 기년)`
+      case 'es': return `${name} (Canónico)`
+      case 'pt-BR': return `${name} (Canônico)`
+      case 'fr': return `${name} (Canonique)`
+      case 'de': return `${name} (Weltzeit)`
+      case 'ru': return `${name} (Мировая эра)`
+      case 'id': return `${name} (Kalender Dunia)`
+      default: return `${name} (World Reckoning)`
+    }
   }
-  return `${calendar.name}（${formatLocalCalendarYear(currentStarYear, calendar)}）`
+  return locale === 'zh-TW' || locale === 'zh-CN' || locale === 'ja'
+    ? `${name}（${formatLocalCalendarYear(currentStarYear, calendar, locale)}）`
+    : `${name} (${formatLocalCalendarYear(currentStarYear, calendar, locale)})`
 }
 
-export function formatStarTimeShort(st?: StarTime | null): string {
-  if (!st) return '星歷 1100 年 1 月 1 日 18:30'
-  const n = normalizeStarTime(st)
-  return `${formatStarYear(n.year)} ${n.month} 月 ${n.day} 日 ${pad2(n.hour)}:${pad2(n.minute)}`
+function formatMonthDay(month: number, day: number, timeStr: string, locale: SupportedLocale): string {
+  switch (locale) {
+    case 'zh-TW':
+    case 'zh-CN':
+    case 'ja':
+      return `${month} 月 ${day} 日 ${timeStr}`
+    case 'ko':
+      return `${month}월 ${day}일 ${timeStr}`
+    default:
+      return `M${month} D${day}, ${timeStr}`
+  }
+}
+
+export function formatStarTimeShort(st?: StarTime | null, locale: SupportedLocale = 'zh-TW'): string {
+  const n = st ? normalizeStarTime(st) : DEFAULT_STAR_TIME
+  const yr = formatStarYear(n.year, locale)
+  const md = formatMonthDay(n.month, n.day, `${pad2(n.hour)}:${pad2(n.minute)}`, locale)
+  return `${yr} ${md}`
 }
 
 export function formatStarTimeBanner(
   st?: StarTime | null,
   calendar?: CalendarConfig | null,
+  locale: SupportedLocale = 'zh-TW',
 ): string {
   const n = normalizeStarTime(st)
-  const season = getSeason(n.month)
-  const base = `${formatStarYear(n.year)} ${n.month} 月 ${n.day} 日 ${pad2(n.hour)}:${pad2(n.minute)}（${season}）`
+  const season = translateSeason(getSeason(n.month), locale)
+  const short = formatStarTimeShort(n, locale)
+  const base =
+    locale === 'zh-TW' || locale === 'zh-CN' || locale === 'ja'
+      ? `${short}（${season}）`
+      : `${short} (${season})`
+
   if (calendar && calendar.year_offset !== 0 && calendar.era_label) {
-    return `${base} · ${formatLocalCalendarYear(n.year, calendar)}`
+    return `${base} · ${formatLocalCalendarYear(n.year, calendar, locale)}`
   }
   return base
 }
@@ -159,15 +282,22 @@ export function formatStarTimePeriodBanner(
   st: Pick<StarTime, 'year' | 'month' | 'day'>,
   period: CreationTimePeriod,
   calendar?: CalendarConfig | null,
+  locale: SupportedLocale = 'zh-TW',
 ): string {
   const safeYear = Math.max(1, Math.floor(st.year || DEFAULT_STAR_TIME.year))
   const safeMonth = Math.max(1, Math.min(12, Math.floor(st.month || DEFAULT_STAR_TIME.month)))
   const safeDay = Math.max(1, Math.min(30, Math.floor(st.day || DEFAULT_STAR_TIME.day)))
-  const season = getSeason(safeMonth)
-  const periodOpt = getCreationTimePeriodOption(period)
-  const base = `${formatStarYear(safeYear)} ${safeMonth} 月 ${safeDay} 日 ${periodOpt.label}（${season}）`
+  const season = translateSeason(getSeason(safeMonth), locale)
+  const periodText = translateCreationPeriod(period, locale)
+  const yr = formatStarYear(safeYear, locale)
+  const md = formatMonthDay(safeMonth, safeDay, periodText, locale)
+  const base =
+    locale === 'zh-TW' || locale === 'zh-CN' || locale === 'ja'
+      ? `${yr} ${md}（${season}）`
+      : `${yr} ${md} (${season})`
+
   if (calendar && calendar.year_offset !== 0 && calendar.era_label) {
-    return `${base} · ${formatLocalCalendarYear(safeYear, calendar)}`
+    return `${base} · ${formatLocalCalendarYear(safeYear, calendar, locale)}`
   }
   return base
 }

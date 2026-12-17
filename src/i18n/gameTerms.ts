@@ -1,0 +1,747 @@
+import type { SupportedLocale } from './locales'
+
+export interface LocaleOption {
+  code: SupportedLocale
+  label: string
+}
+
+export const LOCALE_OPTIONS: readonly LocaleOption[] = [
+  { code: 'en', label: 'English' },
+  { code: 'zh-TW', label: '繁體中文' },
+  { code: 'zh-CN', label: '简体中文' },
+  { code: 'ja', label: '日本語' },
+  { code: 'ko', label: '한국어' },
+  { code: 'es', label: 'Español' },
+  { code: 'pt-BR', label: 'Português (Brasil)' },
+  { code: 'fr', label: 'Français' },
+  { code: 'de', label: 'Deutsch' },
+  { code: 'ru', label: 'Русский' },
+  { code: 'id', label: 'Bahasa Indonesia' },
+] as const
+
+type LocaleDict = Record<SupportedLocale, string>
+type TermTable = Record<string, LocaleDict>
+
+const WEATHERS: TermTable = {
+  晴朗微風: {
+    en: 'Clear Breeze',
+    'zh-TW': '晴朗微風',
+    'zh-CN': '晴朗微风',
+    ja: '晴天のそよ風',
+    ko: '맑은 산들바람',
+    es: 'Brisa Despejada',
+    'pt-BR': 'Brisa Clara',
+    fr: 'Brise Claire',
+    de: 'Klare Brise',
+    ru: 'Ясный бриз',
+    id: 'Angin Cerah',
+  },
+  微風轉涼: {
+    en: 'Chilly Breeze',
+    'zh-TW': '微風轉涼',
+    'zh-CN': '微风转凉',
+    ja: '肌寒い風',
+    ko: '서늘한 바람',
+    es: 'Brisa Fresca',
+    'pt-BR': 'Brisa Fria',
+    fr: 'Brise Fraîche',
+    de: 'Kühle Brise',
+    ru: 'Прохладный ветер',
+    id: 'Angin Sejuk',
+  },
+  細雨綿綿: {
+    en: 'Gentle Drizzle',
+    'zh-TW': '細雨綿綿',
+    'zh-CN': '细雨绵绵',
+    ja: 'しとしと小雨',
+    ko: '가랑비',
+    es: 'Llovizna Suave',
+    'pt-BR': 'Chuvisco Suave',
+    fr: 'Pluie Fine',
+    de: 'Leichter Nieselregen',
+    ru: 'Мелкий дождь',
+    id: 'Gerimis Halus',
+  },
+  雷鳴暴雨: {
+    en: 'Thunderstorm',
+    'zh-TW': '雷鳴暴雨',
+    'zh-CN': '雷鸣暴雨',
+    ja: '雷鳴の豪雨',
+    ko: '천둥 폭우',
+    es: 'Tormenta Eléctrica',
+    'pt-BR': 'Tempestade',
+    fr: 'Orage Violent',
+    de: 'Gewittersturm',
+    ru: 'Гроза и ливень',
+    id: 'Badai Petir',
+  },
+  初雪飄落: {
+    en: 'First Snowfall',
+    'zh-TW': '初雪飄落',
+    'zh-CN': '初雪飘落',
+    ja: '舞い落ちる初雪',
+    ko: '첫눈',
+    es: 'Primera Nevada',
+    'pt-BR': 'Primeira Neve',
+    fr: 'Première Neige',
+    de: 'Erster Schnee',
+    ru: 'Первый снег',
+    id: 'Salju Pertama',
+  },
+  傾盆大雨: {
+    en: 'Heavy Downpour',
+    'zh-TW': '傾盆大雨',
+    'zh-CN': '倾盆大雨',
+    ja: '土砂降りの雨',
+    ko: '폭우',
+    es: 'Aguacero',
+    'pt-BR': 'Chuva Forte',
+    fr: 'Averse Battante',
+    de: 'Starker Platzregen',
+    ru: 'Проливной дождь',
+    id: 'Hujan Deras',
+  },
+  濃霧瀰漫: {
+    en: 'Dense Fog',
+    'zh-TW': '濃霧瀰漫',
+    'zh-CN': '浓雾弥漫',
+    ja: '立ち込める濃霧',
+    ko: '짙은 안개',
+    es: 'Niebla Densa',
+    'pt-BR': 'Nevoeiro Denso',
+    fr: 'Brouillard Épais',
+    de: 'Dichter Nebel',
+    ru: 'Густой туман',
+    id: 'Kabut Tebal',
+  },
+  薄霧瀰漫: {
+    en: 'Light Mist',
+    'zh-TW': '薄霧瀰漫',
+    'zh-CN': '薄雾弥漫',
+    ja: '淡い霧',
+    ko: '옅은 안개',
+    es: 'Bruma Ligera',
+    'pt-BR': 'Névoa Leve',
+    fr: 'Brume Légère',
+    de: 'Leichter Dunst',
+    ru: 'Лёгкая дымка',
+    id: 'Kabut Tipis',
+  },
+  大雪紛飛: {
+    en: 'Heavy Snowfall',
+    'zh-TW': '大雪紛飛',
+    'zh-CN': '大雪纷飞',
+    ja: '吹き荒れる大雪',
+    ko: '함박눈',
+    es: 'Nevada Intensa',
+    'pt-BR': 'Nevasca',
+    fr: 'Forte Neige',
+    de: 'Starker Schneefall',
+    ru: 'Снегопад',
+    id: 'Salju Lebat',
+  },
+}
+
+const TIMES_OF_DAY: TermTable = {
+  清晨: {
+    en: 'Dawn',
+    'zh-TW': '清晨',
+    'zh-CN': '清晨',
+    ja: '早朝',
+    ko: '새벽',
+    es: 'Alba',
+    'pt-BR': 'Alvorecer',
+    fr: 'Aube',
+    de: 'Morgengrauen',
+    ru: 'Рассвет',
+    id: 'Fajar',
+  },
+  正午: {
+    en: 'Noon',
+    'zh-TW': '正午',
+    'zh-CN': '正午',
+    ja: '正午',
+    ko: '정오',
+    es: 'Mediodía',
+    'pt-BR': 'Meio-dia',
+    fr: 'Midi',
+    de: 'Mittag',
+    ru: 'Полдень',
+    id: 'Tengah Hari',
+  },
+  黃昏: {
+    en: 'Dusk',
+    'zh-TW': '黃昏',
+    'zh-CN': '黄昏',
+    ja: '黄昏',
+    ko: '황혼',
+    es: 'Ocaso',
+    'pt-BR': 'Crepúsculo',
+    fr: 'Crépuscule',
+    de: 'Abenddämmerung',
+    ru: 'Сумерки',
+    id: 'Senja',
+  },
+  深夜: {
+    en: 'Midnight',
+    'zh-TW': '深夜',
+    'zh-CN': '深夜',
+    ja: '深夜',
+    ko: '심야',
+    es: 'Medianoche',
+    'pt-BR': 'Madrugada',
+    fr: 'Minuit',
+    de: 'Tiefe Nacht',
+    ru: 'Полночь',
+    id: 'Tengah Malam',
+  },
+}
+
+const SEASONS: TermTable = {
+  春: { en: 'Spring', 'zh-TW': '春', 'zh-CN': '春', ja: '春', ko: '봄', es: 'Primavera', 'pt-BR': 'Primavera', fr: 'Printemps', de: 'Frühling', ru: 'Весна', id: 'Semi' },
+  夏: { en: 'Summer', 'zh-TW': '夏', 'zh-CN': '夏', ja: '夏', ko: '여름', es: 'Verano', 'pt-BR': 'Verão', fr: 'Été', de: 'Sommer', ru: 'Лето', id: 'Panas' },
+  秋: { en: 'Autumn', 'zh-TW': '秋', 'zh-CN': '秋', ja: '秋', ko: '가을', es: 'Otoño', 'pt-BR': 'Outono', fr: 'Automne', de: 'Herbst', ru: 'Осень', id: 'Gugur' },
+  冬: { en: 'Winter', 'zh-TW': '冬', 'zh-CN': '冬', ja: '冬', ko: '겨울', es: 'Invierno', 'pt-BR': 'Inverno', fr: 'Hiver', de: 'Winter', ru: 'Зима', id: 'Dingin' },
+}
+
+const PERIODS: TermTable = {
+  morning: { en: 'Morning', 'zh-TW': '早上', 'zh-CN': '早上', ja: '朝', ko: '아침', es: 'Mañana', 'pt-BR': 'Manhã', fr: 'Matin', de: 'Morgen', ru: 'Утро', id: 'Pagi' },
+  noon: { en: 'Noon', 'zh-TW': '中午', 'zh-CN': '中午', ja: '昼', ko: '낮', es: 'Mediodía', 'pt-BR': 'Meio-dia', fr: 'Midi', de: 'Mittag', ru: 'Полдень', id: 'Siang' },
+  afternoon: { en: 'Afternoon', 'zh-TW': '下午', 'zh-CN': '下午', ja: '午後', ko: '오후', es: 'Tarde', 'pt-BR': 'Tarde', fr: 'Après-midi', de: 'Nachmittag', ru: 'День', id: 'Sore' },
+  evening: { en: 'Evening', 'zh-TW': '晚上', 'zh-CN': '晚上', ja: '夜', ko: '저녁', es: 'Noche', 'pt-BR': 'Noite', fr: 'Soir', de: 'Abend', ru: 'Вечер', id: 'Malam' },
+}
+
+const GENDERS: TermTable = {
+  未指定: { en: 'Unspecified', 'zh-TW': '未指定', 'zh-CN': '未指定', ja: '未指定', ko: '미지정', es: 'Sin especificar', 'pt-BR': 'Não especificado', fr: 'Non précisé', de: 'Nicht festgelegt', ru: 'Не указан', id: 'Tidak ditentukan' },
+  男性: { en: 'Male', 'zh-TW': '男性', 'zh-CN': '男性', ja: '男性', ko: '남성', es: 'Masculino', 'pt-BR': 'Masculino', fr: 'Masculin', de: 'Männlich', ru: 'Мужской', id: 'Pria' },
+  女性: { en: 'Female', 'zh-TW': '女性', 'zh-CN': '女性', ja: '女性', ko: '여성', es: 'Femenino', 'pt-BR': 'Feminino', fr: 'Féminin', de: 'Weiblich', ru: 'Женский', id: 'Wanita' },
+  中性: { en: 'Androgynous', 'zh-TW': '中性', 'zh-CN': '中性', ja: '中性的', ko: '중성적', es: 'Andrógino', 'pt-BR': 'Andrógino', fr: 'Androgyne', de: 'Androgyn', ru: 'Андрогинный', id: 'Netral' },
+}
+
+const BODY_TYPES: TermTable = {
+  一般體型: { en: 'Average Build', 'zh-TW': '一般體型', 'zh-CN': '一般体型', ja: '標準体型', ko: '보통 체형', es: 'Complexión Media', 'pt-BR': 'Porte Médio', fr: 'Stature Moyenne', de: 'Normalgewachsen', ru: 'Обычное', id: 'Postur Sedang' },
+  纖細: { en: 'Slender', 'zh-TW': '纖細', 'zh-CN': '纤细', ja: '細身', ko: '날씬함', es: 'Esbelto', 'pt-BR': 'Esguio', fr: 'Mince', de: 'Schmal', ru: 'Стройное', id: 'Ramping' },
+  勻稱: { en: 'Balanced', 'zh-TW': '勻稱', 'zh-CN': '匀称', ja: '均整の取れた', ko: '균형 잡힌', es: 'Proporcionado', 'pt-BR': 'Proporcional', fr: 'Équilibré', de: 'Ausgewogen', ru: 'Пропорциональное', id: 'Proporsional' },
+  高大結實: { en: 'Tall & Sturdy', 'zh-TW': '高大結實', 'zh-CN': '高大结实', ja: '大柄で頑強', ko: '크고 단단함', es: 'Alto y Fuerte', 'pt-BR': 'Alto e Forte', fr: 'Grand et Robuste', de: 'Groß & Kräftig', ru: 'Высокое и крепкое', id: 'Tinggi & Kekar' },
+  嬌小靈巧: { en: 'Petite & Nimble', 'zh-TW': '嬌小靈巧', 'zh-CN': '娇小灵巧', ja: '小柄で俊敏', ko: '작고 날렵함', es: 'Menudo y Ágil', 'pt-BR': 'Baixo e Ágil', fr: 'Menu et Agile', de: 'Zierlich & Flink', ru: 'Невысокое и ловкое', id: 'Kecil & Lincah' },
+  壯碩: { en: 'Burly', 'zh-TW': '壯碩', 'zh-CN': '壮硕', ja: '筋骨隆々', ko: '건장함', es: 'Corpulento', 'pt-BR': 'Robusto', fr: 'Corpulent', de: 'Stämmig', ru: 'Коренастое', id: 'Tegap' },
+  修長: { en: 'Lithe & Tall', 'zh-TW': '修長', 'zh-CN': '修长', ja: '長身でしなやか', ko: '길고 유연함', es: 'Alto y Estilizado', 'pt-BR': 'Alto e Esbelto', fr: 'Élancée', de: 'Schlank & Groß', ru: 'Высокое и статное', id: 'Jangkung' },
+}
+
+const APPEARANCE_LABELS: TermTable = {
+  ordinary: { en: 'Ordinary Look (Default)', 'zh-TW': '一般長相（預設）', 'zh-CN': '一般长相（默认）', ja: '平凡な顔立ち（標準）', ko: '평범한 인상 (기본)', es: 'Aspecto Común', 'pt-BR': 'Aparência Comum', fr: 'Allure Ordinaire', de: 'Alltäglich (Standard)', ru: 'Обычный вид', id: 'Wajah Biasa (Bawaan)' },
+  travel_worn: { en: 'Weathered Traveler', 'zh-TW': '風塵旅裝', 'zh-CN': '风尘旅装', ja: '旅塵を纏う旅装', ko: '바람 묻은 여행복', es: 'Atuendo de Viajero', 'pt-BR': 'Traje de Viagem', fr: 'Tenue de Voyage', de: 'Reisekleidung', ru: 'Походный вид', id: 'Busana Pengelana' },
+  noble_refined: { en: 'Refined & Radiant', 'zh-TW': '講究微光', 'zh-CN': '讲究微光', ja: '端正な気品', ko: '정갈한 귀품', es: 'Porte Refinado', 'pt-BR': 'Porte Refinado', fr: 'Allure Raffinée', de: 'Edle Erscheinung', ru: 'Изысканный облик', id: 'Anggun Terawat' },
+  mysterious_hooded: { en: 'Dark Hooded Cloak', 'zh-TW': '深色兜帽', 'zh-CN': '深色兜帽', ja: '深色のフード', ko: '어두운 두건 망토', es: 'Capucha Oscura', 'pt-BR': 'Capuz Sombrio', fr: 'Capuche Sombre', de: 'Dunkle Kapuze', ru: 'Тёмный капюшон', id: 'Jubah Berkerudung' },
+  rugged_mercenary: { en: 'Seasoned & Rugged', 'zh-TW': '歷練風霜', 'zh-CN': '历练风霜', ja: '歴戦の風貌', ko: '노련한 풍채', es: 'Curtido en Batalla', 'pt-BR': 'Curtido pela Estrada', fr: 'Traits Aguerris', de: 'Wettergegerbt', ru: 'Суровый облик', id: 'Tangguh Berpengalaman' },
+}
+
+const APPEARANCE_NOTES: TermTable = {
+  ordinary: { en: 'Ordinary appearance', 'zh-TW': '一般長相', 'zh-CN': '一般长相', ja: '平凡な外見', ko: '평범한 외모', es: 'Apariencia común', 'pt-BR': 'Aparência comum', fr: 'Apparence ordinaire', de: 'Unauffälliges Aussehen', ru: 'Обычная внешность', id: 'Penampilan biasa' },
+  travel_worn: { en: 'Dusty travel cloak with a calm gaze', 'zh-TW': '風塵僕僕的旅裝，神色平靜', 'zh-CN': '风尘仆仆的旅装，神色平静', ja: '旅塵にまみれた旅装と落ち着いた眼差し', ko: '먼지 묻은 여행복과 차분한 눈빛', es: 'Ropas de viaje polvorientas y mirada serena', 'pt-BR': 'Roupas de viagem empoeiradas e olhar calmo', fr: 'Tenue de voyage poussiéreuse et regard serein', de: 'Staubige Reisekleidung und ruhiger Blick', ru: 'Пыльный дорожный плащ и спокойный взгляд', id: 'Pakaian perjalanan berdebu dengan tatapan tenang' },
+  noble_refined: { en: 'Neatly tailored attire with a subtle dignified poise', 'zh-TW': '衣著整潔考究、舉止帶著微光般的貴氣', 'zh-CN': '衣着整洁考究、举止带着微光般的贵气', ja: '整った装いとほのかな気品ある立ち居振る舞い', ko: '단정한 복장과 은은한 기품', es: 'Atuendo cuidado y porte sutilmente noble', 'pt-BR': 'Traje elegante e postura sutilmente nobre', fr: 'Tenue soignée et maintien empreint de noblesse', de: 'Gepflegte Kleidung und würdevolle Haltung', ru: 'Опрятный наряд и благородная осанка', id: 'Busana rapi dengan pembawaan berwibawa' },
+  mysterious_hooded: { en: 'Cloaked in a dark hood, quiet and hard to read', 'zh-TW': '身披深色兜帽斗篷，神態低調難測', 'zh-CN': '身披深色兜帽斗篷，神态低调难测', ja: '深いフードを纏い、控えめで捉えどころがない', ko: '어두운 두건 망토를 걸친 조용하고 속을 알 수 없는 인상', es: 'Cubierto por una capucha oscura, discreto e inescrutable', 'pt-BR': 'Coberto por um capuz escuro, discreto e enigmático', fr: 'Drapé d’une cape sombre, discret et impénétrable', de: 'In einen dunklen Kapuzenmantel gehüllt, schwer zu lesen', ru: 'В тёмном плаще с капюшоном, сдержанный и загадочный', id: 'Berbalut jubah gelap, tenang dan sulit ditebak' },
+  rugged_mercenary: { en: 'Weathered features shaped by years on the road', 'zh-TW': '眉宇間帶著歷練風霜的粗獷輪廓', 'zh-CN': '眉宇间带着历练风霜的粗犷轮廓', ja: '旅路の歳月を感じさせる精悍な顔立ち', ko: '세월의 풍파가 느껴지는 강인한 윤곽', es: 'Facciones curtidas por largos caminos', 'pt-BR': 'Traços rústicos moldados por longas estradas', fr: 'Traits burinés par les épreuves de la route', de: 'Markante Züge, gezeichnet von langen Wegen', ru: 'Суровые черты, закалённые в странствиях', id: 'Raut wajah tangguh ditempa perjalanan panjang' },
+}
+
+const EQUIPMENTS: TermTable = {
+  木製旅杖: { en: 'Wooden Traveler Staff', 'zh-TW': '木製旅杖', 'zh-CN': '木制旅杖', ja: '木の旅杖', ko: '나무 지팡이', es: 'Bastón de Madera', 'pt-BR': 'Cajado de Madeira', fr: 'Bâton de Voyage', de: 'Hölzerner Wanderstab', ru: 'Деревянный посох', id: 'Tongkat Kayu' },
+  麻布行囊: { en: 'Linen Travel Pack', 'zh-TW': '麻布行囊', 'zh-CN': '麻布行囊', ja: '麻布の背負い袋', ko: '삼베 배낭', es: 'Morral de Lino', 'pt-BR': 'Mochila de Linho', fr: 'Besace en Lin', de: 'Leinenbündel', ru: 'Холщовый мешок', id: 'Tas Kain Linen' },
+  防風銅提燈: { en: 'Brass Storm Lantern', 'zh-TW': '防風銅提燈', 'zh-CN': '防风铜提灯', ja: '真鍮の防風ランタン', ko: '황동 방풍 랜턴', es: 'Farol de Latón', 'pt-BR': 'Lanterna de Latão', fr: 'Lanterne en Laiton', de: 'Messing-Sturmlaterne', ru: 'Медный фонарь', id: 'Lentera Tembaga' },
+  略微生鏽的鐵錘: { en: 'Slightly Rusted Hammer', 'zh-TW': '略微生鏽的鐵錘', 'zh-CN': '略微生锈的铁锤', ja: '少し錆びた鉄槌', ko: '살짝 녹슨 철망치', es: 'Martillo Oxidado', 'pt-BR': 'Martelo Enferrujado', fr: 'Marteau Rouillé', de: 'Leicht rostiger Hammer', ru: 'Ржавый молот', id: 'Palu Besi Berkarat' },
+  刻有聖徽的舊斗篷: { en: 'Worn Cloak with Sacred Crest', 'zh-TW': '刻有聖徽的舊斗篷', 'zh-CN': '刻有圣徽的旧斗篷', ja: '聖紋入りの古びた外套', ko: '성휘가 새겨진 낡은 망토', es: 'Capa con Emblema Sagrado', 'pt-BR': 'Capa com Brasão Sagrado', fr: 'Cape au Sceau Sacré', de: 'Alter Mantel mit Siegel', ru: 'Плащ со святым знаком', id: 'Jubah Bersimbol Suci' },
+  舊草藥皮囊: { en: 'Worn Herb Satchel', 'zh-TW': '舊草藥皮囊', 'zh-CN': '旧草药皮囊', ja: '古びた薬草革袋', ko: '낡은 약초 가죽주머니', es: 'Bolsa de Hierbas', 'pt-BR': 'Bolsa de Ervas', fr: 'Bourse d’Herboriste', de: 'Alter Kräuterbeutel', ru: 'Кожаный мешочек с травами', id: 'Kantong Ramuan Tua' },
+}
+
+const RACES_LOCALIZED: Record<string, { name: LocaleDict; tagline: LocaleDict; visibleTraits: LocaleDict; loreHint: LocaleDict }> = {
+  人類: {
+    name: { en: 'Human', 'zh-TW': '人類', 'zh-CN': '人类', ja: '人間', ko: '인간', es: 'Humano', 'pt-BR': 'Humano', fr: 'Humain', de: 'Mensch', ru: 'Человек', id: 'Manusia' },
+    tagline: { en: 'Versatile & Resilient', 'zh-TW': '平凡多樣・適應力強', 'zh-CN': '平凡多样・适应力强', ja: '多様で適応力に富む', ko: '다채롭고 강인한 적응력', es: 'Versátil y Tenaz', 'pt-BR': 'Versátil e Resiliente', fr: 'Polyvalent et Tenace', de: 'Vielseitig & Zäh', ru: 'Разносторонние и стойкие', id: 'Adaptif & Tangguh' },
+    visibleTraits: {
+      en: 'Everyday proportions and features, commonly dark or chestnut hair and brown eyes, without pointed ears or scales.',
+      'zh-TW': '五官與身形貼近常人，常見黑髮或栗棕髮與深色雙瞳，無尖耳或鱗片等異族標記。',
+      'zh-CN': '五官与身形贴近常人，常见黑发或栗棕发与深色双瞳，无尖耳或鳞片等异族标记。',
+      ja: '人並みの顔立ちと体格で、黒髪や栗毛に濃い瞳が多く、尖った耳や鱗などの異種族的特徴はありません。',
+      ko: '평범한 이목구비와 체격에 검은 머리나 밤색 머리가 흔하며, 뾰족한 귀나 비늘 같은 이종족 특징이 없습니다.',
+      es: 'Rasgos y complexión comunes, cabello castaño u oscuro, sin orejas puntiagudas ni escamas.',
+      'pt-BR': 'Traços e porte comuns, cabelos castanhos ou escuros, sem orelhas pontudas ou escamas.',
+      fr: 'Traits et carrure communs, cheveux bruns ou noirs, sans oreilles pointues ni écailles.',
+      de: 'Alltägliche Züge und Statur, dunkles oder kastanienbraunes Haar, ohne spitze Ohren oder Schuppen.',
+      ru: 'Обычные черты и сложение, тёмные или каштановые волосы, без острых ушей или чешуи.',
+      id: 'Ciri dan postur biasa, berambut hitam atau cokelat tua, tanpa telinga runcing atau sisik.',
+    },
+    loreHint: {
+      en: 'Found in every tavern and kingdom, forging legends not by birthright but through craft and stories.',
+      'zh-TW': '遍佈各大王國與酒館的常見旅人，不靠天生異能立足，全憑歷練、技藝與故事寫出傳奇。',
+      'zh-CN': '遍布各大王国与酒馆的常见旅人，不靠天生异能立足，全凭历练、技艺与故事写出传奇。',
+      ja: '各地の王国や酒場に現れる旅人たち。生まれつきの異能ではなく、経験と技、物語で伝説を紡ぎます。',
+      ko: '각국과 선술집 어디서나 볼 수 있는 여행자들로, 타고난 이능보다 경험과 기술로 전설을 씁니다.',
+      es: 'Presentes en cada reino y taberna; forjan su leyenda mediante experiencia y relatos.',
+      'pt-BR': 'Presentes em todos os reinos e tavernas; constroem lendas pela experiência e histórias.',
+      fr: 'Présents dans chaque royaume et taverne, ils forgent leur légende par le métier et le récit.',
+      de: 'In jedem Königreich anzutreffen; schreiben Legenden durch Erfahrung und Taten.',
+      ru: 'Встречаются во всех королевствах; их легенды рождаются не из магии крови, а из опыта и дел.',
+      id: 'Tersebar di berbagai kerajaan dan kedai, menempa legenda lewat pengalaman dan kisah.',
+    },
+  },
+  精靈: {
+    name: { en: 'Elf', 'zh-TW': '精靈', 'zh-CN': '精灵', ja: 'エルフ', ko: '엘프', es: 'Elfo', 'pt-BR': 'Elfo', fr: 'Elfe', de: 'Elf', ru: 'Эльф', id: 'Elf' },
+    tagline: { en: 'Long-Lived & Sylvan Grace', 'zh-TW': '長壽優雅・森野靈氣', 'zh-CN': '长寿优雅・森野灵气', ja: '長寿で優雅・森の気品', ko: '장수하고 우아한 숲의 영기', es: 'Longevo y Silvano', 'pt-BR': 'Longevo e Gracioso', fr: 'Longévif et Gracieux', de: 'Langlebig & Anmutig', ru: 'Долгожитель леса', id: 'Berumur Panjang & Anggun' },
+    visibleTraits: {
+      en: 'Slender pointed ears, poised features, often silver-white, flaxen gold, or emerald hair with effortless grace.',
+      'zh-TW': '修長尖耳、清冽勻稱的五官輪廓，髮色多偏向銀白、亞麻金或翠綠，舉止輕盈從容。',
+      'zh-CN': '修长尖耳、清冽匀称的五官轮廓，发色多偏向银白、亚麻金或翠绿，举止轻盈从容。',
+      ja: '細長い尖耳と端正な顔立ち、銀白や亜麻色・翠の髪を持ち、軽やかで落ち着いた所作を見せます。',
+      ko: '길고 뾰족한 귀와 청아한 윤곽, 은백색이나 금빛, 비취색 머리카락에 우아한 몸가짐을 지녔습니다.',
+      es: 'Orejas largas y puntiagudas, facciones serenas, cabello plateado, dorado o esmeralda.',
+      'pt-BR': 'Orelhas longas e pontudas, feições serenas, cabelos prateados, dourados ou esmeralda.',
+      fr: 'Longues oreilles pointues, traits raffinés, chevelure argentée, dorée ou émeraude.',
+      de: 'Lange spitze Ohren, ebenmäßige Züge, silberweißes, flachsblondes oder smaragdfarbenes Haar.',
+      ru: 'Длинные острые уши, утончённые черты, серебристые, золотистые или изумрудные волосы.',
+      id: 'Telinga runcing ramping, raut wajah tenang, rambut perak, keemasan, atau zamrud.',
+    },
+    loreHint: {
+      en: 'Attuned to nature magic and ancient ballads, carrying quiet detachment across centuries.',
+      'zh-TW': '天性敏銳且壽命遠勝常人，對自然魔力與古老歌謠有深厚感知，常帶有一分疏離與沉靜。',
+      'zh-CN': '天性敏锐且寿命远胜常人，对自然魔力与古老歌谣有深厚感知，常带有一分疏离与沉静。',
+      ja: '自然魔力と古の歌に通じ、常人を遥かに超える寿命ゆえの静謐さを纏います。',
+      ko: '자연 마력과 고대 시가에 민감하며 긴 세월에서 비롯된 고요한 기운을 지닙니다.',
+      es: 'Afines a la magia natural y cantos antiguos, con serenidad centenaria.',
+      'pt-BR': 'Sintonizados com a magia natural e canções antigas, de postura serena e distante.',
+      fr: 'Liés à la magie sylvestre et aux chants anciens, empreints d’une calme distance.',
+      de: 'Mit Naturmagie und alten Liedern vertraut, oft von stiller Gelassenheit geprägt.',
+      ru: 'Тонко чувствуют магию природы и древние баллады, храня вековое спокойствие.',
+      id: 'Peka terhadap sihir alam dan balada kuno dengan ketenangan lintas abad.',
+    },
+  },
+  半精靈: {
+    name: { en: 'Half-Elf', 'zh-TW': '半精靈', 'zh-CN': '半精灵', ja: 'ハーフエルフ', ko: '하프엘프', es: 'Semielfo', 'pt-BR': 'Meio-Elfo', fr: 'Demi-Elfe', de: 'Halbelf', ru: 'Полуэльф', id: 'Half-Elf' },
+    tagline: { en: 'Two Bloodlines in Harmony', 'zh-TW': '雙脈交會・剛柔並濟', 'zh-CN': '双脉交会・刚柔并济', ja: '二つの血脈の調和', ko: '두 혈통의 조화', es: 'Dos Linajes en Armonía', 'pt-BR': 'Duas Linhagens em Harmonia', fr: 'Deux Lignées Unies', de: 'Zwei Blutlinien vereint', ru: 'Союз двух кровей', id: 'Harmoni Dua Darah' },
+    visibleTraits: {
+      en: 'Softly tapered ears and balanced features blending elven grace with human warmth.',
+      'zh-TW': '耳尖略呈微弧尖形、輪廓柔和立體，兼有精靈的靈氣與人類的親和感。',
+      'zh-CN': '耳尖略呈微弧尖形、轮廓柔和立体，兼有精灵的灵气与人类的亲和感。',
+      ja: '緩やかに尖った耳と柔らかな輪郭を持ち、エルフの気品と人間の親しみやすさを併せ持ちます。',
+      ko: '완만하게 뾰족한 귀와 부드러운 윤곽으로 엘프의 영기와 인간의 친화력을 모두 지녔습니다.',
+      es: 'Orejas suavemente afiladas que unen la gracia élfica y la calidez humana.',
+      'pt-BR': 'Orelhas levemente pontudas que unem a graça élfica e o calor humano.',
+      fr: 'Oreilles légèrement effilées mêlant grâce elfique et chaleur humaine.',
+      de: 'Sanft zugespitzte Ohren, die elfische Anmut mit menschlicher Herzlichkeit verbinden.',
+      ru: 'Слегка заострённые уши и мягкие черты, сочетающие грацию эльфов и теплоту людей.',
+      id: 'Ujung telinga agak runcing yang memadukan keanggunan elf dan kehangatan manusia.',
+    },
+    loreHint: {
+      en: 'Walkers between human towns and sylvan groves, fluent in both mortal customs and forest winds.',
+      'zh-TW': '游走於人類城鎮與精靈聚落之間的旅者，既懂得世俗人情，也保留了對風與林木的微弱感應。',
+      'zh-CN': '游走于人类城镇与精灵聚落之间的旅者，既懂得世俗人情，也保留了对风与林木的微弱感应。',
+      ja: '人間の街とエルフの里を行き来し、人情にも森の風にも通じた旅人です。',
+      ko: '인간 마을과 엘프 숲을 오가며 세상 물정과 숲의 바람을 모두 이해하는 여행자입니다.',
+      es: 'Viajeros entre ciudades humanas y bosques élficos, atentos a costumbres y vientos.',
+      'pt-BR': 'Viajantes entre cidades humanas e bosques élficos, atentos aos costumes e aos ventos.',
+      fr: 'Voyageurs entre cités humaines et bois elfiques, sensibles aux coutumes comme aux vents.',
+      de: 'Wanderer zwischen Menschenstädten und Elfenhainen.',
+      ru: 'Странники между людскими городами и эльфийскими рощами.',
+      id: 'Pengelana di antara kota manusia dan hutan elf yang memahami adat dan angin rimba.',
+    },
+  },
+  矮人: {
+    name: { en: 'Dwarf', 'zh-TW': '矮人', 'zh-CN': '矮人', ja: 'ドワーフ', ko: '드워프', es: 'Enano', 'pt-BR': 'Anão', fr: 'Nain', de: 'Zwerg', ru: 'Гном', id: 'Dwarf' },
+    tagline: { en: 'Iron-Forged & Steadfast', 'zh-TW': '鋼鐵鍛魂・堅實敦厚', 'zh-CN': '钢铁锻魂・坚实敦厚', ja: '鋼の魂・堅実剛健', ko: '강철의 혼 · 굳건함', es: 'Alma de Hierro', 'pt-BR': 'Alma Forjada no Ferro', fr: 'Âme Forgée & Solide', de: 'Stahlgeschmiedet & Treu', ru: 'Закалённый в кузне', id: 'Jiwa Besi & Kokoh' },
+    visibleTraits: {
+      en: 'Stocky broad-shouldered build, often braided beards, and weathered hands marked by forge work.',
+      'zh-TW': '身形結實敦厚、肩背寬闊，多蓄濃密絡腮鬍或厚實編辮，雙手佈滿鍛打與勞作痕跡。',
+      'zh-CN': '身形结实敦厚、肩背宽阔，多蓄浓密络腮胡或厚实编辫，双手布满锻打与劳作痕迹。',
+      ja: 'がっしりした体格に広い肩幅、豊かな髭や編み込みを持ち、鍛冶の跡が刻まれた手をしています。',
+      ko: '단단하고 다부진 체격에 넓은 어깨, 땋은 수염과 대장장이의 손길 흔적이 남아 있습니다.',
+      es: 'Complexión robusta, hombros anchos, barba trenzada y manos curtidas por la forja.',
+      'pt-BR': 'Porte robusto, ombros largos, barba trançada e mãos marcadas pela forja.',
+      fr: 'Carrure trapue, épaules larges, barbe tressée et mains marquées par la forge.',
+      de: 'Kräftige Statur, breite Schultern, geflochtener Bart und von der Schmiede gezeichnete Hände.',
+      ru: 'Коренастое сложение, широкие плечи, густая борода и мозолистые руки кузнеца.',
+      id: 'Tubuh kekar berbahu lebar, janggut kepang, dan tangan penuh jejak tempaan.',
+    },
+    loreHint: {
+      en: 'Mountain folk bound by oath, craft, and ale—blunt and dependable in any tavern.',
+      'zh-TW': '重視承諾與工藝的山地子民，天生親近鍛鐵、礦石與烈酒，在酒館裡往往是最直爽可靠的存在。',
+      'zh-CN': '重视承诺与工艺的山地子民，天生亲近锻铁、矿石与烈酒，在酒馆里往往是最直爽可靠的存在。',
+      ja: '約束と職人技、強い酒を愛する山の民。酒場では最も率直で頼れる存在です。',
+      ko: '약속과 장인정신, 독한 술을 중시하는 산의 백성으로 믿음직스럽습니다.',
+      es: 'Pueblo de montaña fiel a su palabra, la forja y la cerveza.',
+      'pt-BR': 'Povo das montanhas fiel à palavra, à forja e à boa cerveja.',
+      fr: 'Peuple des montagnes fidèle à sa parole, à la forge et à la bière.',
+      de: 'Bergvolk voller Treue, Handwerkskunst und Vorliebe für gutes Bier.',
+      ru: 'Горный народ, верный слову, ремеслу и крепкому элю.',
+      id: 'Kaum pegunungan yang menjunjung janji, tempaan besi, dan bir kedai.',
+    },
+  },
+  獸人: {
+    name: { en: 'Orc', 'zh-TW': '獸人', 'zh-CN': '兽人', ja: 'オーク', ko: '오크', es: 'Orco', 'pt-BR': 'Orc', fr: 'Orque', de: 'Ork', ru: 'Орк', id: 'Orc' },
+    tagline: { en: 'Fierce & Honor-Bound', 'zh-TW': '荒原血性・剛猛無畏', 'zh-CN': '荒原血性・刚猛无畏', ja: '荒野の闘志・剛毅果敢', ko: '황야의 투지 · 무쌍', es: 'Feroz y Honorable', 'pt-BR': 'Feroz e Honrado', fr: 'Féroce et Loyal', de: 'Wild & Ehrenhaft', ru: 'Свирепый и верный', id: 'Gagah & Terhormat' },
+    visibleTraits: {
+      en: 'Tall muscular frame, subtle lower tusks, olive-gray or bronze skin, and strong angular brow.',
+      'zh-TW': '體格高大健壯，下顎微露犬齒、膚色偏灰綠或古銅，眉骨與肩線粗獷剛硬。',
+      'zh-CN': '体格高大健壮，下颌微露犬齿、肤色偏灰绿或古铜，眉骨与肩线粗犷刚硬。',
+      ja: '大柄で屈強な体格、下顎の牙と灰緑や褐色の肌、鋭く力強い眉骨が特徴です。',
+      ko: '크고 건장한 체격에 아래턱의 송곳니, 회록색이나 구릿빛 피부와 강인한 윤곽을 지녔습니다.',
+      es: 'Gran estatura muscular, colmillos inferiores visibles, piel verdosa o bronceada.',
+      'pt-BR': 'Grande porte muscular, presas inferiores visíveis, pele esverdeada ou bronzeada.',
+      fr: 'Stature imposante, canines saillantes, peau gris-vert ou bronze, traits anguleux.',
+      de: 'Muskulöse Statur, sichtbare Hauer, graugrüne oder bronzene Haut, markante Brauen.',
+      ru: 'Мощное телосложение, заметные клыки, серо-зелёная или бронзовая кожа.',
+      id: 'Tubuh tinggi berotot, taring bawah terlihat, kulit hijau kelabu atau perunggu.',
+    },
+    loreHint: {
+      en: 'Warrior kin valuing strength, intuition, and fierce loyalty to trusted companions.',
+      'zh-TW': '崇尚力量、榮譽與直覺的戰士血脈，初見常令人敬畏三分，但對認可的同伴極為忠誠。',
+      'zh-CN': '崇尚力量、荣誉与直觉的战士血脉，初见常令人敬畏三分，但对认可的同伴极为忠诚。',
+      ja: '力と誇り、直感を重んじる戦士の血統。認めた仲間には揺るがぬ忠義を示します。',
+      ko: '힘과 명예, 직관을 중시하며 인정한 동료에게는 깊은 충성을 바칩니다.',
+      es: 'Estirpe guerrera que honra la fuerza y la lealtad absoluta a sus aliados.',
+      'pt-BR': 'Linhagem guerreira que preza força, honra e lealdade aos aliados.',
+      fr: 'Lignée guerrière attachée à la force, à l’honneur et à la loyauté.',
+      de: 'Kriegerblut voller Stolz, Instinkt und tiefer Treue zu Gefährten.',
+      ru: 'Воинственный род, ценящий силу, честь и верность соратникам.',
+      id: 'Keturunan petarung yang menjunjung kehormatan dan kesetiaan.',
+    },
+  },
+  龍裔: {
+    name: { en: 'Dragonborn', 'zh-TW': '龍裔', 'zh-CN': '龙裔', ja: '竜人（ドラゴンボーン）', ko: '드래곤본', es: 'Dracónido', 'pt-BR': 'Draconato', fr: 'Drakéide', de: 'Drachenblütiger', ru: 'Драконорождённый', id: 'Dragonborn' },
+    tagline: { en: 'Draconic Presence & Poise', 'zh-TW': '古龍餘韻・威嚴熾烈', 'zh-CN': '古龙余韵・威严炽烈', ja: '古竜の威厳・灼熱の血', ko: '고대 용의 위엄', es: 'Presencia Dracónica', 'pt-BR': 'Presença Dracônica', fr: 'Présence Draconique', de: 'Drachenhafte Würde', ru: 'Драконье величие', id: 'Wibawa Naga Kuno' },
+    visibleTraits: {
+      en: 'Fine scale patterns along cheeks, neck, or hands, golden or amber slit pupils, and commanding poise.',
+      'zh-TW': '臉頰、頸側或手背覆有細緻龍鱗紋理，瞳孔呈金色或琥珀色豎瞳，神態沉穩威嚴。',
+      'zh-CN': '脸颊、颈侧或手背覆有细致龙鳞纹理，瞳孔呈金色或琥珀色竖瞳，神态沉稳威严。',
+      ja: '頬や首筋、手の甲に細やかな竜鱗が浮かび、黄金や琥珀の縦瞳に威厳ある佇まいを宿します。',
+      ko: '뺨과 목, 손등에 섬세한 용 비늘이 있고 금빛 또는 호박색 세로 동공을 지녔습니다.',
+      es: 'Escamas finas en mejillas y manos, pupilas doradas verticales y porte imponente.',
+      'pt-BR': 'Escamas finas nas faces e mãos, pupilas verticais douradas e porte imponente.',
+      fr: 'Écailles fines sur les joues et les mains, pupilles fendues dorées, port majestueux.',
+      de: 'Feine Schuppen an Wangen und Händen, goldene Schlitzpupillen, erhabene Haltung.',
+      ru: 'Тонкая чешуя на щеках и руках, золотые вертикальные зрачки, величественная осанка.',
+      id: 'Sisik halus di pipi, leher, atau tangan, pupil vertikal emas, berwibawa.',
+    },
+    loreHint: {
+      en: 'Heirs of ancient draconic blood carrying elemental resonance and quiet authority.',
+      'zh-TW': '體內流淌遠古龍族稀薄血脈的後裔，自帶令常人側目的異質威壓，舉手投足隱含元素共鳴。',
+      'zh-CN': '体内流淌远古龙族稀薄血脉的后裔，自带令常人侧目的异质威压，举手投足隐含元素共鸣。',
+      ja: '古竜の血を継ぐ者たち。その一挙手一投足に元素の共鳴と威圧感が滲みます。',
+      ko: '고대 용의 혈맥을 이어받아 원소의 공명과 위엄을 지닌 후예들입니다.',
+      es: 'Herederos de sangre dracónica antigua, con aura elemental natural.',
+      'pt-BR': 'Herdeiros do sangue dracônico antigo, com sutil ressonância elemental.',
+      fr: 'Héritiers d’un ancien sang draconique, rayonnant d’une résonance élémentaire.',
+      de: 'Erben alten Drachenblutes mit spürbarer elementarer Resonanz.',
+      ru: 'Наследники древней крови драконов, хранящие отголосок стихий.',
+      id: 'Pewaris darah naga kuno dengan resonansi elemen alami.',
+    },
+  },
+  星詠混血: {
+    name: { en: 'Astral-Blooded', 'zh-TW': '星詠混血', 'zh-CN': '星咏混血', ja: '星詠みの混血', ko: '성영 혼혈', es: 'Estelar Mestizo', 'pt-BR': 'Mestiço Estelar', fr: 'Sang-Astral', de: 'Sternenblütig', ru: 'Звёзднокровный', id: 'Darah Bintang' },
+    tagline: { en: 'Stardust Eyes & Arcane Pulse', 'zh-TW': '星塵血脈・靈視微光', 'zh-CN': '星尘血脉・灵视微光', ja: '星塵の瞳・魔力の微光', ko: '성진의 혈맥 · 영시의 미광', es: 'Ojos de Polvo Estelar', 'pt-BR': 'Olhos de Poeira Estelar', fr: 'Yeux de Poussière d’Étoile', de: 'Sternenstaub-Blick', ru: 'Звёздный отблеск', id: 'Mata Debu Bintang' },
+    visibleTraits: {
+      en: 'Silver-blue or violet-gold shimmer in the pupils, streaks of silver hair, and faint astral sigils on brow or collarbone.',
+      'zh-TW': '瞳孔深處隱約流轉星塵般的銀藍或紫金微光，髮絲偶夾一縷銀白，眉心或鎖骨常帶有淡微星紋印記。',
+      'zh-CN': '瞳孔深处隐约流转星尘般的银蓝或紫金微光，发丝偶夹一缕银白，眉心或锁骨常带有淡微星纹印记。',
+      ja: '瞳の奥に銀青や紫金の星塵が揺らめき、銀色の筋髪と眉間や鎖骨の淡い星紋が特徴です。',
+      ko: '눈동자에 은청색이나 자금색 성진이 감돌고 은발 가닥과 희미한 성문 인장이 있습니다.',
+      es: 'Destellos azul plata en los ojos, mechones plateados y tenues marcas estelares.',
+      'pt-BR': 'Brilho azul-prata nos olhos, mechas prateadas e marcas estelares sutis.',
+      fr: 'Éclat bleu argenté dans les pupilles, mèches d’argent et discrets stigmates stellaires.',
+      de: 'Silberblauer Schimmer in den Augen, silberne Strähnen und blasse Sternenmale.',
+      ru: 'Серебристо-синее сияние в глазах, серебряная прядь и едва заметные звёздные знаки.',
+      id: 'Kilau biru perak di pupil mata, helai rambut perak, dan tanda bintang samar.',
+    },
+    loreHint: {
+      en: 'Born of mortal and astral-chanter bloodlines, keenly attuned to stars and magic yet able to blend in under a low hood.',
+      'zh-TW': '人類或精靈與星界詠唱者血脈交織的後裔，對星象與魔力波動格外敏銳；整體輪廓仍接近常人，若刻意壓低兜帽或遮掩印記亦能低調融入人群。',
+      'zh-CN': '人类或精灵与星界咏唱者血脉交织的后裔，对星象与魔力波动格外敏锐；整体轮廓仍接近常人，若刻意压低兜帽或遮掩印记亦能低调融入人群。',
+      ja: '星界の詠唱者の血を引く後裔。星象と魔力の揺らぎに敏感でありながら、フードを深く被れば人混みにも溶け込めます。',
+      ko: '성계 영창자의 혈맥이 섞인 후예로 별과 마력에 민감하지만, 두건을 눌러쓰면 조용히 섞여들 수 있습니다.',
+      es: 'Descendientes de cantores astrales; sensibles a los astros pero capaces de pasar inadvertidos.',
+      'pt-BR': 'Descendentes de cantores astrais; sensíveis aos astros e capazes de se disfarçar sob um capuz.',
+      fr: 'Issus des chanteurs astraux, sensibles aux astres tout en pouvant se fondre dans la foule.',
+      de: 'Nachfahren der Sternensänger, empfänglich für Magie und Sterne, doch unauffällig unter einer Kapuze.',
+      ru: 'Потомки звёздных певцов, чуткие к магии и звёздам, но способные скрыться под капюшоном.',
+      id: 'Keturunan pelantun astral yang peka terhadap bintang dan sihir, namun mudah membaur di balik kerudung.',
+    },
+  },
+}
+
+const PRESET_LOCATIONS: TermTable = {
+  港邊酒館: { en: 'Harbor Tavern', 'zh-TW': '港邊酒館', 'zh-CN': '港边酒馆', ja: '港の酒場', ko: '항구 선술집', es: 'Taberna del Puerto', 'pt-BR': 'Taverna do Porto', fr: 'Taverne du Port', de: 'Hafentaverne', ru: 'Портовая таверна', id: 'Kedai Pelabuhan' },
+  迷霧森林: { en: 'Misty Forest', 'zh-TW': '迷霧森林', 'zh-CN': '迷雾森林', ja: '霧の森', ko: '안개 숲', es: 'Bosque Brumoso', 'pt-BR': 'Floresta Nebulosa', fr: 'Forêt Brumeuse', de: 'Nebelwald', ru: 'Туманный лес', id: 'Hutan Berkabut' },
+  迷霧精靈林: { en: 'Misty Elven Woods', 'zh-TW': '迷霧精靈林', 'zh-CN': '迷雾精灵林', ja: '霧のエルフの森', ko: '안개 엘프 숲', es: 'Bosque Élfico Brumoso', 'pt-BR': 'Bosque Élfico Nebuloso', fr: 'Bois Elfique Brumeux', de: 'Nebeliger Elfenwald', ru: 'Туманный эльфийский лес', id: 'Hutan Elf Berkabut' },
+  王都魔法塔: { en: 'Capital Arcane Tower', 'zh-TW': '王都魔法塔', 'zh-CN': '王都魔法塔', ja: '王都の魔法塔', ko: '왕도 마법탑', es: 'Torre Arcana Capital', 'pt-BR': 'Torre Arcana da Capital', fr: 'Tour Arcanique Royale', de: 'Magierturm der Hauptstadt', ru: 'Столичная башня магии', id: 'Menara Sihir Ibu Kota' },
+  新農場: { en: 'New Farmstead', 'zh-TW': '新農場', 'zh-CN': '新农场', ja: '新しい農場', ko: '새 농장', es: 'Granja Nueva', 'pt-BR': 'Nova Fazenda', fr: 'Nouvelle Ferme', de: 'Neuer Bauernhof', ru: 'Новая ферма', id: 'Ladang Baru' },
+  鐵匠鋪: { en: 'Blacksmith Forge', 'zh-TW': '鐵匠鋪', 'zh-CN': '铁匠铺', ja: '鍛冶屋', ko: '대장간', es: 'Herrería', 'pt-BR': 'Ferraria', fr: 'Forge', de: 'Schmiede', ru: 'Кузница', id: 'Pandai Besi' },
+}
+
+const ATMOSPHERES: TermTable = {
+  溫暖熱鬧: { en: 'Warm & Lively', 'zh-TW': '溫暖熱鬧', 'zh-CN': '温暖热闹', ja: '温かく賑やか', ko: '따뜻하고 활기참', es: 'Cálido y Animado', 'pt-BR': 'Acolhedor e Animado', fr: 'Chaleureux et Animé', de: 'Warm & Lebhaft', ru: 'Тепло и оживлённо', id: 'Hangat & Ramai' },
+  '微風滲入酒館，眾人拉緊斗篷': { en: 'A cool draft slips inside; travelers draw their cloaks tighter', 'zh-TW': '微風滲入酒館，眾人拉緊斗篷', 'zh-CN': '微风渗入酒馆，众人拉紧斗篷', ja: '冷たい風が吹き込み、旅人たちが外套をかき合わせる', ko: '서늘한 바람이 스며들어 여행자들이 망토를 여밉니다', es: 'Una brisa fría se cuela en la taberna', 'pt-BR': 'Uma brisa fria entra na taverna', fr: 'Un courant frais traverse la taverne', de: 'Ein kühler Windzug streicht durch die Taverne', ru: 'Прохладный ветер проникает в таверну', id: 'Angin sejuk berembus masuk ke kedai' },
+  '窗外雷聲滾滾，魔力隱隱躁動': { en: 'Thunder rolls outside as ambient magic stirs', 'zh-TW': '窗外雷聲滾滾，魔力隱隱躁動', 'zh-CN': '窗外雷声滚滚，魔力隐隐躁动', ja: '窓外に雷鳴が轟き、魔力が微かにざわめく', ko: '창밖에 천둥이 울리고 마력이 술렁입니다', es: 'Truenos retumban afuera mientras la magia se agita', 'pt-BR': 'Trovões ecoam lá fora enquanto a magia se agita', fr: 'Le tonnerre gronde tandis que la magie frémit', de: 'Draußen grollt Donner, während Magie unruhig pulsiert', ru: 'За окном гремит гром, и в воздухе дрожит магия', id: 'Guntur bergemuruh di luar sementara sihir bergejolak' },
+  爐火暖意流轉: { en: 'Hearthfire warmth flows across the room', 'zh-TW': '爐火暖意流轉', 'zh-CN': '炉火暖意流转', ja: '炉の温もりが部屋に満ちる', ko: '난로의 온기가 감돕니다', es: 'El calor de la chimenea llena la sala', 'pt-BR': 'O calor da lareira envolve o salão', fr: 'La chaleur de l’âtre emplit la salle', de: 'Gemütliche Herdwärme erfüllt den Raum', ru: 'Тепло очага разливается по залу', id: 'Kehangatan perapian mengalir memenuhi ruangan' },
+}
+
+const NPCS_LOCALIZED: Record<string, { name: LocaleDict; rpgClass: LocaleDict; bio: LocaleDict; lifeGoal: LocaleDict }> = {
+  'npc-innkeeper': {
+    name: { en: 'Innkeeper · Irene', 'zh-TW': '老闆娘・艾琳', 'zh-CN': '老板娘・艾琳', ja: '女将・アイリーン', ko: '여주인 · 아이린', es: 'Posadera · Irene', 'pt-BR': 'Estalajadeira · Irene', fr: 'Aubergiste · Irène', de: 'Wirtin · Irene', ru: 'Хозяйка · Ирен', id: 'Pemilik Kedai · Irene' },
+    rpgClass: { en: 'Tavern Keeper', 'zh-TW': '酒館掌櫃', 'zh-CN': '酒馆掌柜', ja: '酒場の店主', ko: '선술집 주인', es: 'Tabernera', 'pt-BR': 'Taberneira', fr: 'Aubergiste', de: 'Schankwirtin', ru: 'Трактирщица', id: 'Penjaga Kedai' },
+    bio: {
+      en: 'Heart of the harbor tavern, versed in merchant sea lanes and adventurer rumors, always ready with warm soup.',
+      'zh-TW': '港邊酒館的靈魂人物，熟知商船航線與各地冒險者傳聞，總會在起風時遞上一碗熱湯。',
+      'zh-CN': '港边酒馆的灵魂人物，熟知商船航线与各地冒险者传闻，总会在起风时递上一碗热汤。',
+      ja: '港の酒場の要。商船の航路や冒険者の噂に通じ、風の冷たい日には温かいスープを差し出してくれます。',
+      ko: '항구 선술집의 중심이자 상선 항로와 소문에 능하며, 바람 불 때 따뜻한 수프를 건넵니다.',
+      es: 'Alma de la taberna del puerto, conocedora de rutas y rumores, siempre lista con sopa caliente.',
+      'pt-BR': 'Alma da taverna do porto, conhece rotas marítimas e rumores, sempre com sopa quente.',
+      fr: 'Âme de la taverne du port, familière des routes maritimes et des rumeurs, toujours prête avec une soupe chaude.',
+      de: 'Seele der Hafentaverne, kennt alle Handelsrouten und Gerüchte und reicht stets warme Suppe.',
+      ru: 'Душа портовой таверны, знающая морские пути и слухи, всегда готовая угостить горячим супом.',
+      id: 'Jiwa kedai pelabuhan yang hafal jalur kapal dan kabar petualang, selalu siap dengan sup hangat.',
+    },
+    lifeGoal: {
+      en: 'Keep Star Anchor Tavern the warmest haven on the coast',
+      'zh-TW': '把星錨酒館經營成港邊最溫暖的旅人避風港',
+      'zh-CN': '把星锚酒馆经营成港边最温暖的旅人避风港',
+      ja: '星錨の酒場を港で一番温かい旅人の拠り所にすること',
+      ko: '별닻 선술집을 항구에서 가장 따뜻한 쉼터로 가꾸기',
+      es: 'Hacer de la Taberna Ancla Estelar el refugio más cálido del puerto',
+      'pt-BR': 'Fazer da Taverna Âncora Estelar o abrigo mais acolhedor do porto',
+      fr: 'Faire de la Taverne Ancre-d’Étoile le havre le plus chaleureux du port',
+      de: 'Die Sternanker-Taverne zum wärmsten Zufluchtsort des Hafens machen',
+      ru: 'Сделать таверну «Звёздный Якорь» самым тёплым приютом побережья',
+      id: 'Menjadikan Kedai Jangkar Bintang tempat singgah terhangat di pelabuhan',
+    },
+  },
+  'npc-knight': {
+    name: { en: 'Wandering Blade · Raine', 'zh-TW': '流浪劍士・雷恩', 'zh-CN': '流浪剑士・雷恩', ja: '流浪の剣士・レイン', ko: '방랑 검사 · 레인', es: 'Espadachín Errante · Raine', 'pt-BR': 'Espadachim Errante · Raine', fr: 'Épéiste Errant · Raine', de: 'Wandernder Schwertkämpfer · Raine', ru: 'Странствующий мечник · Рейн', id: 'Pendekar Pengembara · Raine' },
+    rpgClass: { en: 'Rune Swordsman', 'zh-TW': '符文劍士', 'zh-CN': '符文剑士', ja: 'ルーン剣士', ko: '룬 검사', es: 'Espadachín Rúnico', 'pt-BR': 'Espadachim Rúnico', fr: 'Lame Runique', de: 'Runenschwertkämpfer', ru: 'Рунный мечник', id: 'Pendekar Rune' },
+    bio: {
+      en: 'A quiet swordsman bearing a faint-glowing runeblade, instinctively alert to shifting mana and storms.',
+      'zh-TW': '佩帶微光符文長劍的沉默劍客，對魔力波動與天氣異象有著近乎本能的警覺。',
+      'zh-CN': '佩带微光符文长剑的沉默剑客，对魔力波动与天气异象有着近乎本能的警觉。',
+      ja: '淡く光るルーン長剣を帯びた寡黙な剣士。魔力の揺らぎや天候の異変に鋭く反応します。',
+      ko: '은은히 빛나는 룬 장검을 찬 과묵한 검사로, 마력 파동과 날씨 변화에 예민합니다.',
+      es: 'Espadachín silencioso de hoja rúnica, alerta por instinto ante anomalías climáticas y mágicas.',
+      'pt-BR': 'Espadachim silencioso de lâmina rúnica, atento por instinto a anomalias mágicas e climáticas.',
+      fr: 'Épéiste taciturne portant une lame runique luisante, attentif aux remous magiques et aux tempêtes.',
+      de: 'Schweigsamer Schwertkämpfer mit leuchtender Runenklinge, wachsam gegenüber Magie und Wetter.',
+      ru: 'Молчаливый мечник с сияющим рунным клинком, чуткий к всплескам магии и бурям.',
+      id: 'Pendekar pendiam berpedang rune redup yang peka terhadap gejolak sihir dan cuaca.',
+    },
+    lifeGoal: {
+      en: 'Recover lost rune swordsmanship and shield fellow travelers',
+      'zh-TW': '追尋失落的符文劍術傳承並守護旅人',
+      'zh-CN': '追寻失落的符文剑术传承并守护旅人',
+      ja: '失われたルーン剣術の継承を追い、旅人を守ること',
+      ko: '잃어버린 룬 검술의 계승을 찾고 여행자들을 수호하기',
+      es: 'Recuperar la esgrima rúnica perdida y proteger a los viajeros',
+      'pt-BR': 'Resgatar a esgrima rúnica perdida e proteger os viajantes',
+      fr: 'Retrouver l’art perdu des lames runiques et protéger les voyageurs',
+      de: 'Das verlorene Erbe der Runenschwertkunst finden und Reisende schützen',
+      ru: 'Отыскать утраченное искусство рунного клинка и защищать путников',
+      id: 'Mencari warisan ilmu pedang rune yang hilang dan melindungi pengelana',
+    },
+  },
+}
+
+const KNOWLEDGE_CATEGORIES: TermTable = {
+  identity: { en: 'Identity / Title', 'zh-TW': '身分／稱號', 'zh-CN': '身份／称号', ja: '素性・称号', ko: '신분/칭호', es: 'Identidad', 'pt-BR': 'Identidade', fr: 'Identité', de: 'Identität', ru: 'Личность', id: 'Identitas' },
+  skill: { en: 'Skill / Magic', 'zh-TW': '武技／魔法', 'zh-CN': '武技／魔法', ja: '武技・魔法', ko: '기술/마법', es: 'Habilidad', 'pt-BR': 'Habilidade', fr: 'Compétence', de: 'Fähigkeit', ru: 'Навык', id: 'Kemampuan' },
+  passive: { en: 'Passive Trait', 'zh-TW': '被動特質', 'zh-CN': '被动特质', ja: '特性・体質', ko: '패시브 특성', es: 'Rasgo Pasivo', 'pt-BR': 'Traço Passivo', fr: 'Trait Passif', de: 'Passiv', ru: 'Черта', id: 'Sifat Pasif' },
+  equipment: { en: 'Gear / Item', 'zh-TW': '物品／裝備', 'zh-CN': '物品／装备', ja: '装備・所持品', ko: '장비/물품', es: 'Equipo', 'pt-BR': 'Equipamento', fr: 'Équipement', de: 'Ausrüstung', ru: 'Снаряжение', id: 'Perlengkapan' },
+  story: { en: 'Backstory', 'zh-TW': '背景故事', 'zh-CN': '背景故事', ja: '経歴・物語', ko: '배경 이야기', es: 'Historia', 'pt-BR': 'História', fr: 'Histoire', de: 'Hintergrund', ru: 'История', id: 'Kisah' },
+  suspicion: { en: 'Suspicion', 'zh-TW': '懷疑／矛盾', 'zh-CN': '怀疑／矛盾', ja: '疑惑・矛盾', ko: '의심/모순', es: 'Sospecha', 'pt-BR': 'Suspeita', fr: 'Soupçon', de: 'Verdacht', ru: 'Подозрение', id: 'Kecurigaan' },
+}
+
+const KNOWLEDGE_SOURCES: TermTable = {
+  self_disclosed: { en: 'Told in person', 'zh-TW': '本人親口告知', 'zh-CN': '本人亲口告知', ja: '本人の口から聞いた', ko: '본인이 직접 말함', es: 'Contado en persona', 'pt-BR': 'Dito pessoalmente', fr: 'Révélé en personne', de: 'Persönlich erzählt', ru: 'Сказано лично', id: 'Diceritakan langsung' },
+  heard_from_player: { en: 'Heard from traveler', 'zh-TW': '玩家轉述', 'zh-CN': '玩家转述', ja: '旅人からの伝聞', ko: '다른 여행자 전언', es: 'Oído de otro viajero', 'pt-BR': 'Ouvido de viajante', fr: 'Appris d’un voyageur', de: 'Von Reisendem gehört', ru: 'Услышано от путника', id: 'Kabar dari pengelana' },
+  heard_from_npc: { en: 'Heard from NPC', 'zh-TW': 'NPC 轉述', 'zh-CN': 'NPC 转述', ja: 'NPCからの伝聞', ko: 'NPC의 전언', es: 'Oído de otro PNJ', 'pt-BR': 'Ouvido de NPC', fr: 'Appris d’un PNJ', de: 'Von NSC gehört', ru: 'Услышано от НИП', id: 'Kabar dari NPC' },
+  observed: { en: 'Witnessed', 'zh-TW': '現場目擊', 'zh-CN': '现场目击', ja: 'その場で目撃', ko: '현장에서 목격', es: 'Presenciado', 'pt-BR': 'Presenciado', fr: 'Observé sur place', de: 'Beobachtet', ru: 'Увидено лично', id: 'Disaksikan langsung' },
+}
+
+const CARD_FIELDS: TermTable = {
+  name: { en: 'Name', 'zh-TW': '稱呼', 'zh-CN': '称呼', ja: '名', ko: '이름', es: 'Nombre', 'pt-BR': 'Nome', fr: 'Nom', de: 'Name', ru: 'Имя', id: 'Nama' },
+  names: { en: 'Name', 'zh-TW': '稱呼', 'zh-CN': '称呼', ja: '名', ko: '이름', es: 'Nombre', 'pt-BR': 'Nome', fr: 'Nom', de: 'Name', ru: 'Имя', id: 'Nama' },
+  origin: { en: 'Origin', 'zh-TW': '身分', 'zh-CN': '身份', ja: '出自', ko: '출신', es: 'Origen', 'pt-BR': 'Origem', fr: 'Origine', de: 'Herkunft', ru: 'Происхождение', id: 'Asal' },
+  origins: { en: 'Origin', 'zh-TW': '身分', 'zh-CN': '身份', ja: '出自', ko: '출신', es: 'Origen', 'pt-BR': 'Origem', fr: 'Origine', de: 'Herkunft', ru: 'Происхождение', id: 'Asal' },
+  titles: { en: 'Title', 'zh-TW': '稱號', 'zh-CN': '称号', ja: '称号', ko: '칭호', es: 'Título', 'pt-BR': 'Título', fr: 'Titre', de: 'Titel', ru: 'Титул', id: 'Gelar' },
+  skills: { en: 'Skill', 'zh-TW': '能力', 'zh-CN': '能力', ja: '技能', ko: '능력', es: 'Habilidad', 'pt-BR': 'Habilidade', fr: 'Talent', de: 'Fähigkeit', ru: 'Навык', id: 'Keahlian' },
+  passives: { en: 'Trait', 'zh-TW': '特質', 'zh-CN': '特质', ja: '特性', ko: '특성', es: 'Rasgo', 'pt-BR': 'Traço', fr: 'Trait', de: 'Merkmal', ru: 'Черта', id: 'Sifat' },
+  items: { en: 'Satchel', 'zh-TW': '行囊', 'zh-CN': '行囊', ja: '所持品', ko: '소지품', es: 'Morral', 'pt-BR': 'Mochila', fr: 'Besace', de: 'Gepäck', ru: 'Сумка', id: 'Tas' },
+  visible_equipment: { en: 'Gear', 'zh-TW': '裝備', 'zh-CN': '装备', ja: '装備', ko: '장비', es: 'Equipo', 'pt-BR': 'Equipamento', fr: 'Équipement', de: 'Ausrüstung', ru: 'Снаряжение', id: 'Perlengkapan' },
+}
+
+const NAMELESS_TRAVELER: LocaleDict = {
+  en: 'Nameless Traveler',
+  'zh-TW': '無名旅人',
+  'zh-CN': '无名旅人',
+  ja: '名もなき旅人',
+  ko: '이름 없는 여행자',
+  es: 'Viajero Sin Nombre',
+  'pt-BR': 'Viajante Sem Nome',
+  fr: 'Voyageur Sans Nom',
+  de: 'Namenloser Reisender',
+  ru: 'Безымянный путник',
+  id: 'Pengelana Tanpa Nama',
+}
+
+const ORIGIN_TRAVELER: LocaleDict = {
+  en: 'Traveler',
+  'zh-TW': '旅人',
+  'zh-CN': '旅人',
+  ja: '旅人',
+  ko: '여행자',
+  es: 'Viajero',
+  'pt-BR': 'Viajante',
+  fr: 'Voyageur',
+  de: 'Reisender',
+  ru: 'Путник',
+  id: 'Pengelana',
+}
+
+function lookup(table: TermTable, key: string | undefined | null, locale: SupportedLocale): string {
+  const k = typeof key === 'string' ? key.trim() : ''
+  if (!k) return ''
+  return table[k]?.[locale] ?? k
+}
+
+export function translateWeather(raw: string | undefined | null, locale: SupportedLocale): string {
+  return lookup(WEATHERS, raw, locale)
+}
+
+export function translateTimeOfDay(raw: string | undefined | null, locale: SupportedLocale): string {
+  return lookup(TIMES_OF_DAY, raw, locale)
+}
+
+export function translateSeason(raw: string | undefined | null, locale: SupportedLocale): string {
+  return lookup(SEASONS, raw, locale)
+}
+
+export function translateCreationPeriod(raw: string, locale: SupportedLocale): string {
+  return lookup(PERIODS, raw, locale)
+}
+
+export function translateGender(raw: string | undefined | null, locale: SupportedLocale): string {
+  return lookup(GENDERS, raw || '未指定', locale)
+}
+
+export function translateBodyType(raw: string | undefined | null, locale: SupportedLocale): string {
+  return lookup(BODY_TYPES, raw || '一般體型', locale)
+}
+
+export function translateAppearanceLabel(key: string, locale: SupportedLocale): string {
+  return lookup(APPEARANCE_LABELS, key, locale)
+}
+
+export function translateAppearanceNotes(
+  keyOrNotes: string | undefined | null,
+  locale: SupportedLocale,
+): string {
+  const k = (keyOrNotes || '').trim()
+  if (k && APPEARANCE_NOTES[k]) {
+    return APPEARANCE_NOTES[k][locale]
+  }
+  if (!k || k === '一般長相') {
+    return APPEARANCE_NOTES.ordinary[locale]
+  }
+  for (const dict of Object.values(APPEARANCE_NOTES)) {
+    if (dict['zh-TW'] === k) {
+      return dict[locale]
+    }
+  }
+  return k
+}
+
+export function translateEquipment(raw: string, locale: SupportedLocale): string {
+  return lookup(EQUIPMENTS, raw, locale)
+}
+
+export function translateOrigin(raw: string, locale: SupportedLocale): string {
+  const k = raw.trim()
+  if (k === '旅人' || k.toLowerCase() === 'traveler') {
+    return ORIGIN_TRAVELER[locale]
+  }
+  return raw
+}
+
+export function translateCharacterName(raw: string | undefined | null, locale: SupportedLocale): string {
+  const k = (raw || '').trim()
+  if (!k || k === '無名旅人' || k === 'nameless_traveler') {
+    return NAMELESS_TRAVELER[locale]
+  }
+  return k
+}
+
+export function translateRaceInfo(
+  race: string | undefined | null,
+  locale: SupportedLocale,
+): { name: string; tagline: string; visibleTraits: string; loreHint: string } {
+  const k = (race || '人類').trim()
+  const entry = RACES_LOCALIZED[k] ?? RACES_LOCALIZED['人類']!
+  return {
+    name: entry.name[locale],
+    tagline: entry.tagline[locale],
+    visibleTraits: entry.visibleTraits[locale],
+    loreHint: entry.loreHint[locale],
+  }
+}
+
+export function translateLocationDisplay(
+  location: string | undefined | null,
+  locale: SupportedLocale,
+  translations?: Record<string, string> | null,
+): string {
+  const raw = (location || '').trim()
+  if (!raw) return ''
+  if (PRESET_LOCATIONS[raw]) {
+    return PRESET_LOCATIONS[raw][locale]
+  }
+  const translated = translations?.[locale]?.trim()
+  if (translated && translated.toLowerCase() !== raw.toLowerCase()) {
+    return `${raw} (${translated})`
+  }
+  return raw
+}
+
+export function translateAtmosphere(raw: string | undefined | null, locale: SupportedLocale): string {
+  return lookup(ATMOSPHERES, raw, locale)
+}
+
+export function translateNpcInfo(
+  id: string,
+  fallback: { name: string; race?: string; rpgClass: string; bio: string; lifeGoal?: string },
+  locale: SupportedLocale,
+): { name: string; race: string; rpgClass: string; bio: string; lifeGoal?: string } {
+  const entry = NPCS_LOCALIZED[id]
+  const localizedRace = translateRaceInfo(fallback.race, locale).name
+  if (!entry) {
+    return {
+      name: fallback.name,
+      race: localizedRace,
+      rpgClass: fallback.rpgClass,
+      bio: fallback.bio,
+      lifeGoal: fallback.lifeGoal,
+    }
+  }
+  return {
+    name: entry.name[locale],
+    race: localizedRace,
+    rpgClass: entry.rpgClass[locale],
+    bio: entry.bio[locale],
+    lifeGoal: entry.lifeGoal[locale],
+  }
+}
+
+export function translateKnowledgeCategory(cat: string, locale: SupportedLocale): string {
+  return lookup(KNOWLEDGE_CATEGORIES, cat, locale)
+}
+
+export function translateKnowledgeSource(src: string, locale: SupportedLocale): string {
+  return lookup(KNOWLEDGE_SOURCES, src, locale)
+}
+
+export function translateCardField(field: string, locale: SupportedLocale): string {
+  return lookup(CARD_FIELDS, field, locale)
+}

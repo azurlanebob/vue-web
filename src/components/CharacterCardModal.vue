@@ -1,10 +1,23 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useLocale } from '@/composables/useLocale'
+import {
+  translateAppearanceLabel,
+  translateAppearanceNotes,
+  translateBodyType,
+  translateCardField,
+  translateCharacterName,
+  translateCreationPeriod,
+  translateEquipment,
+  translateGender,
+  translateOrigin,
+  translateRaceInfo,
+  translateSeason,
+} from '@/i18n/gameTerms'
 import {
   APPEARANCE_TEMPLATES,
   BODY_TYPE_WHITELIST,
   GENDER_WHITELIST,
-  getRaceProfile,
   RACE_PROFILES,
   VISIBLE_EQUIPMENT_WHITELIST,
   type CardEntry,
@@ -46,6 +59,9 @@ const emit = defineEmits<{
 }>()
 
 const dialogRef = ref<HTMLDialogElement | null>(null)
+const { locale, tavernMessages } = useLocale()
+const tm = computed(() => tavernMessages.value.modal)
+const sm = computed(() => tavernMessages.value.sidebar)
 
 const formAge = ref<number>(20)
 const formStartPeriod = ref<CreationTimePeriod>('morning')
@@ -72,24 +88,26 @@ const formVisibility = reactive<{
 
 let pressedOutside = false
 
-const CARD_SECTIONS: {
-  key: 'names' | 'origins' | 'titles' | 'skills' | 'passives' | 'items'
-  label: string
-  emptyText: string
-}[] = [
-  { key: 'names', label: '已知稱呼（對話報出之姓名）', emptyText: '尚未對世界任何人報出姓名' },
-  { key: 'origins', label: '1. 身分與出身', emptyText: '無' },
-  { key: 'titles', label: '稱號與頭銜', emptyText: '尚未在故事中獲得稱號' },
-  { key: 'skills', label: '2. 武技與魔法（主動能力）', emptyText: '尚未展現或習得明確能力' },
-  { key: 'passives', label: '3. 被動特質與弱點', emptyText: '尚未揭露特殊體質或習慣' },
-  { key: 'items', label: '4. 隨身行囊（非外顯物品）', emptyText: '行囊空空如也' },
-]
+const CARD_SECTIONS = computed<
+  {
+    key: 'names' | 'origins' | 'titles' | 'skills' | 'passives' | 'items'
+    label: string
+    emptyText: string
+  }[]
+>(() => [
+  { key: 'names', label: tm.value.secNamesLabel, emptyText: tm.value.secNamesEmpty },
+  { key: 'origins', label: tm.value.secOriginsLabel, emptyText: tm.value.secOriginsEmpty },
+  { key: 'titles', label: tm.value.secTitlesLabel, emptyText: tm.value.secTitlesEmpty },
+  { key: 'skills', label: tm.value.secSkillsLabel, emptyText: tm.value.secSkillsEmpty },
+  { key: 'passives', label: tm.value.secPassivesLabel, emptyText: tm.value.secPassivesEmpty },
+  { key: 'items', label: tm.value.secItemsLabel, emptyText: tm.value.secItemsEmpty },
+])
 
 const selectedPeriodOption = computed(() =>
   getCreationTimePeriodOption(formStartPeriod.value),
 )
 
-const selectedRaceProfile = computed(() => getRaceProfile(formVisibility.race))
+const selectedRaceProfile = computed(() => translateRaceInfo(formVisibility.race, locale.value))
 
 const selectedAppearanceTemplate = computed(
   () =>
@@ -98,11 +116,11 @@ const selectedAppearanceTemplate = computed(
 )
 
 const viewRaceProfile = computed(() =>
-  getRaceProfile(props.character?.visibility_profile.race),
+  translateRaceInfo(props.character?.visibility_profile.race, locale.value),
 )
 
 const previewStartBanner = computed(() =>
-  formatStarTimePeriodBanner(formStartTime, formStartPeriod.value, DEFAULT_CALENDARS[1]),
+  formatStarTimePeriodBanner(formStartTime, formStartPeriod.value, DEFAULT_CALENDARS[1], locale.value),
 )
 
 const previewBirthYear = computed(() =>
@@ -180,12 +198,12 @@ function handleSubmit(): void {
 
 function formatEntryTime(entry: CardEntry): string {
   if (entry.recorded_star_time) {
-    return formatStarTimeShort(entry.recorded_star_time)
+    return formatStarTimeShort(entry.recorded_star_time, locale.value)
   }
   if (!entry.recorded_at) return ''
   const d = new Date(entry.recorded_at)
   if (Number.isNaN(d.getTime())) return entry.recorded_at
-  return d.toLocaleString('zh-TW', {
+  return d.toLocaleString(locale.value, {
     month: '2-digit',
     day: '2-digit',
     hour: '2-digit',
@@ -196,12 +214,17 @@ function formatEntryTime(entry: CardEntry): string {
 
 function entryTooltip(entry: CardEntry): string {
   const parts: string[] = []
-  if (entry.status === 'suspected') parts.push('疑似／待證實')
-  if (entry.status === 'historical') parts.push('過往紀錄')
+  if (entry.status === 'suspected') parts.push(tm.value.tooltipSuspected)
+  if (entry.status === 'historical') parts.push(tm.value.tooltipHistorical)
   const t = formatEntryTime(entry)
-  if (t) parts.push(`記錄時間：${t}`)
-  if (entry.note) parts.push(`脈絡：${entry.note}`)
+  if (t) parts.push(`${tm.value.tooltipRecordedTime}${t}`)
+  if (entry.note) parts.push(`${tm.value.tooltipContext}${entry.note}`)
   return parts.join(' ｜ ')
+}
+
+function formatEntryValue(section: string, value: string): string {
+  if (section === 'origins') return translateOrigin(value, locale.value)
+  return value
 }
 
 function requestClose(): void {
@@ -283,62 +306,60 @@ onBeforeUnmount(() => {
     <form v-if="mode === 'create'" class="dialog-form" @submit.prevent="handleSubmit">
       <header class="dialog-head">
         <div>
-          <h1 id="character-dialog-title" class="dialog-title">✨ 建立新冒險角色（開局：無名旅人）</h1>
-          <p class="dialog-subtitle">
-            姓名、職業與能力皆不可手填——由故事對話自然寫出；創角僅需設定起始星歷日期與時段、年齡與第一眼公開外觀，建立後將隨冒險歷程保存。
-          </p>
+          <h1 id="character-dialog-title" class="dialog-title">{{ tm.createTitle }}</h1>
+          <p class="dialog-subtitle">{{ tm.createSubtitle }}</p>
         </div>
-        <button type="button" class="btn-close-icon" aria-label="關閉視窗" @click="requestClose">✕</button>
+        <button type="button" class="btn-close-icon" :aria-label="tm.closeAria" @click="requestClose">✕</button>
       </header>
 
       <div class="dialog-body">
         <div class="locked-name-banner">
-          <span>🪪 開局預設身分：<strong>無名旅人</strong>（在故事中自報姓名後才會寫入身分卡與 NPC 認知）</span>
+          <span>{{ tm.lockedNameBanner }}</span>
         </div>
 
         <!-- Mandatory Starting Star Time & Unlimited Age -->
         <fieldset class="card-fieldset is-timeline">
-          <legend>📅 創角必選：起始星歷時間與角色年齡</legend>
+          <legend>{{ tm.timelineLegend }}</legend>
 
           <div class="timeline-grid">
             <div class="field-group">
-              <label for="start-year">起始星歷年份</label>
+              <label for="start-year">{{ tm.startYearLabel }}</label>
               <input id="start-year" v-model.number="formStartTime.year" type="number" min="1" max="999999" required class="field-input" />
             </div>
             <div class="field-group">
-              <label for="start-month">月（1–12）</label>
+              <label for="start-month">{{ tm.startMonthLabel }}</label>
               <input id="start-month" v-model.number="formStartTime.month" type="number" min="1" max="12" required class="field-input" />
             </div>
             <div class="field-group">
-              <label for="start-day">日（1–30）</label>
+              <label for="start-day">{{ tm.startDayLabel }}</label>
               <input id="start-day" v-model.number="formStartTime.day" type="number" min="1" max="30" required class="field-input" />
             </div>
             <div class="field-group">
-              <label for="start-period">時段</label>
+              <label for="start-period">{{ tm.startPeriodLabel }}</label>
               <select id="start-period" v-model="formStartPeriod" class="field-input">
                 <option v-for="p in CREATION_TIME_PERIODS" :key="p.key" :value="p.key">
-                  {{ p.label }}
+                  {{ translateCreationPeriod(p.key, locale) }}
                 </option>
               </select>
             </div>
             <div class="field-group">
-              <label for="char-age">角色年齡（不限上限）</label>
+              <label for="char-age">{{ tm.ageLabel }}</label>
               <input id="char-age" v-model.number="formAge" type="number" min="1" required class="field-input" />
             </div>
           </div>
 
           <div class="timeline-preview">
-            <span>📅 起始時刻：<strong>{{ previewStartBanner }}</strong>（{{ selectedPeriodOption.label }} · {{ getSeason(formStartTime.month) }}季）</span>
-            <span>🕰️ 系統反推出生星歷：<strong>{{ formatStarYear(previewBirthYear) }}</strong>（真實年齡對 NPC 隱藏，僅供旁觀猜測）</span>
+            <span>{{ tm.startMomentPrefix }}<strong>{{ previewStartBanner }}</strong> ({{ translateCreationPeriod(selectedPeriodOption.key, locale) }} · {{ translateSeason(getSeason(formStartTime.month), locale) }})</span>
+            <span>{{ tm.birthStarPrefix }}<strong>{{ formatStarYear(previewBirthYear, locale) }}</strong>{{ tm.birthStarHiddenNote }}</span>
           </div>
         </fieldset>
 
         <!-- Whitelisted First-Impression Appearance -->
         <fieldset class="card-fieldset is-public">
-          <legend>👁️ 公開外觀白名單範本（NPC 第一眼肉眼可見，預設一般長相）</legend>
+          <legend>{{ tm.publicLegend }}</legend>
 
           <div class="field-group">
-            <span id="char-race-label" class="field-label-text">種族（點擊檢視外觀特徵與血脈說明）</span>
+            <span id="char-race-label" class="field-label-text">{{ tm.raceLabel }}</span>
             <div class="race-grid" role="radiogroup" aria-labelledby="char-race-label">
               <button
                 v-for="race in RACE_PROFILES"
@@ -350,7 +371,7 @@ onBeforeUnmount(() => {
                 :aria-checked="formVisibility.race === race.name"
                 @click="formVisibility.race = race.name"
               >
-                {{ race.name }}
+                {{ translateRaceInfo(race.name, locale).name }}
               </button>
             </div>
             <div class="race-info-card" aria-live="polite">
@@ -359,11 +380,11 @@ onBeforeUnmount(() => {
                 <span class="race-info-tag">{{ selectedRaceProfile.tagline }}</span>
               </div>
               <p class="race-info-row">
-                <span class="race-info-label">肉眼特徵</span>
+                <span class="race-info-label">{{ tm.visibleTraitsLabel }}</span>
                 <span>{{ selectedRaceProfile.visibleTraits }}</span>
               </p>
               <p class="race-info-row">
-                <span class="race-info-label">血脈背景</span>
+                <span class="race-info-label">{{ tm.loreHintLabel }}</span>
                 <span>{{ selectedRaceProfile.loreHint }}</span>
               </p>
             </div>
@@ -371,7 +392,7 @@ onBeforeUnmount(() => {
 
           <div class="three-col">
             <div class="field-group">
-              <label for="char-appearance-tpl">外貌風格</label>
+              <label for="char-appearance-tpl">{{ tm.appearanceStyleLabel }}</label>
               <select
                 id="char-appearance-tpl"
                 v-model="formVisibility.appearance_template"
@@ -379,29 +400,29 @@ onBeforeUnmount(() => {
                 @change="handleTemplateChange"
               >
                 <option v-for="tpl in APPEARANCE_TEMPLATES" :key="tpl.key" :value="tpl.key">
-                  {{ tpl.label }}
+                  {{ translateAppearanceLabel(tpl.key, locale) }}
                 </option>
               </select>
-              <span class="field-hint">{{ selectedAppearanceTemplate.notes }}</span>
+              <span class="field-hint">{{ translateAppearanceNotes(selectedAppearanceTemplate.key, locale) }}</span>
             </div>
 
             <div class="field-group">
-              <label for="char-gender">外顯性別</label>
+              <label for="char-gender">{{ tm.genderLabel }}</label>
               <select id="char-gender" v-model="formVisibility.gender" class="field-input">
-                <option v-for="g in GENDER_WHITELIST" :key="g" :value="g">{{ g }}</option>
+                <option v-for="g in GENDER_WHITELIST" :key="g" :value="g">{{ translateGender(g, locale) }}</option>
               </select>
             </div>
 
             <div class="field-group">
-              <label for="char-body-type">體形</label>
+              <label for="char-body-type">{{ tm.bodyTypeLabel }}</label>
               <select id="char-body-type" v-model="formVisibility.body_type" class="field-input">
-                <option v-for="b in BODY_TYPE_WHITELIST" :key="b" :value="b">{{ b }}</option>
+                <option v-for="b in BODY_TYPE_WHITELIST" :key="b" :value="b">{{ translateBodyType(b, locale) }}</option>
               </select>
             </div>
           </div>
 
           <div class="field-group">
-            <span class="field-label-text">外顯初始行裝（最多 5 項，NPC 肉眼可見）</span>
+            <span class="field-label-text">{{ tm.equipmentLabel }}</span>
             <div class="equip-grid">
               <button
                 v-for="eq in VISIBLE_EQUIPMENT_WHITELIST"
@@ -411,7 +432,7 @@ onBeforeUnmount(() => {
                 :class="{ selected: formVisibility.visible_equipment.includes(eq) }"
                 @click="toggleEquipment(eq)"
               >
-                {{ formVisibility.visible_equipment.includes(eq) ? '✓ ' : '+ ' }}{{ eq }}
+                {{ formVisibility.visible_equipment.includes(eq) ? '✓ ' : '+ ' }}{{ translateEquipment(eq, locale) }}
               </button>
             </div>
           </div>
@@ -419,9 +440,9 @@ onBeforeUnmount(() => {
       </div>
 
       <footer class="dialog-foot">
-        <button type="button" class="btn-cancel" @click="requestClose">取消</button>
+        <button type="button" class="btn-cancel" @click="requestClose">{{ tm.cancelBtn }}</button>
         <button type="submit" class="btn-save" :disabled="saving">
-          {{ saving ? '建立中…' : '建立角色並啟用' }}
+          {{ saving ? tm.creatingSubmitBtn : tm.createSubmitBtn }}
         </button>
       </footer>
     </form>
@@ -431,69 +452,69 @@ onBeforeUnmount(() => {
       <header class="dialog-head">
         <div>
           <h1 id="character-dialog-title" class="dialog-title">
-            🪪 冒險者身份卡詳情（唯讀・故事時間軸）
+            {{ tm.viewTitle }}
           </h1>
           <p class="dialog-subtitle">
-            所有名稱、能力、裝備與轉職紀錄皆由對話故事自然寫入並壓上星歷時間，系統採只增不刪原則保留完整履歷。
+            {{ tm.viewSubtitle }}
           </p>
         </div>
-        <button type="button" class="btn-close-icon" aria-label="關閉視窗" @click="requestClose">✕</button>
+        <button type="button" class="btn-close-icon" :aria-label="tm.closeAria" @click="requestClose">✕</button>
       </header>
 
       <div v-if="character" class="dialog-body">
         <div class="readonly-banner">
-          <span>🔒 此身份卡全面鎖死唯讀；灰色虛線項代表說詞矛盾或尚待證實的「懷疑」設定，劃線項代表「過往」經歷。</span>
+          <span>{{ tm.readonlyBanner }}</span>
         </div>
 
         <!-- Star Calendar Timeline Meta -->
         <section class="card-fieldset is-timeline">
           <div class="ro-title-row">
-            <strong class="ro-name">{{ character.name }}</strong>
-            <span class="ro-lock-badge">🔒 唯讀鎖定</span>
+            <strong class="ro-name">{{ translateCharacterName(character.name, locale) }}</strong>
+            <span class="ro-lock-badge">{{ tm.readonlyBadge }}</span>
           </div>
           <div class="ro-meta-grid">
             <div class="ro-stat">
-              <span class="ro-stat-label">當前星歷時間</span>
-              <strong>{{ formatStarTimeShort(character.current_star_time) }}</strong>
+              <span class="ro-stat-label">{{ tm.currentStarTimeLabel }}</span>
+              <strong>{{ formatStarTimeShort(character.current_star_time, locale) }}</strong>
             </div>
             <div class="ro-stat">
-              <span class="ro-stat-label">起始星歷時間</span>
-              <strong>{{ formatStarTimeShort(character.starting_star_time) }}</strong>
+              <span class="ro-stat-label">{{ tm.startStarTimeLabel }}</span>
+              <strong>{{ formatStarTimeShort(character.starting_star_time, locale) }}</strong>
             </div>
             <div class="ro-stat">
-              <span class="ro-stat-label">當前年齡 / 出生星歷</span>
-              <strong>{{ character.age ?? 20 }} 歲（{{ formatStarYear(character.birth_star_year ?? 1080) }}生）</strong>
+              <span class="ro-stat-label">{{ tm.ageAndBirthLabel }}</span>
+              <strong>{{ sm.yearsOld.replace('{age}', String(character.age ?? 20)) }} ({{ formatStarYear(character.birth_star_year ?? 1080, locale) }} {{ tm.bornSuffix }})</strong>
             </div>
           </div>
         </section>
 
         <!-- Public Visibility Profile -->
         <section class="card-fieldset is-public">
-          <h2 class="section-legend is-public">👁️ 公開外觀（在場 NPC 肉眼直接可見，不含未知姓名與真實年齡）</h2>
+          <h2 class="section-legend is-public">{{ tm.publicSectionTitle }}</h2>
 
           <div class="meta-grid">
             <div class="meta-box" :title="viewRaceProfile.visibleTraits">
-              <span class="meta-label">種族</span>
-              <strong>{{ character.visibility_profile.race || '人類' }}</strong>
+              <span class="meta-label">{{ tm.raceTitle }}</span>
+              <strong>{{ viewRaceProfile.name }}</strong>
               <span class="meta-sub">{{ viewRaceProfile.tagline }}</span>
             </div>
             <div class="meta-box">
-              <span class="meta-label">性別</span>
-              <strong>{{ character.visibility_profile.gender || '未指定' }}</strong>
+              <span class="meta-label">{{ tm.genderTitle }}</span>
+              <strong>{{ translateGender(character.visibility_profile.gender, locale) }}</strong>
             </div>
             <div class="meta-box">
-              <span class="meta-label">體形</span>
-              <strong>{{ character.visibility_profile.body_type || '一般體型' }}</strong>
+              <span class="meta-label">{{ tm.bodyTypeTitle }}</span>
+              <strong>{{ translateBodyType(character.visibility_profile.body_type, locale) }}</strong>
             </div>
           </div>
 
           <div class="field-group">
-            <span class="meta-label">外觀特徵</span>
-            <p class="readonly-text">{{ character.visibility_profile.appearance_notes || '一般長相' }}</p>
+            <span class="meta-label">{{ tm.appearanceTitle }}</span>
+            <p class="readonly-text">{{ translateAppearanceNotes(character.visibility_profile.appearance_template || character.visibility_profile.appearance_notes, locale) }}</p>
           </div>
 
           <div class="field-group">
-            <span class="meta-label">外顯裝備／持物</span>
+            <span class="meta-label">{{ tm.equipmentTitle }}</span>
             <ul v-if="character.visibility_profile.visible_equipment.length" class="timeline-list">
               <li
                 v-for="(entry, idx) in character.visibility_profile.visible_equipment"
@@ -503,9 +524,9 @@ onBeforeUnmount(() => {
                 :title="entryTooltip(entry)"
               >
                 <div class="entry-main">
-                  <span class="entry-val">{{ entry.value }}</span>
-                  <span v-if="entry.status === 'suspected'" class="status-pill is-suspected">疑似</span>
-                  <span v-else-if="entry.status === 'historical'" class="status-pill is-historical">過往</span>
+                  <span class="entry-val">{{ translateEquipment(entry.value, locale) }}</span>
+                  <span v-if="entry.status === 'suspected'" class="status-pill is-suspected">{{ sm.suspectedBadge }}</span>
+                  <span v-else-if="entry.status === 'historical'" class="status-pill is-historical">{{ sm.historicalBadge }}</span>
                 </div>
                 <div v-if="formatEntryTime(entry) || entry.note" class="entry-sub">
                   <time v-if="formatEntryTime(entry)">{{ formatEntryTime(entry) }}</time>
@@ -513,13 +534,13 @@ onBeforeUnmount(() => {
                 </div>
               </li>
             </ul>
-            <p v-else class="empty-hint">身上尚無顯眼裝備</p>
+            <p v-else class="empty-hint">{{ tm.noEquipmentHint }}</p>
           </div>
         </section>
 
         <!-- Private 5-Category Identity Card + Names -->
         <section class="card-fieldset is-private">
-          <h2 class="section-legend">🔒 隱藏設定與成長軌跡（只增不刪）</h2>
+          <h2 class="section-legend">{{ tm.privateSectionTitle }}</h2>
 
           <div v-for="sec in CARD_SECTIONS" :key="sec.key" class="field-group">
             <span class="meta-label">{{ sec.label }}</span>
@@ -532,9 +553,9 @@ onBeforeUnmount(() => {
                 :title="entryTooltip(entry)"
               >
                 <div class="entry-main">
-                  <span class="entry-val">{{ entry.value }}</span>
-                  <span v-if="entry.status === 'suspected'" class="status-pill is-suspected">疑似</span>
-                  <span v-else-if="entry.status === 'historical'" class="status-pill is-historical">過往</span>
+                  <span class="entry-val">{{ formatEntryValue(sec.key, entry.value) }}</span>
+                  <span v-if="entry.status === 'suspected'" class="status-pill is-suspected">{{ sm.suspectedBadge }}</span>
+                  <span v-else-if="entry.status === 'historical'" class="status-pill is-historical">{{ sm.historicalBadge }}</span>
                 </div>
                 <div v-if="formatEntryTime(entry) || entry.note" class="entry-sub">
                   <time v-if="formatEntryTime(entry)">{{ formatEntryTime(entry) }}</time>
@@ -546,12 +567,12 @@ onBeforeUnmount(() => {
           </div>
 
           <div class="field-group">
-            <span class="meta-label">5. 旅人小傳</span>
-            <p class="readonly-text">{{ character.identity_card.backstory || '（旅途才剛展開，在酒館對話中慢慢寫下你的故事吧）' }}</p>
+            <span class="meta-label">{{ tm.backstoryLabel }}</span>
+            <p class="readonly-text">{{ character.identity_card.backstory || tm.backstoryEmpty }}</p>
           </div>
 
           <div v-if="character.card_history?.length" class="ro-history-box">
-            <span class="ro-group-label">🕰️ 星歷異動軌跡（永不抹除）</span>
+            <span class="ro-group-label">{{ tm.historyLedgerLabel }}</span>
             <ul class="ro-history-list">
               <li
                 v-for="entry in character.card_history"
@@ -559,10 +580,10 @@ onBeforeUnmount(() => {
                 class="ro-history-item"
                 :class="{ 'is-suspected': entry.suspected }"
               >
-                <time class="ro-hist-time">{{ formatStarTimeShort(entry.star_time) }}</time>
-                <span class="ro-hist-field">{{ entry.field }}</span>
-                <span class="ro-hist-val">{{ entry.value }}</span>
-                <span v-if="entry.suspected" class="suspected-badge">懷疑／未確認</span>
+                <time class="ro-hist-time">{{ formatStarTimeShort(entry.star_time, locale) }}</time>
+                <span class="ro-hist-field">{{ translateCardField(entry.field, locale) }}</span>
+                <span class="ro-hist-val">{{ formatEntryValue(entry.field, entry.value) }}</span>
+                <span v-if="entry.suspected" class="suspected-badge">{{ tm.suspectedUnconfirmed }}</span>
               </li>
             </ul>
           </div>
@@ -570,7 +591,7 @@ onBeforeUnmount(() => {
       </div>
 
       <footer class="dialog-foot">
-        <button type="button" class="btn-save" @click="requestClose">關閉檢視</button>
+        <button type="button" class="btn-save" @click="requestClose">{{ tm.closeViewBtn }}</button>
       </footer>
     </div>
   </dialog>

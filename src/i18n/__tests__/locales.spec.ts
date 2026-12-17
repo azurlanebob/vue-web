@@ -7,6 +7,8 @@ import {
   detectBrowserLocale,
   matchLocaleTag,
 } from '@/i18n/locales'
+import { TAVERN_MESSAGES } from '@/i18n/tavernMessages'
+import { DEFAULT_CALENDARS, formatLocalCalendarYear, formatStarYear } from '@/utils/starCalendar'
 
 describe('11-locale dictionary and browser detection', () => {
   it('supports exactly the 11 canonical Storing locales with en as default', () => {
@@ -84,5 +86,26 @@ describe('11-locale dictionary and browser detection', () => {
     expect(detectBrowserLocale(['ar-SA', 'th-TH'])).toBe('en')
     expect(detectBrowserLocale([])).toBe('en')
     expect(detectBrowserLocale(null)).toBe('en')
+  })
+
+  it('provides immersive jargon-free tavern copy and non-negative Star Calendar labels for all 11 locales', () => {
+    const orion = DEFAULT_CALENDARS[1]
+    for (const locale of SUPPORTED_LOCALES) {
+      const tm = TAVERN_MESSAGES[locale]
+      expect(tm.header.subtitle).toBeTruthy()
+      expect(tm.sidebar.identityCardHeading).toBeTruthy()
+      expect(tm.chat.sendBtn).toBeTruthy()
+      expect(tm.chat.showOriginal).toBeTruthy()
+      expect(tm.chat.showTranslated).toBeTruthy()
+      expect(tm.modal.createSubmitBtn).toBeTruthy()
+
+      const combined = JSON.stringify(tm)
+      expect(combined).not.toMatch(/offset|append-only|scene\.update|WebSocket|WSS|JSON|HTTP|\bEnum\b|VITE_|鎖定創角/i)
+
+      const preStar = formatStarYear(-400, locale)
+      const preOrion = formatLocalCalendarYear(900, orion, locale)
+      expect(preStar).not.toContain('-400')
+      expect(preOrion).not.toContain('-100')
+    }
   })
 })

@@ -21,6 +21,7 @@ function mockNavigatorLanguage(languages: string[]) {
 
 describe('LoginGateView hero lockup, 11-locale detection, and immersive copy', () => {
   beforeEach(() => {
+    localStorage.clear()
     pushMock.mockReset()
     vi.unstubAllEnvs()
     delete window.google
@@ -116,5 +117,36 @@ describe('LoginGateView hero lockup, 11-locale detection, and immersive copy', (
     const errorBanner = wrapper.find('[role="alert"]')
     expect(errorBanner.exists()).toBe(true)
     expect(errorBanner.text()).not.toContain('VITE_GOOGLE_CLIENT_ID')
+  })
+
+  it('allows manual language switching on login gate and persists choice', async () => {
+    mockNavigatorLanguage(['en-US'])
+    const renderButtonMock = vi.fn()
+    window.google = {
+      accounts: {
+        id: {
+          initialize: vi.fn(),
+          renderButton: renderButtonMock,
+          disableAutoSelect: vi.fn(),
+        },
+      },
+    }
+    vi.stubEnv('VITE_GOOGLE_CLIENT_ID', '123456-test.apps.googleusercontent.com')
+
+    const wrapper = mount(LoginGateView)
+    await flushPromises()
+
+    expect(wrapper.find('#guild-title').text()).toBe("Adventurers' Guild")
+
+    await wrapper.find('#gate-locale-select').setValue('ko')
+    await flushPromises()
+
+    expect(document.documentElement.lang).toBe('ko')
+    expect(localStorage.getItem('storing_locale')).toBe('ko')
+    expect(wrapper.find('#guild-title').text()).toBe('모험가 길드')
+    expect(renderButtonMock).toHaveBeenLastCalledWith(
+      expect.any(HTMLElement),
+      expect.objectContaining({ locale: 'ko' }),
+    )
   })
 })
