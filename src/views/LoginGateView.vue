@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { useLocale } from '@/composables/useLocale'
 import type { SupportedLocale } from '@/i18n/locales'
+import { formatFrontendVersionLabel } from '@/utils/appVersion'
 
 const router = useRouter()
 const { loginWithGoogleCredential } = useAuth()
@@ -14,6 +15,7 @@ syncDetectedLocale()
 const googleBtnContainer = ref<HTMLElement | null>(null)
 const errorMessage = ref<string | null>(null)
 const isSdkReady = ref(false)
+const frontendVersionLabel = formatFrontendVersionLabel()
 
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined
 
@@ -104,6 +106,7 @@ onMounted(() => {
     <div class="ember-glow ember-right" aria-hidden="true"></div>
 
     <div class="gate-locale-bar">
+      <span class="gate-version" :title="frontendVersionLabel">{{ frontendVersionLabel }}</span>
       <label for="gate-locale-select" class="visually-hidden">{{ tavernMessages.localeSelectorLabel }}</label>
       <select
         id="gate-locale-select"
@@ -233,6 +236,20 @@ onMounted(() => {
   top: 1rem;
   right: 1.25rem;
   z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.gate-version {
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  color: rgba(236, 224, 200, 0.65);
+  padding: 0.25rem 0.55rem;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 168, 86, 0.24);
+  background: rgba(16, 13, 22, 0.72);
+  backdrop-filter: blur(8px);
 }
 
 .gate-locale-select {

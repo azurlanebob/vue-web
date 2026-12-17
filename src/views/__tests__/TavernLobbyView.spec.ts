@@ -279,4 +279,40 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     await nextTick()
     expect(wrapper.text()).toContain('ようこそ、旅人さん。')
   })
+
+  it('displays frontend and backend service versions from build metadata and /healthz', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes(':8083') || url.includes('ws-uat') || url.includes('/healthz')) {
+          if (url.includes('api-uat') || url.includes(':8080')) {
+            return { ok: true, json: async () => ({ status: 'ok', version: 'v0.4.2' }) }
+          }
+          return {
+            ok: true,
+            json: async () => ({
+              status: 'ok',
+              version: 'v0.4.1',
+              llm: { active_provider: 'groq', active_model: 'qwen/qwen3.8-27b', fallback_active: false, chain: [] },
+            }),
+          }
+        }
+        return { ok: true, json: async () => ({ data: [], calendars: [] }) }
+      }),
+    )
+
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('.brand-version').text().length).toBeGreaterThan(0)
+    expect(wrapper.find('.service-version-bar').text()).toContain('go-chat v0.4.1')
+    expect(wrapper.find('.service-version-bar').text()).toContain('api v0.4.2')
+  })
 })
