@@ -25,10 +25,12 @@ import {
 } from '@/i18n/gameTerms'
 import {
   normalizeRoomNpcs,
+  resolveNpcAvatarAtTimestamp,
   TAVERN_NPCS,
   type CardEntryStatus,
   type ChatMessageItem,
   type LLMStatusSnapshot,
+  type NpcAvatar,
   type NpcCharacterKnowledge,
   type NpcProfile,
   type SceneSnapshot,
@@ -45,6 +47,7 @@ import {
   formatStarTimeBanner,
   formatStarTimeShort,
   normalizeStarTime,
+  toStarTimestamp,
 } from '@/utils/starCalendar'
 
 const router = useRouter()
@@ -87,6 +90,11 @@ const scene = ref<SceneSnapshot>({
   calendar_year_offset: -1000,
 })
 const activeNpcs = ref<NpcProfile[]>([...TAVERN_NPCS])
+const npcAvatarTimelineById = ref<Record<string, NpcAvatar[]>>({
+  'npc-innkeeper': TAVERN_NPCS[0]?.avatars ?? [],
+  'npc-knight': TAVERN_NPCS[1]?.avatars ?? [],
+})
+const brokenAvatarUrls = ref<Record<string, boolean>>({})
 const locationHistory = ref<string[]>(['港邊酒館'])
 const chapterNotice = ref<string | null>(null)
 let chapterTimer: number | null = null
@@ -161,6 +169,13 @@ let noticeTimer: number | null = null
 const activeStarTime = computed<StarTime>(() =>
   normalizeStarTime(scene.value.star_time ?? activeCharacter.value?.current_star_time ?? DEFAULT_STAR_TIME),
 )
+
+const activeStarTimestamp = computed<number>(() => {
+  if (typeof scene.value.star_timestamp === 'number' && scene.value.star_timestamp > 0) {
+    return scene.value.star_timestamp
+  }
+  return toStarTimestamp(activeStarTime.value)
+})
 
 const activeCalendarConfig = computed(
   () => calendars.value.find((c) => c.id === selectedCalendarId.value) ?? calendars.value[0] ?? null,
@@ -342,11 +357,42 @@ function showChapterNotice(message: string): void {
   }, 6000)
 }
 
-function getNpcAvatar(senderId: string): string | null {
+function markAvatarBroken(url?: string | null): void {
+  if (!url) return
+  brokenAvatarUrls.value = { ...brokenAvatarUrls.value, [url]: true }
+}
+
+function usableAvatarUrl(url?: string | null): string | null {
+  if (!url) return null
+  return brokenAvatarUrls.value[url] ? null : url
+}
+
+function getNpcSidebarAvatar(npc: NpcProfile): string | null {
+  const timeline = npcAvatarTimelineById.value[npc.id] ?? npc.avatars
+  const resolved = resolveNpcAvatarAtTimestamp(timeline, activeStarTimestamp.value, npc.avatar)
+  return usableAvatarUrl(resolved)
+}
+
+function getNpcAvatar(senderId: string, msg?: ChatMessageItem): string | null {
+  const msgTs =
+    msg?.star_timestamp && msg.star_timestamp > 0
+      ? msg.star_timestamp
+      : msg?.scene_snapshot?.star_timestamp && msg.scene_snapshot.star_timestamp > 0
+        ? msg.scene_snapshot.star_timestamp
+        : undefined
+  const timeline = npcAvatarTimelineById.value[senderId] ?? activeNpcs.value.find((n) => n.id === senderId)?.avatars
+  if (timeline && timeline.length > 0) {
+    const cap = msgTs !== undefined ? Math.min(msgTs, activeStarTimestamp.value) : activeStarTimestamp.value
+    const resolved = resolveNpcAvatarAtTimestamp(timeline, cap, msg?.sender_avatar_url)
+    if (resolved) return usableAvatarUrl(resolved)
+  }
+  if (msg?.sender_avatar_url) {
+    return usableAvatarUrl(msg.sender_avatar_url)
+  }
   const fromActive = activeNpcs.value.find((n) => n.id === senderId)?.avatar
-  if (fromActive) return fromActive
+  if (fromActive) return usableAvatarUrl(fromActive)
   const fromKnown = TAVERN_NPCS.find((n) => n.id === senderId)?.avatar
-  return fromKnown ?? null
+  return usableAvatarUrl(fromKnown ?? null)
 }
 
 function connectWebSocket(roomId: string): void {
@@ -361,7 +407,10 @@ function connectWebSocket(roomId: string): void {
   }
 
   wsStatus.value = 'connecting'
-  const wsUrl = `${wsBaseUrl.replace(/\/$/, '')}/ws/${encodeURIComponent(roomId)}?locale=${encodeURIComponent(locale.value)}`
+  const charQuery = activeCharacter.value?.id
+    ? `&character_id=${encodeURIComponent(activeCharacter.value.id)}`
+    : ''
+  const wsUrl = `${wsBaseUrl.replace(/\/$/, '')}/ws/${encodeURIComponent(roomId)}?locale=${encodeURIComponent(locale.value)}${charQuery}`
   const ws = new WebSocket(wsUrl)
   socket = ws
 
@@ -426,7 +475,20 @@ function handleWsEvent(evt: WSEventPayload): void {
         }
       }
       if (Array.isArray(evt.npcs)) {
-        activeNpcs.value = normalizeRoomNpcs(evt.npcs)
+        const normalized = normalizeRoomNpcs(evt.npcs)
+        const nextTimeline: Record<string, NpcAvatar[]> = { ...npcAvatarTimelineById.value }
+        const viewerTs = activeStarTimestamp.value
+        for (const n of normalized) {
+          if (Array.isArray(n.avatars)) {
+            const safeAvatars = n.avatars.filter((av) => av.effective_star_timestamp <= viewerTs)
+            nextTimeline[n.id] = safeAvatars
+            const resolved = resolveNpcAvatarAtTimestamp(safeAvatars, viewerTs, n.avatar)
+            n.avatar = resolved ?? ''
+            n.avatars = safeAvatars
+          }
+        }
+        npcAvatarTimelineById.value = nextTimeline
+        activeNpcs.value = normalized
       }
       if (Array.isArray(evt.location_history) && evt.location_history.length > 0) {
         locationHistory.value = evt.location_history
@@ -439,6 +501,52 @@ function handleWsEvent(evt: WSEventPayload): void {
       if (evt.type === 'scene.updated' && evt.scene?.location && evt.scene.location !== prevLocation) {
         showChapterNotice(`${m.value.chat.chapterEnteredPrefix}${displayLocation(evt.scene.location, evt.scene.location_translations)}`)
       }
+      break
+    }
+
+    case 'npc.avatar.updated': {
+      const npcId = evt.npc_id || evt.sender_id
+      const av = evt.avatar
+      const effTs = av?.effective_star_timestamp ?? evt.effective_star_timestamp ?? 0
+      const imageUrl = av?.image_url || evt.avatar_url
+      if (!npcId || !imageUrl) break
+      if (activeStarTimestamp.value > 0 && effTs > activeStarTimestamp.value) {
+        break
+      }
+      const entry: NpcAvatar = av ?? {
+        id: `${npcId}-${effTs}`,
+        npc_id: npcId,
+        effective_star_timestamp: effTs,
+        image_url: imageUrl,
+        trigger_reason: 'initial_spawn',
+      }
+      const prevList = npcAvatarTimelineById.value[npcId] ?? []
+      const merged = prevList.some((item) => item.id === entry.id)
+        ? prevList
+        : [...prevList, entry].sort(
+            (a, b) => a.effective_star_timestamp - b.effective_star_timestamp || a.id.localeCompare(b.id),
+          )
+      npcAvatarTimelineById.value = {
+        ...npcAvatarTimelineById.value,
+        [npcId]: merged,
+      }
+      activeNpcs.value = activeNpcs.value.map((npc) => {
+        if (npc.id !== npcId) return npc
+        const nextUrl = resolveNpcAvatarAtTimestamp(merged, activeStarTimestamp.value, imageUrl) ?? imageUrl
+        return { ...npc, avatar: nextUrl, avatars: merged }
+      })
+      messages.value = messages.value.map((mItem) => {
+        if (mItem.sender_type !== 'npc' || mItem.sender_id !== npcId) return mItem
+        const msgTs = mItem.star_timestamp || mItem.scene_snapshot?.star_timestamp || 0
+        if (msgTs >= effTs || !mItem.sender_avatar_url) {
+          const cap = msgTs > 0 ? Math.min(msgTs, activeStarTimestamp.value) : activeStarTimestamp.value
+          const nextUrl = resolveNpcAvatarAtTimestamp(merged, cap, mItem.sender_avatar_url)
+          if (nextUrl) {
+            return { ...mItem, sender_avatar_url: nextUrl }
+          }
+        }
+        return mItem
+      })
       break
     }
 
@@ -458,6 +566,8 @@ function handleWsEvent(evt: WSEventPayload): void {
           sender_type: evt.sender_type ?? 'user',
           sender_id: evt.sender_id ?? 'player',
           sender_name: evt.sender_name ?? translateCharacterName('無名旅人', locale.value),
+          sender_avatar_url: evt.sender_avatar_url ?? null,
+          star_timestamp: evt.star_timestamp ?? evt.scene?.star_timestamp,
           content: evt.content,
           source_locale: evt.source_locale,
           original_content: evt.original_content,
@@ -480,6 +590,8 @@ function handleWsEvent(evt: WSEventPayload): void {
         sender_type: evt.sender_type ?? 'npc',
         sender_id: evt.sender_id ?? 'npc',
         sender_name: evt.sender_name ?? 'NPC',
+        sender_avatar_url: evt.sender_avatar_url ?? null,
+        star_timestamp: evt.star_timestamp ?? evt.scene?.star_timestamp,
         content: '',
         source_locale: evt.source_locale ?? 'en',
         scene_snapshot: evt.scene ?? null,
@@ -531,6 +643,8 @@ function handleWsEvent(evt: WSEventPayload): void {
       const target = messages.value.find((mItem) => mItem.id === evt.message_id)
       if (target) {
         target.content = evt.content ?? target.content
+        target.sender_avatar_url = evt.sender_avatar_url ?? target.sender_avatar_url
+        target.star_timestamp = evt.star_timestamp ?? target.star_timestamp
         target.source_locale = evt.source_locale ?? target.source_locale
         target.original_content = evt.original_content ?? target.original_content
         target.canonical_content = evt.canonical_content ?? target.canonical_content
@@ -664,8 +778,9 @@ async function fetchHistory(): Promise<void> {
   const base = selectedEngine.value === 'go' ? wsBaseUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:') : apiBaseUrl
   const started = performance.now()
   try {
+    const viewerTs = activeStarTimestamp.value > 0 ? `&viewer_star_timestamp=${activeStarTimestamp.value}` : ''
     const res = await fetch(
-      `${base.replace(/\/$/, '')}/v1/rooms/${encodeURIComponent(currentRoomId.value)}/messages?limit=30&locale=${encodeURIComponent(locale.value)}`,
+      `${base.replace(/\/$/, '')}/v1/rooms/${encodeURIComponent(currentRoomId.value)}/messages?limit=30&locale=${encodeURIComponent(locale.value)}${viewerTs}`,
       {
         headers: { Accept: 'application/json' },
       },
@@ -983,7 +1098,13 @@ onBeforeUnmount(() => {
               :class="{ speaking: activeSpeakerId === npc.id, passive: npc.isEngaged === false }"
             >
               <div class="npc-main-row">
-                <img v-if="npc.avatar" :src="npc.avatar" :alt="localizedNpc(npc).name" class="npc-avatar" />
+                <img
+                  v-if="getNpcSidebarAvatar(npc)"
+                  :src="getNpcSidebarAvatar(npc)!"
+                  :alt="localizedNpc(npc).name"
+                  class="npc-avatar"
+                  @error="markAvatarBroken(getNpcSidebarAvatar(npc))"
+                />
                 <div v-else class="npc-avatar npc-avatar-monogram" :style="{ borderColor: npc.badgeColor }">
                   {{ localizedNpc(npc).name.slice(0, 1) }}
                 </div>
@@ -994,9 +1115,8 @@ onBeforeUnmount(() => {
                     <span v-else-if="npc.mobility === 'companion'" class="npc-role-pill is-companion">{{ m.sidebar.companionBadge }}</span>
                     <span v-else-if="npc.isEngaged === false" class="npc-role-pill is-passive">{{ m.sidebar.passiveBadge }}</span>
                   </div>
-                  <span class="npc-tags">{{ localizedNpc(npc).race }} · {{ localizedNpc(npc).rpgClass }}</span>
-                  <span v-if="npc.personalityHint" class="npc-personality">{{ npc.personalityHint }}</span>
-                  <p class="npc-bio">{{ localizedNpc(npc).bio }}</p>
+                  <span class="npc-tags">{{ localizedNpc(npc).race }}</span>
+                  <p v-if="localizedNpc(npc).bio" class="npc-bio">{{ localizedNpc(npc).bio }}</p>
                 </div>
               </div>
 
@@ -1123,11 +1243,17 @@ onBeforeUnmount(() => {
 
             <!-- NPC Character Card -->
             <article v-else class="msg-row is-npc">
-              <img v-if="getNpcAvatar(msg.sender_id)" :src="getNpcAvatar(msg.sender_id)!" :alt="msg.sender_name" class="msg-avatar" />
+              <img
+                v-if="getNpcAvatar(msg.sender_id, msg)"
+                :src="getNpcAvatar(msg.sender_id, msg)!"
+                :alt="msg.sender_name"
+                class="msg-avatar"
+                @error="markAvatarBroken(getNpcAvatar(msg.sender_id, msg))"
+              />
               <div v-else class="msg-avatar npc-avatar-monogram">{{ msg.sender_name.slice(0, 1) }}</div>
               <div class="bubble npc-bubble">
                 <div class="bubble-header">
-                  <span>{{ translateNpcInfo(msg.sender_id, { name: msg.sender_name, rpgClass: '', bio: '' }, locale).name }}</span>
+                  <span>{{ translateNpcInfo(msg.sender_id, { name: msg.sender_name, bio: '' }, locale).name }}</span>
                   <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
                   <span v-if="msg.llm_model" class="msg-model-tag" :class="{ fallback: msg.llm_fallback }">
                     {{ msg.llm_fallback ? m.chat.fallbackTag : '' }}{{ msg.llm_provider }} · {{ msg.llm_model }}

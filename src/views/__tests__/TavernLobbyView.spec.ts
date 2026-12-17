@@ -315,4 +315,166 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.find('.service-version-bar').text()).toContain('go-chat v0.4.1')
     expect(wrapper.find('.service-version-bar').text()).toContain('api v0.4.2')
   })
+
+  it('hides non-visible NPC metadata in sidebar, updates placeholder on npc.avatar.updated, and enforces Star Calendar causality on bubbles', async () => {
+    const t1 = 570241110 // Star Year 1100-01-01 18:30
+    const t2 = 570242550 // Next day
+    const tFuture = 570299999
+
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    const ws = MockWebSocket.instances[0]
+    expect(ws).toBeTruthy()
+
+    // Emit scene.snapshot at T2 with:
+    // - npc-knight having T1 sword avatar & T2 shield avatar
+    // - dynamic NPC (silver-haired elf) initially with no avatar yet (monogram)
+    // - hidden fields injected in raw payload to verify frontend strips them
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      scene: {
+        location: '港邊酒館',
+        weather: '晴朗微風',
+        time_of_day: '黃昏',
+        atmosphere: '溫暖熱鬧',
+        star_time: { year: 1100, month: 1, day: 2, hour: 18, minute: 30 },
+        star_timestamp: t2,
+      },
+      npcs: [
+        {
+          id: 'npc-knight',
+          name: '流浪劍士・雷恩',
+          race: '半精靈',
+          rpg_class: '隱藏符文劍士',
+          persona_prompt: '不能曝光的內心獨白',
+          personality_profile: { suspicion_level: 85, traits: ['高度戒備'] },
+          appearance_summary: '身披深藍旅袍的半精靈',
+          mobility: 'companion',
+          is_active: true,
+          is_engaged: true,
+          avatar_url: 'https://cdn.azurlane.uk/npcs/npc-knight/t2_shield.png',
+          avatars: [
+            {
+              id: '01AVT1',
+              npc_id: 'npc-knight',
+              effective_star_timestamp: t1,
+              image_url: 'https://cdn.azurlane.uk/npcs/npc-knight/t1_sword.png',
+              trigger_reason: 'equipment_changed',
+            },
+            {
+              id: '01AVT2',
+              npc_id: 'npc-knight',
+              effective_star_timestamp: t2,
+              image_url: 'https://cdn.azurlane.uk/npcs/npc-knight/t2_shield.png',
+              trigger_reason: 'equipment_changed',
+            },
+          ],
+        },
+        {
+          id: 'npc-dyn-elf',
+          name: '角落的銀髮女精靈',
+          race: '精靈',
+          rpg_class: '秘密刺客',
+          persona_prompt: '王室暗殺者',
+          appearance_summary: '獨自品茶的銀髮女精靈',
+          mobility: 'anchored',
+          is_active: true,
+          is_engaged: false,
+          avatar_url: '',
+          avatars: [],
+        },
+      ],
+    })
+
+    // Historical message at T1 and newer message at T2
+    ws.emitServerEvent({
+      type: 'message.created',
+      room_id: 'tavern-1',
+      message_id: 'msg-knight-t1',
+      sender_type: 'npc',
+      sender_id: 'npc-knight',
+      sender_name: '流浪劍士・雷恩',
+      content: '今天我拿著長劍。',
+      star_timestamp: t1,
+    })
+    ws.emitServerEvent({
+      type: 'message.created',
+      room_id: 'tavern-1',
+      message_id: 'msg-knight-t2',
+      sender_type: 'npc',
+      sender_id: 'npc-knight',
+      sender_name: '流浪劍士・雷恩',
+      content: '隔天我換成鐵盾了。',
+      star_timestamp: t2,
+    })
+    await nextTick()
+
+    // Sidebar must NOT leak hidden attributes
+    const sidebarText = wrapper.find('.npc-list').text()
+    expect(sidebarText).not.toContain('隱藏符文劍士')
+    expect(sidebarText).not.toContain('秘密刺客')
+    expect(sidebarText).not.toContain('戒備度 85')
+    expect(sidebarText).not.toContain('王室暗殺者')
+    expect(sidebarText).not.toContain('不能曝光的內心獨白')
+    expect(sidebarText).toContain('獨自品茶的銀髮女精靈')
+
+    // Dynamic elf initially shows monogram placeholder before Workers AI finishes
+    const npcCards = wrapper.findAll('.npc-card')
+    expect(npcCards).toHaveLength(2)
+    expect(npcCards[1]!.find('.npc-avatar-monogram').exists()).toBe(true)
+
+    // Chat bubbles: T1 bubble keeps sword portrait, T2 bubble shows shield portrait
+    const msgAvatars = wrapper.findAll('.msg-row.is-npc img.msg-avatar')
+    expect(msgAvatars).toHaveLength(2)
+    expect(msgAvatars[0]!.attributes('src')).toBe('https://cdn.azurlane.uk/npcs/npc-knight/t1_sword.png')
+    expect(msgAvatars[1]!.attributes('src')).toBe('https://cdn.azurlane.uk/npcs/npc-knight/t2_shield.png')
+
+    // Receive npc.avatar.updated for dynamic elf -> monogram seamlessly upgrades to R2 image
+    ws.emitServerEvent({
+      type: 'npc.avatar.updated',
+      room_id: 'tavern-1',
+      npc_id: 'npc-dyn-elf',
+      effective_star_timestamp: t2,
+      avatar_url: 'https://cdn.azurlane.uk/npcs/npc-dyn-elf/initial.png',
+      avatar: {
+        id: '01AVELF1',
+        npc_id: 'npc-dyn-elf',
+        effective_star_timestamp: t2,
+        image_url: 'https://cdn.azurlane.uk/npcs/npc-dyn-elf/initial.png',
+        trigger_reason: 'initial_spawn',
+      },
+    })
+    await nextTick()
+    expect(wrapper.findAll('.npc-card')[1]!.find('img.npc-avatar').attributes('src')).toBe(
+      'https://cdn.azurlane.uk/npcs/npc-dyn-elf/initial.png',
+    )
+
+    // Future npc.avatar.updated (> activeStarTimestamp) must be ignored (no future spoiler)
+    ws.emitServerEvent({
+      type: 'npc.avatar.updated',
+      room_id: 'tavern-1',
+      npc_id: 'npc-knight',
+      effective_star_timestamp: tFuture,
+      avatar_url: 'https://cdn.azurlane.uk/npcs/npc-knight/future_spoiler.png',
+      avatar: {
+        id: '01AVFUT',
+        npc_id: 'npc-knight',
+        effective_star_timestamp: tFuture,
+        image_url: 'https://cdn.azurlane.uk/npcs/npc-knight/future_spoiler.png',
+        trigger_reason: 'appearance_changed',
+      },
+    })
+    await nextTick()
+    expect(wrapper.findAll('.npc-card')[0]!.find('img.npc-avatar').attributes('src')).toBe(
+      'https://cdn.azurlane.uk/npcs/npc-knight/t2_shield.png',
+    )
+  })
 })

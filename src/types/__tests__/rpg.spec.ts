@@ -3,6 +3,7 @@ import {
   normalizeCardEntries,
   normalizePlayerCharacter,
   normalizeRoomNpcs,
+  resolveNpcAvatarAtTimestamp,
   type PlayerCharacter,
 } from '@/types/rpg'
 
@@ -104,7 +105,9 @@ describe('rpg normalizers', () => {
         id: 'npc-dyn-farmer-1',
         name: '年輕的農夫',
         race: '人類',
-        rpg_class: '農夫',
+        rpg_class: '隱藏刺客',
+        persona_prompt: '其實是刺客公會暗樁',
+        life_goal: '秘密任務',
         appearance_summary: '戴著草帽的年輕農夫，與同伴在田邊勞作',
         mobility: 'anchored',
         home_location: '新農場',
@@ -115,16 +118,43 @@ describe('rpg normalizers', () => {
           traits: ['樸實'],
         },
       },
-    ])
+    ] as unknown[])
 
     expect(npcs).toHaveLength(2)
     expect(npcs[0].id).toBe('npc-knight')
     expect(npcs[0].mobility).toBe('companion')
-    expect(npcs[0].avatar).toBe('/assets/npc-knight.jpg')
+    expect(npcs[0].avatar).toBe('https://cdn.azurlane.uk/npcs/npc-knight/0_initial.jpg')
 
     expect(npcs[1].id).toBe('npc-dyn-farmer-1')
     expect(npcs[1].mobility).toBe('anchored')
     expect(npcs[1].isEngaged).toBe(false)
-    expect(npcs[1].personalityHint).toBe('樸實 · 戒備度 35')
+    expect(npcs[1].bio).toBe('戴著草帽的年輕農夫，與同伴在田邊勞作')
+    // Non-visible fields must not leak onto normalized sidebar NPC objects
+    expect((npcs[1] as unknown as Record<string, unknown>).personalityHint).toBeUndefined()
+    expect((npcs[1] as unknown as Record<string, unknown>).rpgClass).toBeUndefined()
+    expect((npcs[1] as unknown as Record<string, unknown>).lifeGoal).toBeUndefined()
+  })
+
+  it('resolves NPC avatar timeline strictly by effective_star_timestamp <= target timestamp', () => {
+    const timeline = [
+      {
+        id: '01AV01',
+        npc_id: 'npc-knight',
+        effective_star_timestamp: 1000,
+        image_url: 'https://cdn.azurlane.uk/npcs/npc-knight/1000_sword.png',
+        trigger_reason: 'equipment_changed',
+      },
+      {
+        id: '01AV02',
+        npc_id: 'npc-knight',
+        effective_star_timestamp: 2000,
+        image_url: 'https://cdn.azurlane.uk/npcs/npc-knight/2000_shield.png',
+        trigger_reason: 'equipment_changed',
+      },
+    ]
+
+    expect(resolveNpcAvatarAtTimestamp(timeline, 500)).toBeNull()
+    expect(resolveNpcAvatarAtTimestamp(timeline, 1500)).toBe('https://cdn.azurlane.uk/npcs/npc-knight/1000_sword.png')
+    expect(resolveNpcAvatarAtTimestamp(timeline, 2500)).toBe('https://cdn.azurlane.uk/npcs/npc-knight/2000_shield.png')
   })
 })
