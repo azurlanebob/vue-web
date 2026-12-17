@@ -1,4 +1,4 @@
-name: CI Type-Check & Build
+name: CI Type-Check, Test & Build
 
 on:
   push:
@@ -6,9 +6,16 @@ on:
   pull_request:
     branches: [ main ]
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: write
+
 jobs:
   test:
-    name: TypeScript Type-Check
+    name: TypeScript Type-Check & Vitest Unit Tests
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
@@ -26,13 +33,18 @@ jobs:
       - name: Run vue-tsc
         run: npm run type-check
 
+      - name: Run Vitest Unit Tests
+        run: npm test
+
   build:
-    name: Build Production SPA Bundle
+    name: Build Production SPA Bundle & SemVer Release
     needs: test
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Node 22
         uses: actions/setup-node@v4
@@ -45,3 +57,45 @@ jobs:
 
       - name: Build SPA
         run: npm run build
+
+      - name: Tag SemVer & Create GitHub Release (main only)
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          EXISTING_TAG="$(git tag --points-at HEAD 'v[0-9]*.[0-9]*.[0-9]*' | sort -V | tail -n 1 || true)"
+          if [ -n "$EXISTING_TAG" ]; then
+            echo "HEAD already tagged as $EXISTING_TAG"
+            exit 0
+          fi
+
+          LAST_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1 || true)"
+          if [ -z "$LAST_TAG" ]; then
+            NEXT_TAG="v0.1.0"
+          else
+            VER="${LAST_TAG#v}"
+            IFS='.' read -r MAJOR MINOR PATCH <<< "$VER"
+            COMMITS="$(git log "${LAST_TAG}..HEAD" --format="%s%n%b")"
+
+            if printf '%s\n' "$COMMITS" | grep -Eq '(^BREAKING CHANGE:|^[a-z]+(\([^)]+\))?!:)'; then
+              MAJOR=$((MAJOR + 1))
+              MINOR=0
+              PATCH=0
+            elif printf '%s\n' "$COMMITS" | grep -Eq '^feat(\([^)]+\))?:'; then
+              MINOR=$((MINOR + 1))
+              PATCH=0
+            else
+              PATCH=$((PATCH + 1))
+            fi
+            NEXT_TAG="v${MAJOR}.${MINOR}.${PATCH}"
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$NEXT_TAG" -m "Release $NEXT_TAG"
+          git push origin "$NEXT_TAG"
+          if ! gh release view "$NEXT_TAG" >/dev/null 2>&1; then
+            gh release create "$NEXT_TAG" --generate-notes --title "$NEXT_TAG"
+          fi
+          echo "Tagged and released $NEXT_TAG"

@@ -1,0 +1,117 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
+import CharacterCardModal from '@/components/CharacterCardModal.vue'
+import type { PlayerCharacter } from '@/types/rpg'
+
+describe('CharacterCardModal', () => {
+  beforeEach(() => {
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+        this.setAttribute('open', '')
+      })
+    }
+    if (!HTMLDialogElement.prototype.close) {
+      HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+        this.removeAttribute('open')
+      })
+    }
+  })
+
+  it('enforces locked nameless traveler, unlimited age preview, max-5 equipment cap, and emits create payload', async () => {
+    const wrapper = mount(CharacterCardModal, {
+      props: {
+        open: true,
+        mode: 'create',
+        character: null,
+        saving: false,
+      },
+    })
+
+    // Character name must never be manually editable during creation
+    expect(wrapper.text()).toContain('無名旅人')
+    expect(wrapper.find('input[name="name"]').exists()).toBe(false)
+
+    // Unlimited age updates birth Star Year preview (1100 - 350 = 750)
+    const ageInput = wrapper.find('#char-age')
+    await ageInput.setValue('350')
+    expect(wrapper.text()).toContain('星歷 750 年')
+
+    // Click all 6 equipment chips; whitelist cap must enforce max 5
+    const chips = wrapper.findAll('.equip-chip')
+    expect(chips.length).toBe(6)
+    for (const chip of chips) {
+      await chip.trigger('click')
+    }
+    expect(wrapper.findAll('.equip-chip.selected')).toHaveLength(5)
+
+    await wrapper.find('form').trigger('submit')
+    const emitted = wrapper.emitted('create')
+    expect(emitted).toBeTruthy()
+    const payload = emitted![0][0]
+    expect(payload.age).toBe(350)
+    expect(payload.starting_star_time.year).toBe(1100)
+    expect(payload.visibility_profile.appearance_template).toBe('ordinary')
+    expect(payload.visibility_profile.visible_equipment).toHaveLength(5)
+  })
+
+  it('renders 100% read-only view mode with suspected/historical badges and Star Calendar history', () => {
+    const character: PlayerCharacter = {
+      id: 'char-ro-1',
+      user_sub: 'sub-1',
+      name: '無名旅人',
+      is_active: true,
+      age: 24,
+      birth_star_year: 1076,
+      starting_star_time: { year: 1100, month: 1, day: 1, hour: 18, minute: 30 },
+      current_star_time: { year: 1100, month: 4, day: 12, hour: 9, minute: 15 },
+      visibility_profile: {
+        race: '精靈',
+        gender: '女性',
+        body_type: '纖細',
+        appearance_template: 'mysterious_hooded',
+        appearance_notes: '身披深色兜帽斗篷，神態低調難測',
+        visible_equipment: [{ value: '木製旅杖', status: 'confirmed' }],
+      },
+      identity_card: {
+        names: [],
+        origins: [
+          { value: '旅人', status: 'confirmed' },
+          { value: '星詠塔逃亡者', status: 'suspected', note: '口供前後矛盾' },
+        ],
+        titles: [{ value: '舊港守夜人', status: 'historical' }],
+        skills: [],
+        passives: [],
+        items: [],
+        backstory: '曾在暴風夜抵達星錨港',
+      },
+      card_history: [
+        {
+          id: 'h-1',
+          field: 'origins',
+          value: '星詠塔逃亡者',
+          star_time: { year: 1100, month: 4, day: 12, hour: 9, minute: 15 },
+          star_timestamp: 570428555,
+          suspected: true,
+          source: 'story',
+        },
+      ],
+    }
+
+    const wrapper = mount(CharacterCardModal, {
+      props: {
+        open: true,
+        mode: 'view',
+        character,
+        saving: false,
+      },
+    })
+
+    // Strictly zero editable form inputs in read-only sheet
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+    expect(wrapper.text()).toContain('唯讀鎖定')
+    expect(wrapper.text()).toContain('星詠塔逃亡者')
+    expect(wrapper.text()).toContain('疑似')
+    expect(wrapper.text()).toContain('過往')
+    expect(wrapper.text()).toContain('星歷 1100 年 4 月 12 日 09:15')
+  })
+})
