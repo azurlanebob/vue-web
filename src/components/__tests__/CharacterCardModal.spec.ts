@@ -31,6 +31,18 @@ describe('CharacterCardModal', () => {
     expect(wrapper.text()).toContain('無名旅人')
     expect(wrapper.find('input[name="name"]').exists()).toBe(false)
 
+    // Creation time stops at Day + broad time period (早上/中午/下午/晚上), no hour/minute inputs
+    expect(wrapper.find('#start-hour').exists()).toBe(false)
+    expect(wrapper.find('#start-minute').exists()).toBe(false)
+    const periodSelect = wrapper.find('#start-period')
+    expect(periodSelect.exists()).toBe(true)
+    expect(periodSelect.findAll('option').map((o) => o.text())).toEqual(['早上', '中午', '下午', '晚上'])
+
+    await wrapper.find('#start-month').setValue('3')
+    await wrapper.find('#start-day').setValue('15')
+    await periodSelect.setValue('afternoon')
+    expect(wrapper.text()).toContain('星歷 1100 年 3 月 15 日 下午（春）')
+
     // Unlimited age updates birth Star Year preview (1100 - 350 = 750)
     const ageInput = wrapper.find('#char-age')
     await ageInput.setValue('350')
@@ -49,7 +61,8 @@ describe('CharacterCardModal', () => {
     expect(emitted).toBeTruthy()
     const payload = emitted![0][0]
     expect(payload.age).toBe(350)
-    expect(payload.starting_star_time.year).toBe(1100)
+    expect(payload.time_period).toBe('afternoon')
+    expect(payload.starting_star_time).toEqual({ year: 1100, month: 3, day: 15, hour: 15, minute: 0 })
     expect(payload.visibility_profile.appearance_template).toBe('ordinary')
     expect(payload.visibility_profile.visible_equipment).toHaveLength(5)
   })

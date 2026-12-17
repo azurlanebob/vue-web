@@ -1,4 +1,4 @@
-import type { CalendarConfig, StarTime } from '@/types/rpg'
+import type { CalendarConfig, CreationTimePeriod, CreationTimePeriodOption, StarTime } from '@/types/rpg'
 
 export const DEFAULT_STAR_TIME: StarTime = {
   year: 1100,
@@ -6,6 +6,17 @@ export const DEFAULT_STAR_TIME: StarTime = {
   day: 1,
   hour: 18,
   minute: 30,
+}
+
+export const CREATION_TIME_PERIODS: CreationTimePeriodOption[] = [
+  { key: 'morning', label: '早上', hour: 8, minute: 0 },
+  { key: 'noon', label: '中午', hour: 12, minute: 0 },
+  { key: 'afternoon', label: '下午', hour: 15, minute: 0 },
+  { key: 'evening', label: '晚上', hour: 20, minute: 0 },
+]
+
+export function getCreationTimePeriodOption(period: CreationTimePeriod): CreationTimePeriodOption {
+  return CREATION_TIME_PERIODS.find((p) => p.key === period) ?? CREATION_TIME_PERIODS[0]
 }
 
 export const DEFAULT_CALENDARS: CalendarConfig[] = [
@@ -140,6 +151,23 @@ export function formatStarTimeBanner(
   const base = `${formatStarYear(n.year)} ${n.month} 月 ${n.day} 日 ${pad2(n.hour)}:${pad2(n.minute)}（${season}）`
   if (calendar && calendar.year_offset !== 0 && calendar.era_label) {
     return `${base} · ${formatLocalCalendarYear(n.year, calendar)}`
+  }
+  return base
+}
+
+export function formatStarTimePeriodBanner(
+  st: Pick<StarTime, 'year' | 'month' | 'day'>,
+  period: CreationTimePeriod,
+  calendar?: CalendarConfig | null,
+): string {
+  const safeYear = Math.max(1, Math.floor(st.year || DEFAULT_STAR_TIME.year))
+  const safeMonth = Math.max(1, Math.min(12, Math.floor(st.month || DEFAULT_STAR_TIME.month)))
+  const safeDay = Math.max(1, Math.min(30, Math.floor(st.day || DEFAULT_STAR_TIME.day)))
+  const season = getSeason(safeMonth)
+  const periodOpt = getCreationTimePeriodOption(period)
+  const base = `${formatStarYear(safeYear)} ${safeMonth} 月 ${safeDay} 日 ${periodOpt.label}（${season}）`
+  if (calendar && calendar.year_offset !== 0 && calendar.era_label) {
+    return `${base} · ${formatLocalCalendarYear(safeYear, calendar)}`
   }
   return base
 }
