@@ -2,11 +2,19 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import CharacterCardModal from '@/components/CharacterCardModal.vue'
+import CharacterChatPane from '@/components/CharacterChatPane.vue'
 import { useAuth } from '@/composables/useAuth'
 import { useCharacters } from '@/composables/useCharacters'
+import {
+  DEFAULT_SESSION_KEY,
+  isSessionTurnBusy,
+  useCharacterSessions,
+  type CharacterChatSession,
+} from '@/composables/useCharacterSessions'
 import { useLocale } from '@/composables/useLocale'
 import type { SupportedLocale } from '@/i18n/locales'
 import { formatFrontendVersionLabel } from '@/utils/appVersion'
+import { fetchRoomMessagesWithFailover, type HotPathFetchStats } from '@/utils/hotPathRouter'
 import {
   translateAppearanceNotes,
   translateAtmosphere,
@@ -39,7 +47,6 @@ import {
   type NpcProfile,
   type SceneSnapshot,
   type StarTime,
-  type TimeAdvanceConfirmation,
   type VisibilityProfile,
   type WSEventPayload,
 } from '@/types/rpg'
@@ -78,10 +85,23 @@ const {
   previewAdvancedCharacter,
   createCharacter,
   activateCharacter,
-  syncActiveCharacterStarTime,
+  syncCharacterStarTime,
+  knowledgeForCharacter,
   applyCharacterCardUpdated,
   applyAssetsUpdated,
 } = useCharacters()
+const {
+  sessions,
+  openTabIds,
+  mountedTabIds,
+  activeSessionKey,
+  activeSession,
+  subscribedCharacterIds,
+  getOrCreateSession,
+  openAndActivateTab,
+  migrateDefaultSessionToCharacter,
+  closeTab,
+} = useCharacterSessions()
 
 const wsBaseUrl = (import.meta.env.VITE_WS_BASE_URL as string) || 'wss://ws-uat.azurlane.uk'
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string) || 'https://api-uat.azurlane.uk'
@@ -91,93 +111,123 @@ const TIMES = ['清晨', '正午', '黃昏', '深夜']
 
 const currentRoomId = ref('tavern-1')
 const wsStatus = ref<'connecting' | 'connected' | 'disconnected'>('connecting')
-const scene = ref<SceneSnapshot>({
-  location: '港邊酒館',
-  weather: '晴朗微風',
-  time_of_day: '黃昏',
-  atmosphere: '溫暖熱鬧',
-  star_time: { ...DEFAULT_STAR_TIME },
-  season: '冬',
-  calendar_id: 'orion',
-  calendar_name: '奧瑞恩曆',
-  calendar_year_offset: -1000,
-})
-const activeNpcs = ref<NpcProfile[]>([...TAVERN_NPCS])
-const npcAvatarTimelineById = ref<Record<string, NpcAvatar[]>>({
-  'npc-innkeeper': TAVERN_NPCS[0]?.avatars ?? [],
-  'npc-knight': TAVERN_NPCS[1]?.avatars ?? [],
-})
 const brokenAvatarUrls = ref<Record<string, boolean>>({})
-const locationHistory = ref<string[]>(['港邊酒館'])
-const chapterNotice = ref<string | null>(null)
-let chapterTimer: number | null = null
 const selectedCalendarId = ref<string>('orion')
-const pendingTimeConfirmation = ref<TimeAdvanceConfirmation | null>(null)
-const messages = ref<ChatMessageItem[]>([])
-const activeSpeakerId = ref<string | null>(null)
-const draftMessage = ref('')
 const customLocation = ref('')
-const chatScrollRef = ref<HTMLElement | null>(null)
 const chatFormRef = ref<HTMLFormElement | null>(null)
+const characterDrawerOpen = ref(false)
+const characterSearchQuery = ref('')
+const chatPaneRefs = ref<Record<string, InstanceType<typeof CharacterChatPane> | null>>({})
 
-// Turn busy guard, waiting card animation, and 200s failsafe unlock (BOB-20)
+const scene = computed(() => activeSession.value.scene)
+const activeNpcs = computed(() => activeSession.value.npcs)
+const locationHistory = computed(() => activeSession.value.locationHistory)
+const activeSpeakerId = computed(() => activeSession.value.activeSpeakerId)
+const draftMessage = computed({
+  get: () => activeSession.value.draftText,
+  set: (val: string) => {
+    activeSession.value.draftText = val
+  },
+})
+
+const filteredDrawerCharacters = computed(() => {
+  const q = characterSearchQuery.value.trim().toLowerCase()
+  if (!q) return characters.value
+  return characters.value.filter((char) => {
+    const localizedName = translateCharacterName(char.name, locale.value).toLowerCase()
+    const rawName = (char.name || '').toLowerCase()
+    const race = translateRaceInfo(char.visibility_profile.race || '人類', locale.value, worldRaces.value).name.toLowerCase()
+    const yearStr = String(char.current_star_time?.year ?? char.starting_star_time?.year ?? '')
+    return localizedName.includes(q) || rawName.includes(q) || race.includes(q) || yearStr.includes(q)
+  })
+})
+
+function setChatPaneRef(charId: string, el: unknown): void {
+  if (el) {
+    chatPaneRefs.value[charId] = el as InstanceType<typeof CharacterChatPane>
+  } else {
+    delete chatPaneRefs.value[charId]
+  }
+}
+
+function sessionStarTimestamp(session: CharacterChatSession): number {
+  if (typeof session.scene.star_timestamp === 'number' && session.scene.star_timestamp > 0) {
+    return session.scene.star_timestamp
+  }
+  const char = characters.value.find((c) => c.id === session.characterId)
+  if (char?.current_star_timestamp && char.current_star_timestamp > 0) {
+    return char.current_star_timestamp
+  }
+  return toStarTimestamp(normalizeStarTime(session.scene.star_time ?? char?.current_star_time ?? DEFAULT_STAR_TIME))
+}
+
+// Per-character turn busy guard, waiting card animation, and 200s failsafe unlock (BOB-20)
 const TURN_BUSY_FAILSAFE_MS = 200_000
 const TURN_WAIT_LONG_MS = 8_000
-const turnBusy = ref(false)
-const turnPhase = ref<'idle' | 'thinking' | 'waiting_gpu'>('idle')
-const turnWaitingLong = ref(false)
-const hasStreamedInTurn = ref(false)
-let turnLongTimer: number | null = null
-let turnFailsafeTimer: number | null = null
+const turnLongTimers: Record<string, number> = {}
+const turnFailsafeTimers: Record<string, number> = {}
+const chapterTimers: Record<string, number> = {}
 
-const isTurnBusy = computed(
-  () => turnBusy.value || activeSpeakerId.value !== null || messages.value.some((mItem) => mItem.streaming),
-)
-const showTurnWaitingCard = computed(
-  () => turnBusy.value && !hasStreamedInTurn.value && !pendingTimeConfirmation.value,
-)
+const isTurnBusy = computed(() => isSessionTurnBusy(activeSession.value))
 
-function clearTurnBusy(): void {
-  if (turnLongTimer !== null) {
-    window.clearTimeout(turnLongTimer)
-    turnLongTimer = null
+function clearTurnBusyFor(charId: string): void {
+  if (turnLongTimers[charId] !== undefined) {
+    window.clearTimeout(turnLongTimers[charId])
+    delete turnLongTimers[charId]
   }
-  if (turnFailsafeTimer !== null) {
-    window.clearTimeout(turnFailsafeTimer)
-    turnFailsafeTimer = null
+  if (turnFailsafeTimers[charId] !== undefined) {
+    window.clearTimeout(turnFailsafeTimers[charId])
+    delete turnFailsafeTimers[charId]
   }
-  turnBusy.value = false
-  turnPhase.value = 'idle'
-  turnWaitingLong.value = false
-  hasStreamedInTurn.value = false
+  const session = sessions.value[charId]
+  if (!session) return
+  session.turnBusy = false
+  session.turnPhase = 'idle'
+  session.turnWaitingLong = false
+  session.hasStreamedInTurn = false
 }
 
-function beginTurnBusy(phase: 'thinking' | 'waiting_gpu' = 'thinking'): void {
-  turnBusy.value = true
-  turnPhase.value = phase
-  turnWaitingLong.value = phase === 'waiting_gpu'
-  hasStreamedInTurn.value = false
-  if (turnLongTimer !== null) {
-    window.clearTimeout(turnLongTimer)
+function clearAllTurnBusy(): void {
+  for (const key of Object.keys(sessions.value)) {
+    const s = sessions.value[key]
+    if (s) {
+      s.activeSpeakerId = null
+    }
+    clearTurnBusyFor(key)
   }
-  turnLongTimer = window.setTimeout(() => {
-    if (turnBusy.value) {
-      turnWaitingLong.value = true
+}
+
+function beginTurnBusyFor(charId: string, phase: 'thinking' | 'waiting_gpu' = 'thinking'): void {
+  const session = getOrCreateSession(charId)
+  session.turnBusy = true
+  session.turnPhase = phase
+  session.turnWaitingLong = phase === 'waiting_gpu'
+  session.hasStreamedInTurn = false
+  if (turnLongTimers[charId] !== undefined) {
+    window.clearTimeout(turnLongTimers[charId])
+  }
+  turnLongTimers[charId] = window.setTimeout(() => {
+    const target = sessions.value[charId]
+    if (target?.turnBusy) {
+      target.turnWaitingLong = true
     }
   }, TURN_WAIT_LONG_MS)
-  if (turnFailsafeTimer !== null) {
-    window.clearTimeout(turnFailsafeTimer)
+  if (turnFailsafeTimers[charId] !== undefined) {
+    window.clearTimeout(turnFailsafeTimers[charId])
   }
-  turnFailsafeTimer = window.setTimeout(() => {
-    clearTurnBusy()
+  turnFailsafeTimers[charId] = window.setTimeout(() => {
+    clearTurnBusyFor(charId)
   }, TURN_BUSY_FAILSAFE_MS)
-  scrollToBottom()
+  if (charId === activeSessionKey.value) {
+    scrollToBottom()
+  }
 }
 
-// Dual-engine history loader status
-const selectedEngine = ref<'go' | 'laravel-swoole'>('go')
-const historyStats = ref<{ engine: string; cacheHit: boolean; ms: number; count: number } | null>(null)
-const loadingHistory = ref(false)
+// Hidden ?debug=1 developer telemetry for weighted hot-path dual-engine routing
+const isDebugMode = computed(
+  () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('debug') === '1',
+)
+const lastHotPathStats = ref<HotPathFetchStats | null>(null)
 
 // Live LLM provider, fallback chain & service versions synced via /healthz & WebSocket events
 const llmStatus = ref<LLMStatusSnapshot | null>(null)
@@ -261,21 +311,6 @@ function toggleOriginalMessage(messageId: string): void {
   }
 }
 
-function canToggleOriginal(msg: ChatMessageItem): boolean {
-  if (msg.streaming) return false
-  if (msg.is_translated) return true
-  if (msg.original_content && msg.original_content !== msg.content) return true
-  if (msg.canonical_content && msg.canonical_content !== msg.content) return true
-  return false
-}
-
-function displayedMessageContent(msg: ChatMessageItem): string {
-  if (showOriginalById.value[msg.id]) {
-    return msg.original_content || msg.canonical_content || msg.content
-  }
-  return msg.content
-}
-
 function displayLocation(loc?: string | null, translations?: Record<string, string> | null): string {
   return translateLocationDisplay(loc, locale.value, translations ?? scene.value.location_translations)
 }
@@ -341,9 +376,30 @@ function handleCreateNewTraveler(): void {
 
 function syncCharacterToSocket(characterId: string): void {
   if (!characterId || !socket || socket.readyState !== WebSocket.OPEN) return
+  if (!subscribedCharacterIds.value.has(characterId)) {
+    subscribedCharacterIds.value.add(characterId)
+    socket.send(
+      JSON.stringify({
+        type: 'character.subscribe',
+        character_id: characterId,
+      }),
+    )
+  }
   socket.send(
     JSON.stringify({
       type: 'character.sync',
+      character_id: characterId,
+    }),
+  )
+}
+
+function subscribeCharacterOnSocket(characterId: string): void {
+  if (!characterId || !socket || socket.readyState !== WebSocket.OPEN) return
+  if (subscribedCharacterIds.value.has(characterId)) return
+  subscribedCharacterIds.value.add(characterId)
+  socket.send(
+    JSON.stringify({
+      type: 'character.subscribe',
       character_id: characterId,
     }),
   )
@@ -391,7 +447,9 @@ async function handleCreateCard(payload: {
     cardModalOpen.value = false
     advancedPreview.value = null
     advancedPreviewError.value = null
+    openAndActivateTab(created.id, created.current_star_time)
     syncCharacterToSocket(created.id)
+    void ensureInitialHistoryLoaded(created.id)
     showCardNotice(m.value.sidebar.newTravelerCreatedNotice)
   }
 }
@@ -406,12 +464,29 @@ function showCardNotice(message: string): void {
   }, 6000)
 }
 
-async function handleSwitchCharacter(event: Event): Promise<void> {
-  if (isTurnBusy.value) return
+function switchToCharacter(characterId: string): void {
+  if (!characterId) return
+  const targetChar = characters.value.find((c) => c.id === characterId)
+  openAndActivateTab(characterId, targetChar?.current_star_time)
+  characterDrawerOpen.value = false
+  void activateCharacter(characterId)
+  syncCharacterToSocket(characterId)
+  void ensureInitialHistoryLoaded(characterId)
+}
+
+function handleSwitchCharacter(event: Event): void {
   const select = event.target as HTMLSelectElement
   if (select.value) {
-    await activateCharacter(select.value)
-    syncCharacterToSocket(select.value)
+    switchToCharacter(select.value)
+  }
+}
+
+function handleCloseTab(characterId: string): void {
+  const nextId = closeTab(characterId)
+  if (nextId && nextId !== DEFAULT_SESSION_KEY) {
+    void activateCharacter(nextId)
+    syncCharacterToSocket(nextId)
+    void ensureInitialHistoryLoaded(nextId)
   }
 }
 
@@ -442,13 +517,6 @@ function formatLearnedAt(input?: NpcCharacterKnowledge | string | null): string 
   })
 }
 
-function formatMessageStarTime(msg: ChatMessageItem): string {
-  if (msg.scene_snapshot?.star_time) {
-    return formatStarTimeShort(msg.scene_snapshot.star_time, locale.value)
-  }
-  return ''
-}
-
 const weatherThemeClass = computed(() => {
   const w = scene.value.weather
   if (w.includes('暴雨') || w.includes('雷')) return 'weather-storm'
@@ -456,21 +524,23 @@ const weatherThemeClass = computed(() => {
   return 'weather-warm'
 })
 
-function scrollToBottom(): void {
+function scrollToBottom(charId: string = activeSessionKey.value): void {
   void nextTick(() => {
-    if (chatScrollRef.value) {
-      chatScrollRef.value.scrollTop = chatScrollRef.value.scrollHeight
-    }
+    chatPaneRefs.value[charId]?.scrollToBottom()
   })
 }
 
-function showChapterNotice(message: string): void {
-  chapterNotice.value = message
-  if (chapterTimer !== null) {
-    window.clearTimeout(chapterTimer)
+function showChapterNoticeFor(charId: string, message: string): void {
+  const session = getOrCreateSession(charId)
+  session.chapterNotice = message
+  if (chapterTimers[charId] !== undefined) {
+    window.clearTimeout(chapterTimers[charId])
   }
-  chapterTimer = window.setTimeout(() => {
-    chapterNotice.value = null
+  chapterTimers[charId] = window.setTimeout(() => {
+    const target = sessions.value[charId]
+    if (target) {
+      target.chapterNotice = null
+    }
   }, 6000)
 }
 
@@ -485,28 +555,29 @@ function usableAvatarUrl(url?: string | null): string | null {
 }
 
 function getNpcSidebarAvatar(npc: NpcProfile): string | null {
-  const timeline = npcAvatarTimelineById.value[npc.id] ?? npc.avatars
+  const timeline = activeSession.value.npcAvatarTimelineById[npc.id] ?? npc.avatars
   const resolved = resolveNpcAvatarAtTimestamp(timeline, activeStarTimestamp.value, npc.avatar)
   return usableAvatarUrl(resolved)
 }
 
-function getNpcAvatar(senderId: string, msg?: ChatMessageItem): string | null {
+function getNpcAvatarForSession(session: CharacterChatSession, senderId: string, msg?: ChatMessageItem): string | null {
+  const viewerTs = sessionStarTimestamp(session)
   const msgTs =
     msg?.star_timestamp && msg.star_timestamp > 0
       ? msg.star_timestamp
       : msg?.scene_snapshot?.star_timestamp && msg.scene_snapshot.star_timestamp > 0
         ? msg.scene_snapshot.star_timestamp
         : undefined
-  const timeline = npcAvatarTimelineById.value[senderId] ?? activeNpcs.value.find((n) => n.id === senderId)?.avatars
+  const timeline = session.npcAvatarTimelineById[senderId] ?? session.npcs.find((n) => n.id === senderId)?.avatars
   if (timeline && timeline.length > 0) {
-    const cap = msgTs !== undefined ? Math.min(msgTs, activeStarTimestamp.value) : activeStarTimestamp.value
+    const cap = msgTs !== undefined ? Math.min(msgTs, viewerTs) : viewerTs
     const resolved = resolveNpcAvatarAtTimestamp(timeline, cap, msg?.sender_avatar_url)
     if (resolved) return usableAvatarUrl(resolved)
   }
   if (msg?.sender_avatar_url) {
     return usableAvatarUrl(msg.sender_avatar_url)
   }
-  const fromActive = activeNpcs.value.find((n) => n.id === senderId)?.avatar
+  const fromActive = session.npcs.find((n) => n.id === senderId)?.avatar
   if (fromActive) return usableAvatarUrl(fromActive)
   const fromKnown = TAVERN_NPCS.find((n) => n.id === senderId)?.avatar
   return usableAvatarUrl(fromKnown ?? null)
@@ -524,6 +595,7 @@ function connectWebSocket(roomId: string): void {
   }
 
   wsStatus.value = 'connecting'
+  subscribedCharacterIds.value = new Set()
   const charQuery = activeCharacter.value?.id
     ? `&character_id=${encodeURIComponent(activeCharacter.value.id)}`
     : ''
@@ -534,16 +606,24 @@ function connectWebSocket(roomId: string): void {
   ws.onopen = () => {
     wsStatus.value = 'connected'
     ws.send(JSON.stringify({ type: 'session.locale', locale: locale.value }))
+    for (const tabId of openTabIds.value) {
+      if (tabId && tabId !== DEFAULT_SESSION_KEY) {
+        subscribeCharacterOnSocket(tabId)
+      }
+    }
     if (activeCharacter.value?.id) {
       syncCharacterToSocket(activeCharacter.value.id)
     }
-    const pendingIds = messages.value.filter((item) => item.translation_pending).map((item) => item.id)
+    const pendingIds = Object.values(sessions.value)
+      .flatMap((s) => s.messages)
+      .filter((item) => item.translation_pending)
+      .map((item) => item.id)
     if (pendingIds.length > 0) {
       ws.send(
         JSON.stringify({
           type: 'messages.translate',
           locale: locale.value,
-          message_ids: pendingIds,
+          message_ids: [...new Set(pendingIds)],
         }),
       )
     }
@@ -560,8 +640,8 @@ function connectWebSocket(roomId: string): void {
 
   ws.onclose = () => {
     wsStatus.value = 'disconnected'
-    activeSpeakerId.value = null
-    clearTurnBusy()
+    subscribedCharacterIds.value = new Set()
+    clearAllTurnBusy()
     if (socket === ws) {
       reconnectTimer = window.setTimeout(() => {
         connectWebSocket(currentRoomId.value)
@@ -579,23 +659,26 @@ function handleWsEvent(evt: WSEventPayload): void {
     llmStatus.value = evt.llm
   }
 
+  const targetCharId = evt.character_id || activeSessionKey.value || DEFAULT_SESSION_KEY
+
   switch (evt.type) {
     case 'scene.snapshot':
     case 'scene.updated': {
-      const prevLocation = scene.value.location
+      const session = getOrCreateSession(targetCharId)
+      const prevLocation = session.scene.location
       if (evt.scene) {
-        scene.value = { ...scene.value, ...evt.scene }
+        session.scene = { ...session.scene, ...evt.scene }
         if (evt.scene.calendar_id && !selectedCalendarId.value) {
           selectedCalendarId.value = evt.scene.calendar_id
         }
-        if (evt.scene.star_time) {
-          syncActiveCharacterStarTime(evt.scene.star_time)
+        if (evt.scene.star_time && targetCharId !== DEFAULT_SESSION_KEY) {
+          syncCharacterStarTime(targetCharId, evt.scene.star_time)
         }
       }
       if (Array.isArray(evt.npcs)) {
         const normalized = normalizeRoomNpcs(evt.npcs)
-        const nextTimeline: Record<string, NpcAvatar[]> = { ...npcAvatarTimelineById.value }
-        const viewerTs = activeStarTimestamp.value
+        const nextTimeline: Record<string, NpcAvatar[]> = { ...session.npcAvatarTimelineById }
+        const viewerTs = sessionStarTimestamp(session)
         for (const n of normalized) {
           if (Array.isArray(n.avatars)) {
             const safeAvatars = n.avatars.filter((av) => av.effective_star_timestamp <= viewerTs)
@@ -605,19 +688,22 @@ function handleWsEvent(evt: WSEventPayload): void {
             n.avatars = safeAvatars
           }
         }
-        npcAvatarTimelineById.value = nextTimeline
-        activeNpcs.value = normalized
+        session.npcAvatarTimelineById = nextTimeline
+        session.npcs = normalized
       }
       if (Array.isArray(evt.location_history) && evt.location_history.length > 0) {
-        locationHistory.value = evt.location_history
+        session.locationHistory = evt.location_history
       } else if (evt.scene?.location) {
-        const last = locationHistory.value[locationHistory.value.length - 1]
+        const last = session.locationHistory[session.locationHistory.length - 1]
         if (last !== evt.scene.location) {
-          locationHistory.value = [...locationHistory.value, evt.scene.location].slice(-20)
+          session.locationHistory = [...session.locationHistory, evt.scene.location].slice(-20)
         }
       }
       if (evt.type === 'scene.updated' && evt.scene?.location && evt.scene.location !== prevLocation) {
-        showChapterNotice(`${m.value.chat.chapterEnteredPrefix}${displayLocation(evt.scene.location, evt.scene.location_translations)}`)
+        showChapterNoticeFor(
+          targetCharId,
+          `${m.value.chat.chapterEnteredPrefix}${displayLocation(evt.scene.location, evt.scene.location_translations)}`,
+        )
       }
       break
     }
@@ -627,15 +713,20 @@ function handleWsEvent(evt: WSEventPayload): void {
       const imageUrl = evt.location_visual?.image_url || evt.image_url
       const locId = evt.location_visual?.location_id || evt.location_id
       if (!imageUrl) break
-      if (activeStarTimestamp.value > 0 && effTs > activeStarTimestamp.value) {
-        break
-      }
-      if (!scene.value.location_id || !locId || scene.value.location_id === locId) {
-        scene.value = {
-          ...scene.value,
-          location_id: locId || scene.value.location_id,
-          location_visual_url: imageUrl,
-          location_status: evt.location_visual?.status || scene.value.location_status,
+
+      const targetKeys = evt.character_id ? [evt.character_id] : Object.keys(sessions.value)
+      for (const key of targetKeys) {
+        const session = sessions.value[key]
+        if (!session) continue
+        const viewerTs = sessionStarTimestamp(session)
+        if (viewerTs > 0 && effTs > viewerTs) continue
+        if (!session.scene.location_id || !locId || session.scene.location_id === locId) {
+          session.scene = {
+            ...session.scene,
+            location_id: locId || session.scene.location_id,
+            location_visual_url: imageUrl,
+            location_status: evt.location_visual?.status || session.scene.location_status,
+          }
         }
       }
       break
@@ -647,9 +738,7 @@ function handleWsEvent(evt: WSEventPayload): void {
       const effTs = av?.effective_star_timestamp ?? evt.effective_star_timestamp ?? 0
       const imageUrl = av?.image_url || evt.avatar_url
       if (!npcId || !imageUrl) break
-      if (activeStarTimestamp.value > 0 && effTs > activeStarTimestamp.value) {
-        break
-      }
+
       const entry: NpcAvatar = av ?? {
         id: `${npcId}-${effTs}`,
         npc_id: npcId,
@@ -657,54 +746,61 @@ function handleWsEvent(evt: WSEventPayload): void {
         image_url: imageUrl,
         trigger_reason: 'initial_spawn',
       }
-      const prevList = npcAvatarTimelineById.value[npcId] ?? []
-      const merged = prevList.some((item) => item.id === entry.id)
-        ? prevList
-        : [...prevList, entry].sort(
-            (a, b) => a.effective_star_timestamp - b.effective_star_timestamp || a.id.localeCompare(b.id),
-          )
-      npcAvatarTimelineById.value = {
-        ...npcAvatarTimelineById.value,
-        [npcId]: merged,
-      }
-      activeNpcs.value = activeNpcs.value.map((npc) => {
-        if (npc.id !== npcId) return npc
-        const nextUrl = resolveNpcAvatarAtTimestamp(merged, activeStarTimestamp.value, imageUrl) ?? imageUrl
-        return { ...npc, avatar: nextUrl, avatars: merged }
-      })
-      messages.value = messages.value.map((mItem) => {
-        if (mItem.sender_type !== 'npc' || mItem.sender_id !== npcId) return mItem
-        const msgTs = mItem.star_timestamp || mItem.scene_snapshot?.star_timestamp || 0
-        if (msgTs >= effTs || !mItem.sender_avatar_url) {
-          const cap = msgTs > 0 ? Math.min(msgTs, activeStarTimestamp.value) : activeStarTimestamp.value
-          const nextUrl = resolveNpcAvatarAtTimestamp(merged, cap, mItem.sender_avatar_url)
-          if (nextUrl) {
-            return { ...mItem, sender_avatar_url: nextUrl }
-          }
+
+      const targetKeys = evt.character_id ? [evt.character_id] : Object.keys(sessions.value)
+      for (const key of targetKeys) {
+        const session = sessions.value[key]
+        if (!session) continue
+        const viewerTs = sessionStarTimestamp(session)
+        if (viewerTs > 0 && effTs > viewerTs) continue
+
+        const prevList = session.npcAvatarTimelineById[npcId] ?? []
+        const merged = prevList.some((item) => item.id === entry.id)
+          ? prevList
+          : [...prevList, entry].sort(
+              (a, b) => a.effective_star_timestamp - b.effective_star_timestamp || a.id.localeCompare(b.id),
+            )
+        session.npcAvatarTimelineById = {
+          ...session.npcAvatarTimelineById,
+          [npcId]: merged,
         }
-        return mItem
-      })
+        session.npcs = session.npcs.map((npc) => {
+          if (npc.id !== npcId) return npc
+          const nextUrl = resolveNpcAvatarAtTimestamp(merged, viewerTs, imageUrl) ?? imageUrl
+          return { ...npc, avatar: nextUrl, avatars: merged }
+        })
+        session.messages = session.messages.map((mItem) => {
+          if (mItem.sender_type !== 'npc' || mItem.sender_id !== npcId) return mItem
+          const msgTs = mItem.star_timestamp || mItem.scene_snapshot?.star_timestamp || 0
+          if (msgTs >= effTs || !mItem.sender_avatar_url) {
+            const cap = msgTs > 0 ? Math.min(msgTs, viewerTs) : viewerTs
+            const nextUrl = resolveNpcAvatarAtTimestamp(merged, cap, mItem.sender_avatar_url)
+            if (nextUrl) {
+              return { ...mItem, sender_avatar_url: nextUrl }
+            }
+          }
+          return mItem
+        })
+      }
       break
     }
 
     case 'turn.status': {
-      if (evt.character_id && activeCharacterId.value && evt.character_id !== activeCharacterId.value) {
-        break
-      }
+      const session = getOrCreateSession(targetCharId)
       if (evt.turn_state === 'idle') {
-        clearTurnBusy()
+        clearTurnBusyFor(targetCharId)
       } else if (evt.turn_state === 'waiting_gpu') {
-        if (!turnBusy.value) {
-          beginTurnBusy('waiting_gpu')
+        if (!session.turnBusy) {
+          beginTurnBusyFor(targetCharId, 'waiting_gpu')
         } else {
-          turnPhase.value = 'waiting_gpu'
-          turnWaitingLong.value = true
+          session.turnPhase = 'waiting_gpu'
+          session.turnWaitingLong = true
         }
       } else if (evt.turn_state === 'thinking') {
-        if (!turnBusy.value) {
-          beginTurnBusy('thinking')
+        if (!session.turnBusy) {
+          beginTurnBusyFor(targetCharId, 'thinking')
         } else {
-          turnPhase.value = 'thinking'
+          session.turnPhase = 'thinking'
         }
       }
       break
@@ -712,16 +808,20 @@ function handleWsEvent(evt: WSEventPayload): void {
 
     case 'time.advance.confirm_required':
       if (evt.time_confirmation) {
-        pendingTimeConfirmation.value = evt.time_confirmation
-        clearTurnBusy()
-        scrollToBottom()
+        const session = getOrCreateSession(targetCharId)
+        session.pendingTimeConfirmation = evt.time_confirmation
+        clearTurnBusyFor(targetCharId)
+        if (targetCharId === activeSessionKey.value) {
+          scrollToBottom(targetCharId)
+        }
       }
       break
 
-    case 'message.created':
+    case 'message.created': {
       if (!evt.message_id || !evt.content) break
-      if (!messages.value.some((mItem) => mItem.id === evt.message_id)) {
-        messages.value.push({
+      const session = getOrCreateSession(targetCharId)
+      if (!session.messages.some((mItem) => mItem.id === evt.message_id)) {
+        session.messages.push({
           id: evt.message_id,
           room_id: evt.room_id ?? currentRoomId.value,
           sender_type: evt.sender_type ?? 'user',
@@ -739,38 +839,50 @@ function handleWsEvent(evt: WSEventPayload): void {
           scene_snapshot: evt.scene ?? null,
           created_at: evt.created_at ?? new Date().toISOString(),
         })
-        scrollToBottom()
+        if (targetCharId !== activeSessionKey.value && evt.sender_type !== 'user') {
+          session.unreadCount += 1
+        } else if (targetCharId === activeSessionKey.value) {
+          scrollToBottom(targetCharId)
+        }
       }
       break
+    }
 
-    case 'message.stream.start':
+    case 'message.stream.start': {
       if (!evt.message_id) break
-      hasStreamedInTurn.value = true
-      activeSpeakerId.value = evt.sender_id ?? null
-      messages.value.push({
-        id: evt.message_id,
-        room_id: evt.room_id ?? currentRoomId.value,
-        sender_type: evt.sender_type ?? 'npc',
-        beat_type: evt.beat_type,
-        sender_id: evt.sender_id ?? 'npc',
-        sender_name: evt.sender_name ?? 'NPC',
-        sender_avatar_url: evt.sender_avatar_url ?? null,
-        star_timestamp: evt.star_timestamp ?? evt.scene?.star_timestamp,
-        content: '',
-        source_locale: evt.source_locale ?? 'en',
-        scene_snapshot: evt.scene ?? null,
-        created_at: new Date().toISOString(),
-        streaming: true,
-        llm_provider: evt.llm_provider,
-        llm_model: evt.llm_model,
-        llm_fallback: evt.llm_fallback,
-      })
-      scrollToBottom()
+      const session = getOrCreateSession(targetCharId)
+      session.hasStreamedInTurn = true
+      session.activeSpeakerId = evt.sender_id ?? null
+      if (!session.messages.some((mItem) => mItem.id === evt.message_id)) {
+        session.messages.push({
+          id: evt.message_id,
+          room_id: evt.room_id ?? currentRoomId.value,
+          sender_type: evt.sender_type ?? 'npc',
+          beat_type: evt.beat_type,
+          sender_id: evt.sender_id ?? 'npc',
+          sender_name: evt.sender_name ?? 'NPC',
+          sender_avatar_url: evt.sender_avatar_url ?? null,
+          star_timestamp: evt.star_timestamp ?? evt.scene?.star_timestamp,
+          content: '',
+          source_locale: evt.source_locale ?? 'en',
+          scene_snapshot: evt.scene ?? null,
+          created_at: new Date().toISOString(),
+          streaming: true,
+          llm_provider: evt.llm_provider,
+          llm_model: evt.llm_model,
+          llm_fallback: evt.llm_fallback,
+        })
+      }
+      if (targetCharId === activeSessionKey.value) {
+        scrollToBottom(targetCharId)
+      }
       break
+    }
 
     case 'message.stream.delta': {
       if (!evt.message_id || !evt.chunk) break
-      const target = messages.value.find((mItem) => mItem.id === evt.message_id)
+      const session = getOrCreateSession(targetCharId)
+      const target = session.messages.find((mItem) => mItem.id === evt.message_id)
       if (target) {
         if (evt.is_translated && target.content && !target.content.endsWith(' ')) {
           target.content += ' '
@@ -789,14 +901,16 @@ function handleWsEvent(evt: WSEventPayload): void {
             fallback: Boolean(evt.llm_fallback),
           }
         }
-        scrollToBottom()
+        if (targetCharId === activeSessionKey.value) {
+          scrollToBottom(targetCharId)
+        }
       }
       break
     }
 
     case 'character.card.updated': {
       const notice = applyCharacterCardUpdated(evt)
-      if (notice) {
+      if (notice && targetCharId === activeSessionKey.value) {
         showCardNotice(notice)
       }
       break
@@ -804,7 +918,7 @@ function handleWsEvent(evt: WSEventPayload): void {
 
     case 'assets_updated': {
       const notice = applyAssetsUpdated(evt)
-      if (notice) {
+      if (notice && targetCharId === activeSessionKey.value) {
         showCardNotice(notice)
       }
       break
@@ -812,61 +926,85 @@ function handleWsEvent(evt: WSEventPayload): void {
 
     case 'message.stream.end': {
       if (!evt.message_id) break
-      const target = messages.value.find((mItem) => mItem.id === evt.message_id)
-      if (target) {
-        target.content = evt.content ?? target.content
-        target.beat_type = evt.beat_type ?? target.beat_type
-        target.sender_avatar_url = evt.sender_avatar_url ?? target.sender_avatar_url
-        target.star_timestamp = evt.star_timestamp ?? target.star_timestamp
-        target.source_locale = evt.source_locale ?? target.source_locale
-        target.original_content = evt.original_content ?? target.original_content
-        target.canonical_content = evt.canonical_content ?? target.canonical_content
-        target.locale = evt.locale ?? target.locale
-        target.is_translated = evt.is_translated ?? target.is_translated
-        target.created_at = evt.created_at ?? target.created_at
-        target.streaming = false
-        if (evt.llm_provider) {
-          target.llm_provider = evt.llm_provider
-          target.llm_model = evt.llm_model
-          target.llm_fallback = evt.llm_fallback
-          lastTurnLLM.value = {
-            provider: evt.llm_provider,
-            model: evt.llm_model ?? '',
-            fallback: Boolean(evt.llm_fallback),
-          }
+      const session = getOrCreateSession(targetCharId)
+      let target = session.messages.find((mItem) => mItem.id === evt.message_id)
+      if (!target) {
+        target = {
+          id: evt.message_id,
+          room_id: evt.room_id ?? currentRoomId.value,
+          sender_type: evt.sender_type ?? 'npc',
+          beat_type: evt.beat_type,
+          sender_id: evt.sender_id ?? 'npc',
+          sender_name: evt.sender_name ?? 'NPC',
+          sender_avatar_url: evt.sender_avatar_url ?? null,
+          star_timestamp: evt.star_timestamp ?? evt.scene?.star_timestamp,
+          content: evt.content ?? '',
+          source_locale: evt.source_locale ?? 'en',
+          scene_snapshot: evt.scene ?? null,
+          created_at: evt.created_at ?? new Date().toISOString(),
+          streaming: false,
+        }
+        session.messages.push(target)
+      }
+      target.content = evt.content ?? target.content
+      target.beat_type = evt.beat_type ?? target.beat_type
+      target.sender_avatar_url = evt.sender_avatar_url ?? target.sender_avatar_url
+      target.star_timestamp = evt.star_timestamp ?? target.star_timestamp
+      target.source_locale = evt.source_locale ?? target.source_locale
+      target.original_content = evt.original_content ?? target.original_content
+      target.canonical_content = evt.canonical_content ?? target.canonical_content
+      target.locale = evt.locale ?? target.locale
+      target.is_translated = evt.is_translated ?? target.is_translated
+      target.created_at = evt.created_at ?? target.created_at
+      target.streaming = false
+      if (evt.llm_provider) {
+        target.llm_provider = evt.llm_provider
+        target.llm_model = evt.llm_model
+        target.llm_fallback = evt.llm_fallback
+        lastTurnLLM.value = {
+          provider: evt.llm_provider,
+          model: evt.llm_model ?? '',
+          fallback: Boolean(evt.llm_fallback),
         }
       }
-      if (activeSpeakerId.value === evt.sender_id) {
-        activeSpeakerId.value = null
+      if (session.activeSpeakerId === evt.sender_id) {
+        session.activeSpeakerId = null
       }
-      scrollToBottom()
+      if (targetCharId !== activeSessionKey.value) {
+        session.unreadCount += 1
+      } else {
+        scrollToBottom(targetCharId)
+      }
       break
     }
 
     case 'message.stream.error': {
+      const session = getOrCreateSession(targetCharId)
       if (evt.message_id) {
-        const target = messages.value.find((mItem) => mItem.id === evt.message_id)
+        const target = session.messages.find((mItem) => mItem.id === evt.message_id)
         if (target) {
           target.streaming = false
         }
       }
-      activeSpeakerId.value = null
-      clearTurnBusy()
+      session.activeSpeakerId = null
+      clearTurnBusyFor(targetCharId)
       break
     }
 
     case 'message.translation.ready': {
       if (!evt.message_id || !evt.content) break
       if (evt.locale && evt.locale !== locale.value) break
-      const target = messages.value.find((mItem) => mItem.id === evt.message_id)
-      if (target) {
-        target.content = evt.content
-        target.canonical_content = evt.canonical_content ?? target.canonical_content
-        target.original_content = evt.original_content ?? target.original_content
-        target.source_locale = evt.source_locale ?? target.source_locale
-        target.locale = evt.locale ?? locale.value
-        target.is_translated = evt.is_translated ?? true
-        target.translation_pending = false
+      for (const session of Object.values(sessions.value)) {
+        const target = session.messages.find((mItem) => mItem.id === evt.message_id)
+        if (target) {
+          target.content = evt.content
+          target.canonical_content = evt.canonical_content ?? target.canonical_content
+          target.original_content = evt.original_content ?? target.original_content
+          target.source_locale = evt.source_locale ?? target.source_locale
+          target.locale = evt.locale ?? locale.value
+          target.is_translated = evt.is_translated ?? true
+          target.translation_pending = false
+        }
       }
       break
     }
@@ -880,46 +1018,59 @@ function handleLocaleChange(event: Event): void {
   if (socket && socket.readyState === WebSocket.OPEN) {
     socket.send(JSON.stringify({ type: 'session.locale', locale: next }))
   }
-  if (messages.value.length > 0) {
-    void fetchHistory()
+  for (const key of Object.keys(sessions.value)) {
+    if (key !== activeSessionKey.value && sessions.value[key]) {
+      sessions.value[key]!.hasLoadedInitial = false
+    }
+  }
+  if (activeSession.value.messages.length > 0 || activeSession.value.hasLoadedInitial) {
+    void ensureInitialHistoryLoaded(activeSessionKey.value, true)
   }
 }
 
-function publicSenderLabelForWire(): string {
-  const rawName = (activeCharacter.value?.name || '').trim()
+function publicSenderLabelForWire(charId: string = activeSessionKey.value): string {
+  const char = characters.value.find((c) => c.id === charId) ?? activeCharacter.value
+  const rawName = (char?.name || '').trim()
   if (!rawName || rawName === '無名旅人' || rawName === 'nameless_traveler') {
     return translateCharacterName('無名旅人', locale.value)
   }
   const lowerName = rawName.toLowerCase()
-  const disclosedToPresentNpc = activeNpcs.value.some((npc) =>
-    knowledgeForNpc(npc.id).some((k) => k.fact_content.toLowerCase().includes(lowerName)),
+  const session = getOrCreateSession(charId)
+  const knowledge = charId === activeCharacterId.value ? npcKnowledge.value : knowledgeForCharacter(charId)
+  const disclosedToPresentNpc = session.npcs.some((npc) =>
+    knowledge.some((k) => k.npc_id === npc.id && k.fact_content.toLowerCase().includes(lowerName)),
   )
   return disclosedToPresentNpc ? rawName : translateCharacterName('無名旅人', locale.value)
 }
 
 function sendChatMessage(): void {
-  const text = draftMessage.value.trim()
-  if (!text || !socket || socket.readyState !== WebSocket.OPEN || isTurnBusy.value) return
+  const charId = activeSessionKey.value
+  const session = activeSession.value
+  const text = session.draftText.trim()
+  if (!text || !socket || socket.readyState !== WebSocket.OPEN || isSessionTurnBusy(session)) return
 
+  const targetCharacter = characters.value.find((c) => c.id === charId) ?? activeCharacter.value
   socket.send(
     JSON.stringify({
       type: 'user.message',
       sender_id: user.value?.sub ?? 'player-1',
-      sender_name: publicSenderLabelForWire(),
-      character_id: activeCharacter.value?.id ?? '',
-      visibility_profile: activeCharacter.value?.visibility_profile,
+      sender_name: publicSenderLabelForWire(charId),
+      character_id: targetCharacter?.id ?? '',
+      visibility_profile: targetCharacter?.visibility_profile,
       locale: locale.value,
       content: text,
     }),
   )
-  draftMessage.value = ''
-  beginTurnBusy('thinking')
+  session.draftText = ''
+  beginTurnBusyFor(charId, 'thinking')
 }
 
 function triggerSceneChange(partial: Partial<SceneSnapshot>): void {
-  if (!socket || socket.readyState !== WebSocket.OPEN || isTurnBusy.value) return
+  const charId = activeSessionKey.value
+  const session = activeSession.value
+  if (!socket || socket.readyState !== WebSocket.OPEN || isSessionTurnBusy(session)) return
   const nextScene: SceneSnapshot = {
-    ...scene.value,
+    ...session.scene,
     ...partial,
   }
   if (partial.weather) {
@@ -930,14 +1081,15 @@ function triggerSceneChange(partial: Partial<SceneSnapshot>): void {
         : '爐火暖意流轉'
   }
 
+  const targetCharacter = characters.value.find((c) => c.id === charId) ?? activeCharacter.value
   socket.send(
     JSON.stringify({
       type: 'scene.update',
-      character_id: activeCharacter.value?.id ?? '',
+      character_id: targetCharacter?.id ?? '',
       scene: nextScene,
     }),
   )
-  beginTurnBusy('thinking')
+  beginTurnBusyFor(charId, 'thinking')
 }
 
 function advanceQuickTime(delta: { months?: number; days?: number; hours?: number }): void {
@@ -952,9 +1104,10 @@ function advanceNextMorning(): void {
   triggerSceneChange({ star_time: nextST })
 }
 
-function confirmTimeAdvance(optionId: string): void {
-  const pending = pendingTimeConfirmation.value
-  if (!pending || !socket || socket.readyState !== WebSocket.OPEN || isTurnBusy.value) return
+function confirmTimeAdvance(charId: string, optionId: string): void {
+  const session = getOrCreateSession(charId)
+  const pending = session.pendingTimeConfirmation
+  if (!pending || !socket || socket.readyState !== WebSocket.OPEN || isSessionTurnBusy(session)) return
   socket.send(
     JSON.stringify({
       type: 'time.advance.confirm',
@@ -964,8 +1117,8 @@ function confirmTimeAdvance(optionId: string): void {
       },
     }),
   )
-  pendingTimeConfirmation.value = null
-  beginTurnBusy('thinking')
+  session.pendingTimeConfirmation = null
+  beginTurnBusyFor(charId, 'thinking')
 }
 
 function applyCustomLocation(): void {
@@ -976,52 +1129,92 @@ function applyCustomLocation(): void {
   customLocation.value = ''
 }
 
-async function fetchHistory(): Promise<void> {
-  loadingHistory.value = true
-  const base = selectedEngine.value === 'go' ? wsBaseUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:') : apiBaseUrl
-  const started = performance.now()
-  try {
-    const viewerTs = activeStarTimestamp.value > 0 ? `&viewer_star_timestamp=${activeStarTimestamp.value}` : ''
-    const res = await fetch(
-      `${base.replace(/\/$/, '')}/v1/rooms/${encodeURIComponent(currentRoomId.value)}/messages?limit=30&locale=${encodeURIComponent(locale.value)}${viewerTs}`,
-      {
-        headers: { Accept: 'application/json' },
-      },
+function requestBackfillTranslations(items: ChatMessageItem[]): void {
+  const pendingIds = items.filter((item) => item.translation_pending).map((item) => item.id)
+  if (pendingIds.length > 0 && socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(
+      JSON.stringify({
+        type: 'messages.translate',
+        locale: locale.value,
+        message_ids: pendingIds,
+      }),
     )
-    const json = (await res.json()) as {
-      data?: ChatMessageItem[]
-      meta?: { engine?: string; cache_hit?: boolean }
-    }
-    const elapsed = Math.round(performance.now() - started)
-    const loaded = (json.data ?? []).slice().reverse()
-    if (loaded.length > 0) {
-      messages.value = loaded.map((item) => ({
-        ...item,
-        sender_name: item.sender_name || item.sender_id,
-      }))
-      scrollToBottom()
+  }
+}
 
-      const pendingIds = loaded.filter((item) => item.translation_pending).map((item) => item.id)
-      if (pendingIds.length > 0 && socket && socket.readyState === WebSocket.OPEN) {
-        socket.send(
-          JSON.stringify({
-            type: 'messages.translate',
-            locale: locale.value,
-            message_ids: pendingIds,
-          }),
-        )
+async function ensureInitialHistoryLoaded(sessionKey: string, forceReload = false): Promise<void> {
+  const session = getOrCreateSession(sessionKey)
+  if ((session.hasLoadedInitial && !forceReload) || session.loadingHistory) {
+    return
+  }
+  session.loadingHistory = true
+  try {
+    const res = await fetchRoomMessagesWithFailover({
+      roomId: currentRoomId.value,
+      characterId: sessionKey,
+      locale: locale.value,
+      viewerStarTimestamp: sessionStarTimestamp(session),
+      limit: 50,
+      wsBaseUrl,
+      apiBaseUrl,
+    })
+    lastHotPathStats.value = res.stats
+    const chronological = res.data.slice().reverse()
+    if (chronological.length > 0 || forceReload) {
+      const existingById = new Set(chronological.map((item) => item.id))
+      const liveTail = forceReload ? [] : session.messages.filter((item) => !existingById.has(item.id))
+      session.messages = [...chronological, ...liveTail]
+    }
+    session.nextCursor = res.nextCursor
+    session.hasMore = res.hasMore
+    session.hasLoadedInitial = true
+    if (chronological.length > 0) {
+      requestBackfillTranslations(chronological)
+      if (sessionKey === activeSessionKey.value) {
+        scrollToBottom(sessionKey)
       }
     }
-    historyStats.value = {
-      engine: json.meta?.engine ?? selectedEngine.value,
-      cacheHit: Boolean(json.meta?.cache_hit),
-      ms: elapsed,
-      count: loaded.length,
-    }
   } catch {
-    historyStats.value = null
+    // Keep current messages quietly without disrupting immersion
   } finally {
-    loadingHistory.value = false
+    session.loadingHistory = false
+  }
+}
+
+async function loadOlderMessages(sessionKey: string): Promise<void> {
+  const session = getOrCreateSession(sessionKey)
+  if (!session.hasMore || !session.nextCursor || session.loadingMoreHistory) {
+    return
+  }
+  session.loadingMoreHistory = true
+  try {
+    const res = await fetchRoomMessagesWithFailover({
+      roomId: currentRoomId.value,
+      characterId: sessionKey,
+      locale: locale.value,
+      viewerStarTimestamp: sessionStarTimestamp(session),
+      beforeId: session.nextCursor,
+      limit: 50,
+      wsBaseUrl,
+      apiBaseUrl,
+    })
+    lastHotPathStats.value = res.stats
+    const olderChronological = res.data.slice().reverse()
+    if (olderChronological.length > 0) {
+      const existingIds = new Set(session.messages.map((item) => item.id))
+      const dedupedOlder = olderChronological.filter((item) => !existingIds.has(item.id))
+      if (dedupedOlder.length > 0) {
+        session.isAtBottom = false
+        session.messages = [...dedupedOlder, ...session.messages]
+      }
+      requestBackfillTranslations(olderChronological)
+    }
+    session.nextCursor = res.nextCursor
+    session.hasMore = res.hasMore
+  } catch {
+    // Keep existing scroll & chronicle undisturbed
+  } finally {
+    session.loadingMoreHistory = false
   }
 }
 
@@ -1057,7 +1250,7 @@ function handleSignOut(): void {
   void router.push({ name: 'login' })
 }
 
-onMounted(() => {
+onMounted(async () => {
   if (typeof HTMLElement !== 'undefined' && !Object.hasOwn(HTMLElement.prototype, 'popover')) {
     const popoverPolyfillUrl = 'https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js'
     void import(/* @vite-ignore */ popoverPolyfillUrl).catch(() => {})
@@ -1066,17 +1259,24 @@ onMounted(() => {
     const invokerPolyfillUrl = 'https://esm.run/invokers-polyfill'
     void import(/* @vite-ignore */ invokerPolyfillUrl).catch(() => {})
   }
-  void loadCharacters()
-  void fetchLLMStatus()
   connectWebSocket(currentRoomId.value)
+  void fetchLLMStatus()
+  await loadCharacters()
+  if (activeCharacterId.value) {
+    migrateDefaultSessionToCharacter(activeCharacterId.value, activeCharacter.value?.current_star_time)
+    syncCharacterToSocket(activeCharacterId.value)
+    void ensureInitialHistoryLoaded(activeCharacterId.value)
+  } else {
+    void ensureInitialHistoryLoaded(DEFAULT_SESSION_KEY)
+  }
 })
 
 onBeforeUnmount(() => {
   if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
   if (noticeTimer !== null) window.clearTimeout(noticeTimer)
-  if (chapterTimer !== null) window.clearTimeout(chapterTimer)
-  if (turnLongTimer !== null) window.clearTimeout(turnLongTimer)
-  if (turnFailsafeTimer !== null) window.clearTimeout(turnFailsafeTimer)
+  for (const t of Object.values(chapterTimers)) window.clearTimeout(t)
+  for (const t of Object.values(turnLongTimers)) window.clearTimeout(t)
+  for (const t of Object.values(turnFailsafeTimers)) window.clearTimeout(t)
   if (socket) {
     socket.onclose = null
     socket.close()
@@ -1204,7 +1404,7 @@ onBeforeUnmount(() => {
               id="character-select"
               class="rpg-select"
               :value="activeCharacterId"
-              :disabled="loadingCharacters || characters.length === 0 || isTurnBusy"
+              :disabled="loadingCharacters || characters.length === 0"
               @change="handleSwitchCharacter"
             >
               <option v-for="char in characters" :key="char.id" :value="char.id">
@@ -1436,174 +1636,131 @@ onBeforeUnmount(() => {
         </section>
       </aside>
 
-      <!-- Center Column: Live Multi-NPC Streaming Chat -->
+      <!-- Center Column: Multi-Character Persistent Tabs & Live Multi-NPC Streaming Chat -->
       <main class="panel chat-stage">
-        <div class="history-toolbar">
-          <div class="engine-switch">
-            <span class="toolbar-label">{{ m.chat.engineSwitchLabel }}</span>
-            <button
-              type="button"
-              class="engine-pill"
-              :class="{ active: selectedEngine === 'go' }"
-              @click="selectedEngine = 'go'"
-            >
-              {{ m.chat.engineGo }}
-            </button>
-            <button
-              type="button"
-              class="engine-pill"
-              :class="{ active: selectedEngine === 'laravel-swoole' }"
-              @click="selectedEngine = 'laravel-swoole'"
-            >
-              {{ m.chat.engineLaravel }}
-            </button>
-            <button type="button" class="btn-history" :disabled="loadingHistory" @click="fetchHistory">
-              {{ loadingHistory ? m.chat.loadingHistoryBtn : m.chat.loadHistoryBtn }}
-            </button>
-          </div>
-          <span v-if="historyStats" class="history-metric">
-            engine: <b>{{ historyStats.engine }}</b> · cache_hit: <b>{{ historyStats.cacheHit }}</b> · {{ historyStats.ms }}ms
-          </span>
-        </div>
-
-        <div ref="chatScrollRef" class="chat-feed" aria-live="polite">
-          <div v-if="chapterNotice" class="chapter-transition-pill" role="status">{{ chapterNotice }}</div>
-          <div v-if="messages.length === 0" class="empty-chronicle">
-            <p class="empty-rune">{{ m.chat.emptyChronicleTitle }}</p>
-            <p>{{ m.chat.emptyChronicleBody }}</p>
-          </div>
-
-          <template v-for="msg in messages" :key="msg.id">
-            <!-- Scene Narrator Banner -->
-            <article v-if="msg.sender_type === 'narrator'" class="msg-narrator">
-              <div class="narrator-label">
-                <span>✦ {{ m.chat.narratorName }} · {{ displayLocation(msg.scene_snapshot?.location || scene.location, msg.scene_snapshot?.location_translations) }} · {{ translateWeather(msg.scene_snapshot?.weather || scene.weather, locale) }} ✦</span>
-                <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
-                <span v-if="msg.llm_model" class="msg-model-tag" :class="{ fallback: msg.llm_fallback }">
-                  {{ msg.llm_fallback ? m.chat.fallbackTag : '' }}{{ msg.llm_provider }} / {{ msg.llm_model }}
+        <div class="character-tabs-bar">
+          <div class="character-tabs-scroll" role="tablist" :aria-label="m.sidebar.switchCharacterLabel">
+            <template v-for="tabId in openTabIds" :key="tabId">
+              <div
+                class="character-tab"
+                :class="{ active: tabId === activeSessionKey, streaming: isSessionTurnBusy(sessions[tabId]) }"
+                role="tab"
+                :aria-selected="tabId === activeSessionKey"
+                tabindex="0"
+                @click="switchToCharacter(tabId)"
+                @keydown.enter="switchToCharacter(tabId)"
+              >
+                <span class="tab-name">
+                  {{ translateCharacterName(characters.find((c) => c.id === tabId)?.name, locale) }}
                 </span>
-                <button
-                  v-if="canToggleOriginal(msg)"
-                  type="button"
-                  class="btn-toggle-original"
-                  @click="toggleOriginalMessage(msg.id)"
+                <span v-if="isSessionTurnBusy(sessions[tabId])" class="tab-streaming-badge">
+                  <span class="tab-pulse-dot" aria-hidden="true"></span>{{ m.chat.tabStreamingBadge }}
+                </span>
+                <span
+                  v-else-if="(sessions[tabId]?.unreadCount ?? 0) > 0 && tabId !== activeSessionKey"
+                  class="tab-unread-badge"
                 >
-                  {{ showOriginalById[msg.id] ? m.chat.showTranslated : m.chat.showOriginal }}
+                  ● {{ sessions[tabId]!.unreadCount }}
+                </span>
+                <span
+                  v-if="(sessions[tabId]?.draftText ?? '').trim() && tabId !== activeSessionKey"
+                  class="tab-draft-badge"
+                  :title="m.chat.draftBadgeTitle"
+                >✎</span>
+                <button
+                  v-if="openTabIds.length > 1"
+                  type="button"
+                  class="tab-close-btn"
+                  :aria-label="m.chat.closeTabAria"
+                  @click.stop="handleCloseTab(tabId)"
+                >
+                  ×
                 </button>
               </div>
-              <p class="narrator-text">
-                {{ displayedMessageContent(msg) }}<span v-if="msg.streaming" class="stream-cursor" aria-hidden="true">▍</span>
-              </p>
-            </article>
+            </template>
+          </div>
 
-            <!-- Player Bubble -->
-            <article v-else-if="msg.sender_type === 'user'" class="msg-row is-user">
-              <div class="bubble user-bubble">
-                <div class="bubble-header">
-                  <span>{{ msg.sender_id === user?.sub ? adventurerName : translateCharacterName(msg.sender_name, locale) }}</span>
-                  <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
-                  <button
-                    v-if="canToggleOriginal(msg)"
-                    type="button"
-                    class="btn-toggle-original"
-                    @click="toggleOriginalMessage(msg.id)"
-                  >
-                    {{ showOriginalById[msg.id] ? m.chat.showTranslated : m.chat.showOriginal }}
-                  </button>
-                </div>
-                <p class="bubble-body">{{ displayedMessageContent(msg) }}</p>
-              </div>
-            </article>
-
-            <!-- NPC Character Card -->
-            <article
-              v-else
-              class="msg-row is-npc"
-              :class="{ 'is-action-only': msg.beat_type === 'action_only', 'is-interrupt': msg.beat_type === 'interrupt' }"
+          <div class="character-drawer-anchor">
+            <button
+              type="button"
+              class="btn-character-drawer"
+              :aria-expanded="characterDrawerOpen"
+              @click="characterDrawerOpen = !characterDrawerOpen"
             >
-              <img
-                v-if="getNpcAvatar(msg.sender_id, msg)"
-                :src="getNpcAvatar(msg.sender_id, msg)!"
-                :alt="msg.sender_name"
-                class="msg-avatar"
-                @error="markAvatarBroken(getNpcAvatar(msg.sender_id, msg))"
+              ＋ {{ m.chat.searchCharactersBtn }} ({{ characters.length }})
+            </button>
+            <div v-if="characterDrawerOpen" class="character-drawer-popover" role="dialog">
+              <input
+                v-model="characterSearchQuery"
+                type="search"
+                class="rpg-input drawer-search-input"
+                :placeholder="m.chat.searchCharactersPlaceholder"
               />
-              <div v-else class="msg-avatar npc-avatar-monogram">{{ msg.sender_name.slice(0, 1) }}</div>
-              <div
-                class="bubble npc-bubble"
-                :class="{ 'is-action-only': msg.beat_type === 'action_only', 'is-interrupt': msg.beat_type === 'interrupt' }"
-              >
-                <div class="bubble-header">
-                  <span>{{ translateNpcInfo(msg.sender_id, { name: msg.sender_name, bio: '' }, locale).name }}</span>
-                  <span v-if="msg.beat_type === 'action_only'" class="beat-tag is-action">{{ m.chat.actionOnlyBadge }}</span>
-                  <span v-else-if="msg.beat_type === 'interrupt'" class="beat-tag is-interrupt">{{ m.chat.interruptBadge }}</span>
-                  <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
-                  <span v-if="msg.llm_model" class="msg-model-tag" :class="{ fallback: msg.llm_fallback }">
-                    {{ msg.llm_fallback ? m.chat.fallbackTag : '' }}{{ msg.llm_provider }} · {{ msg.llm_model }}
-                  </span>
-                  <span v-if="msg.streaming" class="typing-indicator">{{ m.chat.narratorStreaming }}</span>
-                  <span v-else-if="msg.translation_pending" class="typing-indicator">{{ m.chat.translatingHint }}</span>
+              <ul v-if="filteredDrawerCharacters.length" class="drawer-character-list">
+                <li v-for="char in filteredDrawerCharacters" :key="char.id">
                   <button
-                    v-if="canToggleOriginal(msg)"
                     type="button"
-                    class="btn-toggle-original"
-                    @click="toggleOriginalMessage(msg.id)"
+                    class="drawer-character-item"
+                    :class="{ active: char.id === activeCharacterId }"
+                    @click="switchToCharacter(char.id)"
                   >
-                    {{ showOriginalById[msg.id] ? m.chat.showTranslated : m.chat.showOriginal }}
+                    <span class="drawer-char-name">{{ translateCharacterName(char.name, locale) }}</span>
+                    <span class="drawer-char-meta">
+                      {{ translateRaceInfo(char.visibility_profile.race || '人類', locale, worldRaces).name }}
+                      · {{ formatStarTimeShort(char.current_star_time ?? char.starting_star_time ?? DEFAULT_STAR_TIME, locale) }}
+                    </span>
+                    <span v-if="isSessionTurnBusy(sessions[char.id])" class="tab-streaming-badge">
+                      <span class="tab-pulse-dot" aria-hidden="true"></span>
+                    </span>
+                    <span v-else-if="(sessions[char.id]?.unreadCount ?? 0) > 0" class="tab-unread-badge">
+                      ● {{ sessions[char.id]!.unreadCount }}
+                    </span>
                   </button>
-                </div>
-                <p class="bubble-body">
-                  {{ displayedMessageContent(msg) }}<span v-if="msg.streaming" class="stream-cursor" aria-hidden="true">▍</span>
-                </p>
-              </div>
-            </article>
-          </template>
-
-          <!-- Fuzzy Time Advance Confirmation Card (Paused until player confirms) -->
-          <aside v-if="pendingTimeConfirmation" class="time-confirm-card" role="status" aria-live="polite">
-            <div class="time-confirm-head">
-              <strong>{{ m.chat.timeConfirmTitle }}</strong>
-              <span class="time-confirm-reason">{{ pendingTimeConfirmation.reason }}</span>
+                </li>
+              </ul>
+              <p v-else class="drawer-empty">{{ m.chat.noCharactersMatch }}</p>
             </div>
-            <p class="time-confirm-quote">「{{ pendingTimeConfirmation.original_text }}」</p>
-            <p class="time-confirm-current">
-              {{ m.chat.timeConfirmCurrent }}<b>{{ formatStarTimeShort(pendingTimeConfirmation.current_time, locale) }}</b>
-            </p>
-            <div class="time-confirm-actions">
-              <button
-                v-for="opt in pendingTimeConfirmation.options"
-                :key="opt.id"
-                type="button"
-                class="time-confirm-btn"
-                :class="{ recommended: opt.next_morning }"
-                :disabled="wsStatus !== 'connected' || isTurnBusy"
-                @click="confirmTimeAdvance(opt.id)"
-              >
-                {{ opt.next_morning ? m.chat.timeConfirmRecommended : '' }}{{ opt.label }}
-              </button>
-            </div>
-          </aside>
-
-          <!-- Immersive Fantasy Turn Waiting Status Card (BOB-20) -->
-          <aside v-if="showTurnWaitingCard" class="turn-waiting-card" role="status" aria-live="polite">
-            <div class="turn-waiting-sigil" aria-hidden="true">
-              <svg class="waiting-compass-svg" viewBox="0 0 48 48" fill="none">
-                <circle cx="24" cy="24" r="19" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="4 3" />
-                <circle cx="24" cy="24" r="13" stroke="currentColor" stroke-opacity="0.65" stroke-width="1.25" />
-                <path d="M24 5L27 21L43 24L27 27L24 43L21 27L5 24L21 21Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
-                <circle cx="24" cy="24" r="2.8" fill="currentColor" />
-              </svg>
-            </div>
-            <div class="turn-waiting-copy">
-              <p class="turn-waiting-text">
-                {{ turnWaitingLong || turnPhase === 'waiting_gpu' ? m.chat.turnWaitingLongText : m.chat.turnThinkingText }}
-              </p>
-              <span class="turn-waiting-dots" aria-hidden="true">
-                <span></span><span></span><span></span>
-              </span>
-            </div>
-          </aside>
+          </div>
         </div>
+
+        <!-- Persistent Multi-Character Chat Panes (LRU DOM retention with v-show) -->
+        <CharacterChatPane
+          v-if="mountedTabIds.length === 0"
+          :ref="(el) => setChatPaneRef(activeSessionKey, el)"
+          :session="activeSession"
+          :active="true"
+          :locale="locale"
+          :ws-status="wsStatus"
+          :adventurer-name="adventurerName"
+          :user-sub="user?.sub"
+          :show-original-by-id="showOriginalById"
+          :messages-copy="m.chat"
+          :get-npc-avatar="getNpcAvatarForSession"
+          @load-older="loadOlderMessages"
+          @confirm-time="confirmTimeAdvance"
+          @toggle-original="toggleOriginalMessage"
+          @avatar-broken="markAvatarBroken"
+        />
+        <template v-else>
+          <CharacterChatPane
+            v-for="tabId in mountedTabIds"
+            :key="tabId"
+            :ref="(el) => setChatPaneRef(tabId, el)"
+            :session="getOrCreateSession(tabId)"
+            :active="tabId === activeSessionKey"
+            :locale="locale"
+            :ws-status="wsStatus"
+            :adventurer-name="translateCharacterName(characters.find((c) => c.id === tabId)?.name, locale)"
+            :user-sub="user?.sub"
+            :show-original-by-id="showOriginalById"
+            :messages-copy="m.chat"
+            :get-npc-avatar="getNpcAvatarForSession"
+            @load-older="loadOlderMessages"
+            @confirm-time="confirmTimeAdvance"
+            @toggle-original="toggleOriginalMessage"
+            @avatar-broken="markAvatarBroken"
+          />
+        </template>
 
         <form ref="chatFormRef" class="composer" @submit.prevent="sendChatMessage">
           <label for="rpg-chat-input" class="visually-hidden">{{ m.chat.inputLabel }}</label>
@@ -1632,6 +1789,13 @@ onBeforeUnmount(() => {
           </button>
         </form>
         <p v-if="isTurnBusy" class="composer-busy-hint" role="status">{{ m.chat.turnBusyHint }}</p>
+        <div v-if="isDebugMode && lastHotPathStats" class="debug-hotpath-strip">
+          <span>[debug] engine: {{ lastHotPathStats.engine }}</span>
+          <span>primary: {{ lastHotPathStats.primaryEngine }}</span>
+          <span>cache_hit: {{ lastHotPathStats.cacheHit }}</span>
+          <span>failover: {{ lastHotPathStats.failoverUsed }}</span>
+          <span>{{ lastHotPathStats.ms }}ms ({{ lastHotPathStats.count }})</span>
+        </div>
       </main>
 
       <!-- Right Column: Scene Director Controls -->
@@ -2448,53 +2612,194 @@ onBeforeUnmount(() => {
   overflow: hidden;
 }
 
-.history-toolbar {
+.character-tabs-bar {
+  position: relative;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  padding: 0.65rem 1rem;
-  border-bottom: 1px solid rgba(214, 168, 86, 0.2);
-  background: rgba(12, 10, 17, 0.65);
+  padding: 0.5rem 0.85rem;
+  border-bottom: 1px solid rgba(214, 168, 86, 0.22);
+  background: rgba(12, 10, 17, 0.72);
 }
 
-.engine-switch {
+.character-tabs-scroll {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
+  overflow-x: auto;
+  min-width: 0;
+  flex: 1;
 }
 
-.toolbar-label {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-}
-
-.engine-pill,
-.btn-history {
-  padding: 0.28rem 0.65rem;
+.character-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.32rem 0.65rem;
   border-radius: 999px;
-  font-size: 0.76rem;
-  border: 1px solid rgba(214, 168, 86, 0.28);
-  background: transparent;
+  border: 1px solid rgba(214, 168, 86, 0.24);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted);
+  font-size: 0.78rem;
   cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  transition: border-color 0.2s, background 0.2s, color 0.2s;
 }
 
-.engine-pill.active {
-  background: rgba(214, 168, 86, 0.22);
+.character-tab.active {
   border-color: var(--accent-gold);
+  background: rgba(214, 168, 86, 0.18);
+  color: #f9e8be;
+  font-weight: 600;
+}
+
+.character-tab:hover:not(.active) {
+  border-color: rgba(214, 168, 86, 0.46);
   color: var(--text-parchment);
 }
 
-.btn-history {
-  border-color: var(--border-arcane);
-  color: #bceeff;
+.tab-streaming-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  font-size: 0.7rem;
+  color: #9ae6ff;
 }
 
-.history-metric {
+.tab-pulse-dot {
+  width: 0.44rem;
+  height: 0.44rem;
+  border-radius: 50%;
+  background: var(--accent-arcane);
+  animation: rune-pulse 1.2s ease-in-out infinite;
+}
+
+.tab-unread-badge {
+  font-size: 0.68rem;
+  padding: 0.05rem 0.38rem;
+  border-radius: 999px;
+  background: rgba(82, 209, 149, 0.18);
+  border: 1px solid rgba(82, 209, 149, 0.42);
+  color: #9bf0c5;
+}
+
+.tab-draft-badge {
+  font-size: 0.72rem;
+  color: var(--accent-gold);
+}
+
+.tab-close-btn {
+  border: none;
+  background: transparent;
+  color: inherit;
+  opacity: 0.68;
+  font-size: 0.85rem;
+  line-height: 1;
+  padding: 0 0.12rem;
+  cursor: pointer;
+}
+
+.tab-close-btn:hover {
+  opacity: 1;
+}
+
+.character-drawer-anchor {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.btn-character-drawer {
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 168, 86, 0.36);
+  background: rgba(214, 168, 86, 0.1);
+  color: var(--accent-gold);
   font-size: 0.76rem;
-  color: var(--accent-emerald);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.btn-character-drawer:hover {
+  background: rgba(214, 168, 86, 0.22);
+}
+
+.character-drawer-popover {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  z-index: 40;
+  width: min(21rem, 85vw);
+  max-height: 22rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.7rem;
+  border-radius: 0.8rem;
+  border: 1px solid var(--border-gold);
+  background: rgba(16, 13, 22, 0.98);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.58);
+}
+
+.drawer-character-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.drawer-character-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  text-align: left;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-parchment);
+  cursor: pointer;
+}
+
+.drawer-character-item.active,
+.drawer-character-item:hover {
+  border-color: var(--accent-gold);
+  background: rgba(214, 168, 86, 0.14);
+}
+
+.drawer-char-name {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.drawer-char-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  margin-left: auto;
+}
+
+.drawer-empty {
+  margin: 0.4rem 0;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.debug-hotpath-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  padding: 0.25rem 1rem 0.45rem;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  background: rgba(14, 11, 20, 0.9);
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
 }
 
 .chat-feed {

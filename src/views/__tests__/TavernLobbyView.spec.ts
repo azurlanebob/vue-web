@@ -933,9 +933,9 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       expect(waitingCard.text()).toContain('星界書記執筆中')
       expect(waitingCard.text()).not.toMatch(/Ollama|VRAM|Redis/i)
 
-      // Conflicting actions are disabled while turn is busy
+      // Conflicting actions are disabled while turn is busy, while character switching remains unlocked (0ms multi-char)
       expect((wrapper.find('.btn-send').element as HTMLButtonElement).disabled).toBe(true)
-      expect((wrapper.find('#character-select').element as HTMLSelectElement).disabled).toBe(true)
+      expect((wrapper.find('#character-select').element as HTMLSelectElement).disabled).toBe(false)
       const directorBtns = wrapper.findAll('.right-panel .director-btn')
       expect(directorBtns.length).toBeGreaterThan(0)
       for (const btn of directorBtns) {
@@ -967,7 +967,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       })
       await nextTick()
       expect(wrapper.find('.turn-waiting-card').exists()).toBe(false)
-      expect((wrapper.find('#character-select').element as HTMLSelectElement).disabled).toBe(true)
+      expect((wrapper.find('.btn-send').element as HTMLButtonElement).disabled).toBe(true)
 
       ws.emitServerEvent({
         type: 'message.stream.end',
@@ -986,7 +986,6 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       await nextTick()
 
       // Unlocked after idle
-      expect((wrapper.find('#character-select').element as HTMLSelectElement).disabled).toBe(false)
       expect((wrapper.findAll('.right-panel .director-btn')[0].element as HTMLButtonElement).disabled).toBe(false)
 
       // Verify 200s failsafe unlock when backend never emits idle
@@ -994,14 +993,230 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       await wrapper.find('form.composer').trigger('submit.prevent')
       await nextTick()
       expect(wrapper.find('.turn-waiting-card').exists()).toBe(true)
-      expect((wrapper.find('#character-select').element as HTMLSelectElement).disabled).toBe(true)
+      expect((wrapper.findAll('.right-panel .director-btn')[0].element as HTMLButtonElement).disabled).toBe(true)
 
       vi.advanceTimersByTime(200_000)
       await nextTick()
       expect(wrapper.find('.turn-waiting-card').exists()).toBe(false)
-      expect((wrapper.find('#character-select').element as HTMLSelectElement).disabled).toBe(false)
+      expect((wrapper.findAll('.right-panel .director-btn')[0].element as HTMLButtonElement).disabled).toBe(false)
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('auto-loads 50 messages without engine jargon toolbar, supports cursor pagination, and switches multi-character tabs with zero reload, preserved draft, and background streaming unread badges', async () => {
+    const makeChar = (id: string, name: string, year: number) => ({
+      id,
+      user_sub: 'sub-test-1',
+      name,
+      is_active: id === 'char-A',
+      age: 22,
+      starting_star_time: { year, month: 1, day: 1, hour: 8, minute: 0 },
+      current_star_time: { year, month: 1, day: 1, hour: 8, minute: 0 },
+      current_star_timestamp: 570240480,
+      visibility_profile: {
+        race: '人類',
+        body_type: '勻稱',
+        appearance_notes: '一般長相',
+        visible_equipment: [],
+      },
+      identity_card: {
+        names: [],
+        origins: [{ value: '旅人', status: 'confirmed' }],
+        titles: [],
+        skills: [],
+        passives: [],
+        items: [],
+        backstory: '',
+      },
+    })
+
+    const chars = [
+      makeChar('char-A', '亞瑟', 1100),
+      makeChar('char-B', '艾莉絲', 1105),
+      makeChar('char-C', '卡爾', 1110),
+      makeChar('char-D', '露娜', 1115),
+      makeChar('char-E', '雷恩', 1120),
+      makeChar('char-F', '梅林', 1125),
+      makeChar('char-G', '伊芙', 1130),
+    ]
+
+    const messageCalls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/v1/characters') && !url.includes('/activate') && !url.includes('/npc-knowledge')) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: chars,
+              active_character_id: 'char-A',
+            }),
+          }
+        }
+        if (url.includes('/messages')) {
+          messageCalls.push(url)
+          if (url.includes('before_id=cursor-50')) {
+            return {
+              ok: true,
+              json: async () => ({
+                data: [
+                  {
+                    id: 'msg-old-1',
+                    room_id: 'tavern-1',
+                    sender_type: 'narrator',
+                    sender_id: 'narrator',
+                    sender_name: '場景旁白',
+                    content: '更早以前的冒險序章。',
+                    created_at: '2026-12-20T00:00:00Z',
+                  },
+                ],
+                meta: { engine: 'go', cache_hit: false, next_cursor: null, has_more: false },
+              }),
+            }
+          }
+          if (url.includes('character_id=char-A')) {
+            return {
+              ok: true,
+              json: async () => ({
+                data: [
+                  {
+                    id: 'msg-a-1',
+                    room_id: 'tavern-1',
+                    sender_type: 'npc',
+                    sender_id: 'npc-innkeeper',
+                    sender_name: '老闆娘・艾琳',
+                    content: '亞瑟線的最新紀事。',
+                    created_at: '2026-12-22T01:00:00Z',
+                  },
+                ],
+                meta: { engine: 'go', cache_hit: true, next_cursor: 'cursor-50', has_more: true },
+              }),
+            }
+          }
+          return {
+            ok: true,
+            json: async () => ({
+              data: [],
+              meta: { engine: 'laravel-swoole', cache_hit: false, next_cursor: null, has_more: false },
+            }),
+          }
+        }
+        return {
+          ok: true,
+          json: async () => ({ data: [], calendars: [] }),
+        }
+      }),
+    )
+
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 10))
+    await flushPromises()
+
+    // 1. No engineering jargon toolbar in main UI; auto-loaded limit=50 for char-A
+    expect(wrapper.find('.history-toolbar').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('熱點歷史引擎')
+    expect(wrapper.text()).not.toContain('cache_hit')
+    expect(wrapper.text()).not.toContain('Laravel Swoole')
+    expect(messageCalls.some((u) => u.includes('limit=50') && u.includes('character_id=char-A'))).toBe(true)
+    expect(wrapper.text()).toContain('亞瑟線的最新紀事。')
+
+    // 2. Cursor pagination button loads older chronicle without clearing existing messages
+    const olderBtn = wrapper.find('.btn-load-older')
+    expect(olderBtn.exists()).toBe(true)
+    await olderBtn.trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('更早以前的冒險序章。')
+    expect(wrapper.text()).toContain('亞瑟線的最新紀事。')
+
+    // 3. Initial horizontal tab bar only shows opened character (char-A)
+    expect(wrapper.findAll('.character-tab')).toHaveLength(1)
+
+    // Write unsent draft for char-A, send a message so char-A starts busy turn, then switch to char-B via drawer
+    const input = wrapper.find('#rpg-chat-input')
+    await input.setValue('先和老闆娘點一杯熱麥酒')
+    await wrapper.find('form.composer').trigger('submit.prevent')
+    await input.setValue('這是尚未送出的草稿')
+    await nextTick()
+
+    await wrapper.find('.btn-character-drawer').trigger('click')
+    await nextTick()
+    const drawerItems = wrapper.findAll('.drawer-character-item')
+    expect(drawerItems).toHaveLength(7)
+    await drawerItems[1]!.trigger('click') // Switch to char-B
+    await flushPromises()
+
+    // char-B is now active with empty composer & unlocked send, while char-A tab shows streaming & draft indicator
+    expect(wrapper.findAll('.character-tab')).toHaveLength(2)
+    expect((wrapper.find('#rpg-chat-input').element as HTMLTextAreaElement).value).toBe('')
+    expect(wrapper.findAll('.character-tab')[0]!.text()).toContain('述說中')
+    expect(wrapper.findAll('.character-tab')[0]!.find('.tab-draft-badge').exists()).toBe(true)
+
+    const msgCallsAfterB = messageCalls.filter((u) => u.includes('character_id=char-A')).length
+
+    // Background WS stream finishes for char-A while user is viewing char-B
+    const ws = MockWebSocket.instances[0]!
+    ws.emitServerEvent({
+      type: 'message.stream.start',
+      room_id: 'tavern-1',
+      character_id: 'char-A',
+      message_id: 'msg-a-bg-1',
+      sender_type: 'npc',
+      sender_id: 'npc-innkeeper',
+      sender_name: '老闆娘・艾琳',
+    })
+    ws.emitServerEvent({
+      type: 'message.stream.delta',
+      room_id: 'tavern-1',
+      character_id: 'char-A',
+      message_id: 'msg-a-bg-1',
+      chunk: '熱麥酒馬上送來！',
+    })
+    ws.emitServerEvent({
+      type: 'message.stream.end',
+      room_id: 'tavern-1',
+      character_id: 'char-A',
+      message_id: 'msg-a-bg-1',
+      sender_type: 'npc',
+      sender_id: 'npc-innkeeper',
+      sender_name: '老闆娘・艾琳',
+      content: '熱麥酒馬上送來！',
+    })
+    ws.emitServerEvent({
+      type: 'turn.status',
+      room_id: 'tavern-1',
+      character_id: 'char-A',
+      turn_state: 'idle',
+    })
+    await nextTick()
+
+    // Unread badge appears on char-A tab
+    expect(wrapper.findAll('.character-tab')[0]!.find('.tab-unread-badge').text()).toContain('1')
+
+    // Switch back to char-A: 0ms switch, NO new history API call, draft restored, background message present, unread cleared
+    await wrapper.findAll('.character-tab')[0]!.trigger('click')
+    await flushPromises()
+    expect(messageCalls.filter((u) => u.includes('character_id=char-A')).length).toBe(msgCallsAfterB)
+    expect((wrapper.find('#rpg-chat-input').element as HTMLTextAreaElement).value).toBe('這是尚未送出的草稿')
+    expect(wrapper.text()).toContain('熱麥酒馬上送來！')
+    expect(wrapper.findAll('.character-tab')[0]!.find('.tab-unread-badge').exists()).toBe(false)
+
+    // 4. Open remaining 5 characters -> mounted chat panes stay capped at 6 (LRU eviction) while tabs & drafts remain
+    for (let idx = 2; idx < 7; idx++) {
+      await wrapper.find('.btn-character-drawer').trigger('click')
+      await nextTick()
+      await wrapper.findAll('.drawer-character-item')[idx]!.trigger('click')
+      await flushPromises()
+    }
+    expect(wrapper.findAll('.character-tab')).toHaveLength(7)
+    expect(wrapper.findAll('.chat-feed')).toHaveLength(6)
   })
 })
