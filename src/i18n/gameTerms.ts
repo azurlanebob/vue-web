@@ -740,6 +740,91 @@ export function translateKnowledgeSource(src: string, locale: SupportedLocale): 
   return lookup(KNOWLEDGE_SOURCES, src, locale)
 }
 
+const LOCATION_STATUSES: TermTable = {
+  burning: {
+    en: 'Engulfed in Flames',
+    'zh-TW': '火勢蔓延中',
+    'zh-CN': '火势蔓延中',
+    ja: '炎上中',
+    ko: '화염에 휩싸임',
+    es: 'En Llamas',
+    'pt-BR': 'Em Chamas',
+    fr: 'En Flammes',
+    de: 'In Flammen',
+    ru: 'В огне',
+    id: 'Terbakar Hebat',
+  },
+  ruins: {
+    en: 'Charred Ruins',
+    'zh-TW': '焦黑廢墟',
+    'zh-CN': '焦黑废墟',
+    ja: '黒焦げの廃墟',
+    ko: '검게 탄 폐허',
+    es: 'Ruinas Calcinadas',
+    'pt-BR': 'Ruínas Carbonizadas',
+    fr: 'Ruines Calcinées',
+    de: 'Verkohlte Ruinen',
+    ru: 'Обугленные руины',
+    id: 'Reruntuhan Hangus',
+  },
+  rebuilding: {
+    en: 'Rebuilding',
+    'zh-TW': '重建中',
+    'zh-CN': '重建中',
+    ja: '再建中',
+    ko: '재건 중',
+    es: 'En Reconstrucción',
+    'pt-BR': 'Em Reconstrução',
+    fr: 'En Reconstruction',
+    de: 'Im Wiederaufbau',
+    ru: 'Восстанавливается',
+    id: 'Sedang Dibangun Ulang',
+  },
+  rebuilt: {
+    en: 'Newly Rebuilt',
+    'zh-TW': '重建落成',
+    'zh-CN': '重建落成',
+    ja: '再建完了',
+    ko: '재건 완료',
+    es: 'Recién Reconstruido',
+    'pt-BR': 'Recém-Reconstruído',
+    fr: 'Fraîchement Reconstruit',
+    de: 'Neu Aufgebaut',
+    ru: 'Отстроено заново',
+    id: 'Baru Dibangun Ulang',
+  },
+  destroyed: {
+    en: 'Destroyed',
+    'zh-TW': '已毀損',
+    'zh-CN': '已毁损',
+    ja: '崩壊済み',
+    ko: '파괴됨',
+    es: 'Destruido',
+    'pt-BR': 'Destruído',
+    fr: 'Détruit',
+    de: 'Zerstört',
+    ru: 'Разрушено',
+    id: 'Hancur',
+  },
+}
+
+export function translateLocationStatus(status: string | undefined | null, locale: SupportedLocale): string {
+  const key = (status || '').trim().toLowerCase()
+  if (!key || key === 'intact' || key === 'active') return ''
+  return LOCATION_STATUSES[key]?.[locale] ?? ''
+}
+
+export function translateSceneObjectName(
+  obj: { name: string; translations?: Record<string, string> },
+  locale: SupportedLocale,
+): string {
+  const tr = obj.translations?.[locale]?.trim()
+  if (tr) return tr
+  const en = obj.translations?.en?.trim()
+  if (locale === 'en' && en) return en
+  return obj.name
+}
+
 export function translateCardField(field: string, locale: SupportedLocale): string {
   return lookup(CARD_FIELDS, field, locale)
 }

@@ -17,9 +17,11 @@ import {
   translateKnowledgeCategory,
   translateKnowledgeSource,
   translateLocationDisplay,
+  translateLocationStatus,
   translateNpcInfo,
   translateOrigin,
   translateRaceInfo,
+  translateSceneObjectName,
   translateTimeOfDay,
   translateWeather,
 } from '@/i18n/gameTerms'
@@ -223,6 +225,22 @@ function displayedMessageContent(msg: ChatMessageItem): string {
 function displayLocation(loc?: string | null, translations?: Record<string, string> | null): string {
   return translateLocationDisplay(loc, locale.value, translations ?? scene.value.location_translations)
 }
+
+const displayedLocationStatus = computed(() => {
+  const status = (scene.value.location_status || '').trim().toLowerCase()
+  if (!status || status === 'intact' || status === 'active' || status === 'rebuilt') {
+    return ''
+  }
+  return translateLocationStatus(status, locale.value) || scene.value.location_status_label || ''
+})
+
+const usableSceneVisualUrl = computed(() => usableAvatarUrl(scene.value.location_visual_url))
+
+const visibleSceneObjects = computed(() =>
+  (scene.value.visible_objects ?? [])
+    .filter((obj) => obj.placement_state !== 'hidden')
+    .slice(0, 5),
+)
 
 function localizedNpc(npc: NpcProfile) {
   return translateNpcInfo(npc.id, npc, locale.value)
@@ -544,6 +562,25 @@ function handleWsEvent(evt: WSEventPayload): void {
       }
       if (evt.type === 'scene.updated' && evt.scene?.location && evt.scene.location !== prevLocation) {
         showChapterNotice(`${m.value.chat.chapterEnteredPrefix}${displayLocation(evt.scene.location, evt.scene.location_translations)}`)
+      }
+      break
+    }
+
+    case 'location.visual.updated': {
+      const effTs = evt.location_visual?.effective_star_timestamp ?? evt.effective_star_timestamp ?? 0
+      const imageUrl = evt.location_visual?.image_url || evt.image_url
+      const locId = evt.location_visual?.location_id || evt.location_id
+      if (!imageUrl) break
+      if (activeStarTimestamp.value > 0 && effTs > activeStarTimestamp.value) {
+        break
+      }
+      if (!scene.value.location_id || !locId || scene.value.location_id === locId) {
+        scene.value = {
+          ...scene.value,
+          location_id: locId || scene.value.location_id,
+          location_visual_url: imageUrl,
+          location_status: evt.location_visual?.status || scene.value.location_status,
+        }
       }
       break
     }
@@ -960,7 +997,9 @@ onBeforeUnmount(() => {
 
       <div class="scene-banner" aria-live="polite">
         <span class="scene-chip is-calendar">📅 {{ displayedStarBanner }}</span>
-        <span class="scene-chip">📍 {{ displayLocation(scene.location, scene.location_translations) }}</span>
+        <span class="scene-chip">
+          📍 {{ displayLocation(scene.location, scene.location_translations) }}<template v-if="displayedLocationStatus">（{{ displayedLocationStatus }}）</template>
+        </span>
         <span class="scene-chip">🌤️ {{ translateWeather(scene.weather, locale) }}</span>
         <span class="scene-chip">🕰️ {{ translateTimeOfDay(scene.time_of_day, locale) }}</span>
         <button
@@ -1168,10 +1207,40 @@ onBeforeUnmount(() => {
         <section class="panel-block">
           <h2 class="panel-heading">{{ m.sidebar.currentChapterHeading }}</h2>
           <div class="chapter-card">
+            <div v-if="usableSceneVisualUrl" class="chapter-visual-frame">
+              <img
+                :src="usableSceneVisualUrl"
+                :alt="displayLocation(scene.location, scene.location_translations)"
+                class="chapter-visual-img"
+                @error="markAvatarBroken(usableSceneVisualUrl)"
+              />
+              <div class="chapter-visual-overlay">
+                <span class="chapter-visual-title">{{ displayLocation(scene.location, scene.location_translations) }}</span>
+                <span v-if="displayedLocationStatus" class="chapter-visual-status">{{ displayedLocationStatus }}</span>
+              </div>
+            </div>
             <div class="chapter-current">
-              <span class="chapter-loc">📍 {{ displayLocation(scene.location, scene.location_translations) }}</span>
+              <span class="chapter-loc">
+                📍 {{ displayLocation(scene.location, scene.location_translations) }}<template v-if="displayedLocationStatus">（{{ displayedLocationStatus }}）</template>
+              </span>
               <span class="chapter-meta">{{ translateWeather(scene.weather, locale) }} · {{ translateTimeOfDay(scene.time_of_day, locale) }}</span>
               <p v-if="scene.atmosphere" class="chapter-atmo">{{ translateAtmosphere(scene.atmosphere, locale) }}</p>
+            </div>
+            <div v-if="scene.location_summary || visibleSceneObjects.length" class="chapter-insight">
+              <span class="insight-label">{{ m.sidebar.sceneInsightHeading }}</span>
+              <p v-if="scene.location_summary" class="chapter-summary">{{ scene.location_summary }}</p>
+              <div v-if="visibleSceneObjects.length" class="chapter-objects">
+                <span class="insight-sub">{{ m.sidebar.sceneObjectsLabel }}</span>
+                <div class="mini-tags">
+                  <span
+                    v-for="obj in visibleSceneObjects"
+                    :key="obj.id"
+                    class="mini-tag is-public"
+                  >
+                    {{ translateSceneObjectName(obj, locale) }}
+                  </span>
+                </div>
+              </div>
             </div>
             <div v-if="locationHistory.length" class="footprint-trail" :aria-label="m.sidebar.footprintsLabel">
               <span class="footprint-label">{{ m.sidebar.footprintsLabel }}</span>
@@ -2964,6 +3033,77 @@ onBeforeUnmount(() => {
   font-size: 0.75rem;
   color: var(--text-muted);
   line-height: 1.4;
+}
+
+.chapter-visual-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 0.6rem;
+  overflow: hidden;
+  border: 1px solid rgba(214, 168, 86, 0.28);
+  background: rgba(12, 10, 18, 0.9);
+}
+
+.chapter-visual-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.chapter-visual-overlay {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 0.35rem 0.55rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  background: linear-gradient(180deg, transparent, rgba(10, 8, 14, 0.88));
+}
+
+.chapter-visual-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #f9e8be;
+}
+
+.chapter-visual-status {
+  font-size: 0.66rem;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  background: rgba(224, 122, 61, 0.25);
+  border: 1px solid rgba(224, 122, 61, 0.5);
+  color: #ffd8b8;
+}
+
+.chapter-insight {
+  border-top: 1px dashed rgba(255, 255, 255, 0.12);
+  padding-top: 0.45rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.insight-label,
+.insight-sub {
+  font-size: 0.7rem;
+  color: var(--accent-arcane);
+  font-weight: 600;
+}
+
+.chapter-summary {
+  margin: 0;
+  font-size: 0.74rem;
+  color: var(--text-parchment);
+  line-height: 1.45;
+}
+
+.chapter-objects {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
 }
 
 .footprint-trail {

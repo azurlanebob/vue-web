@@ -55,6 +55,8 @@ export interface TavernMessages {
     emptyPurseHint: string
     emptySatchelHint: string
     assetsUpdatedToast: string
+    sceneInsightHeading: string
+    sceneObjectsLabel: string
   }
   chat: {
     engineSwitchLabel: string
@@ -248,6 +250,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       emptyPurseHint: 'No coin carried',
       emptySatchelHint: 'Satchel is empty',
       assetsUpdatedToast: '💰 Purse & satchel updated from story',
+      sceneInsightHeading: 'Scene Observations',
+      sceneObjectsLabel: 'Visible Nearby',
     },
     chat: {
       engineSwitchLabel: 'Chronicle Engine:',
@@ -439,6 +443,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       emptyPurseHint: '身無分文',
       emptySatchelHint: '行囊空無一物',
       assetsUpdatedToast: '💰 錢袋與行囊已隨故事更新',
+      sceneInsightHeading: '現場見聞',
+      sceneObjectsLabel: '現場可見物件',
     },
     chat: {
       engineSwitchLabel: '熱點歷史引擎：',
@@ -630,6 +636,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       emptyPurseHint: '身无分文',
       emptySatchelHint: '行囊空无一物',
       assetsUpdatedToast: '💰 钱袋与行囊已随故事更新',
+      sceneInsightHeading: '现场见闻',
+      sceneObjectsLabel: '现场可见物件',
     },
     chat: {
       engineSwitchLabel: '热点历史引擎：',
@@ -821,6 +829,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       emptyPurseHint: '無一文',
       emptySatchelHint: '持ち物はありません',
       assetsUpdatedToast: '💰 所持金と携帯品が物語により更新されました',
+      sceneInsightHeading: '現場の様子',
+      sceneObjectsLabel: '周囲の見える物',
     },
     chat: {
       engineSwitchLabel: '履歴エンジン：',
@@ -1012,6 +1022,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       emptyPurseHint: '빈 주머니',
       emptySatchelHint: '소지품 없음',
       assetsUpdatedToast: '💰 이야기에 따라 돈주머니와 소지품이 갱신되었습니다',
+      sceneInsightHeading: '현장 견문',
+      sceneObjectsLabel: '주변에 보이는 물건',
     },
     chat: {
       engineSwitchLabel: '기록 엔진:',
@@ -1203,6 +1215,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       emptyPurseHint: 'Sin monedas',
       emptySatchelHint: 'Zurrón vacío',
       assetsUpdatedToast: '💰 Bolsa y pertenencias actualizadas por la historia',
+      sceneInsightHeading: 'Observaciones del Lugar',
+      sceneObjectsLabel: 'Objetos Visibles',
     },
     chat: {
       engineSwitchLabel: 'Motor de Crónica:',
@@ -1394,6 +1408,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       emptyPurseHint: 'Sem moedas',
       emptySatchelHint: 'Alforje vazio',
       assetsUpdatedToast: '💰 Bolsa e pertences atualizados pela história',
+      sceneInsightHeading: 'Observações do Local',
+      sceneObjectsLabel: 'Objetos Visíveis',
     },
     chat: {
       engineSwitchLabel: 'Motor de Crônica:',
@@ -1585,6 +1601,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       emptyPurseHint: 'Sans le sou',
       emptySatchelHint: 'Besace vide',
       assetsUpdatedToast: '💰 Bourse et besace mises à jour par le récit',
+      sceneInsightHeading: 'Aperçu du Lieu',
+      sceneObjectsLabel: 'Objets Visibles',
     },
     chat: {
       engineSwitchLabel: 'Moteur de Chronique :',
@@ -1776,6 +1794,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       emptyPurseHint: 'Mittellos',
       emptySatchelHint: 'Beutel ist leer',
       assetsUpdatedToast: '💰 Geldbeutel & Gepäck durch die Geschichte aktualisiert',
+      sceneInsightHeading: 'Beobachtungen vor Ort',
+      sceneObjectsLabel: 'Sichtbare Gegenstände',
     },
     chat: {
       engineSwitchLabel: 'Chronik-Engine:',
@@ -1967,6 +1987,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       emptyPurseHint: 'Без гроша',
       emptySatchelHint: 'Сума пуста',
       assetsUpdatedToast: '💰 Кошель и поклажа обновлены по ходу истории',
+      sceneInsightHeading: 'Обстановка на месте',
+      sceneObjectsLabel: 'Видимые предметы',
     },
     chat: {
       engineSwitchLabel: 'Движок летописи:',
@@ -2158,6 +2180,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       emptyPurseHint: 'Tak berkoin',
       emptySatchelHint: 'Tas kosong',
       assetsUpdatedToast: '💰 Kantong koin & bawaan diperbarui dari kisah',
+      sceneInsightHeading: 'Pengamatan Lokasi',
+      sceneObjectsLabel: 'Benda Terlihat',
     },
     chat: {
       engineSwitchLabel: 'Mesin Riwayat:',

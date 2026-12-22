@@ -755,4 +755,110 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     await nextTick()
     expect(wrapper.find('.user-bubble .bubble-header').text()).toContain('亞瑟')
   })
+
+  it('renders immersive location status tag, 16:10 visual, summary, visible objects and enforces Star Calendar causality on location.visual.updated', async () => {
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    const ws = MockWebSocket.instances[0]
+    expect(ws).toBeTruthy()
+
+    // 1. Default intact state stays clean without extra parentheses
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      scene: {
+        location_id: 'loc-harbor-tavern',
+        location: '港邊酒館',
+        location_status: 'intact',
+        location_visual_url: 'https://cdn.azurlane.uk/locations/loc-harbor-tavern/0_intact.jpg',
+        weather: '晴朗微風',
+        time_of_day: '黃昏',
+        atmosphere: '溫暖熱鬧',
+        star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+        star_timestamp: 570240480,
+      },
+    })
+    await nextTick()
+
+    expect(wrapper.find('.scene-banner').text()).toContain('📍 港邊酒館')
+    expect(wrapper.find('.scene-banner').text()).not.toContain('港邊酒館（')
+    expect(wrapper.find('.scene-banner').text()).not.toContain('焦黑廢墟')
+    expect(wrapper.find('.chapter-visual-img').attributes('src')).toBe(
+      'https://cdn.azurlane.uk/locations/loc-harbor-tavern/0_intact.jpg',
+    )
+
+    // 2. Future location.visual.updated (> activeStarTimestamp) MUST be ignored by causality guard
+    ws.emitServerEvent({
+      type: 'location.visual.updated',
+      room_id: 'tavern-1',
+      location_id: 'loc-harbor-tavern',
+      effective_star_timestamp: 570999999,
+      location_visual: {
+        id: 'vis-future',
+        location_id: 'loc-harbor-tavern',
+        status: 'ruins',
+        image_url: 'https://cdn.azurlane.uk/locations/loc-harbor-tavern/future_ruins.jpg',
+        effective_star_timestamp: 570999999,
+      },
+    })
+    await nextTick()
+    expect(wrapper.find('.chapter-visual-img').attributes('src')).toBe(
+      'https://cdn.azurlane.uk/locations/loc-harbor-tavern/0_intact.jpg',
+    )
+
+    // 3. Ruins state with public summary and visible objects (hidden object excluded, zero code jargon)
+    ws.emitServerEvent({
+      type: 'scene.updated',
+      room_id: 'tavern-1',
+      scene: {
+        location_id: 'loc-harbor-tavern',
+        location: '港邊酒館',
+        location_status: 'ruins',
+        location_summary: '一場大火焚毀了這座木造酒館，焦黑的樑柱在海風中散發刺鼻炭味。',
+        location_visual_url: 'https://cdn.azurlane.uk/locations/loc-harbor-tavern/570240500_ruins.jpg',
+        visible_objects: [
+          {
+            id: 'obj-1',
+            entity_type: 'item',
+            name: 'Steel Longsword',
+            translations: { en: 'Steel Longsword', 'zh-TW': '精鋼長劍' },
+            status: 'intact',
+            placement_state: 'on_ground',
+          },
+          {
+            id: 'obj-hidden',
+            entity_type: 'item',
+            name: 'Secret Dagger',
+            translations: { en: 'Secret Dagger', 'zh-TW': '暗藏匕首' },
+            status: 'intact',
+            placement_state: 'hidden',
+          },
+        ],
+        weather: '細雨綿綿',
+        time_of_day: '黃昏',
+        atmosphere: '焦煙瀰漫',
+        star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 20 },
+        star_timestamp: 570240500,
+      },
+    })
+    await nextTick()
+
+    expect(wrapper.find('.scene-banner').text()).toContain('港邊酒館（焦黑廢墟）')
+    expect(wrapper.find('.chapter-card').text()).toContain('現場見聞')
+    expect(wrapper.find('.chapter-summary').text()).toContain('一場大火焚毀了這座木造酒館')
+    expect(wrapper.find('.chapter-objects').text()).toContain('精鋼長劍')
+    expect(wrapper.find('.chapter-objects').text()).not.toContain('暗藏匕首')
+    expect(wrapper.find('.chapter-card').text()).not.toContain('world_entity_states')
+    expect(wrapper.find('.chapter-card').text()).not.toContain('ruins')
+    expect(wrapper.find('.chapter-visual-img').attributes('src')).toBe(
+      'https://cdn.azurlane.uk/locations/loc-harbor-tavern/570240500_ruins.jpg',
+    )
+  })
 })
