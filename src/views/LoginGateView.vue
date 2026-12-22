@@ -8,7 +8,7 @@ import { formatFrontendVersionLabel } from '@/utils/appVersion'
 
 const router = useRouter()
 const { loginWithGoogleCredential } = useAuth()
-const { locale, localeOptions, loginMessages, tavernMessages, googleLocale, setLocale, syncDetectedLocale } = useLocale()
+const { locale, localeOptions, loginMessages, storybookMessages, tavernMessages, googleLocale, setLocale, syncDetectedLocale } = useLocale()
 
 syncDetectedLocale()
 
@@ -173,6 +173,14 @@ onMounted(() => {
           <p class="lock-notice">
             {{ loginMessages.lockNotice }}
           </p>
+
+          <button
+            type="button"
+            class="storybook-entry-btn"
+            @click="void router.push({ name: 'storybook-library' })"
+          >
+            {{ storybookMessages.enterLibraryBtn }}
+          </button>
         </div>
       </section>
     </div>
@@ -457,5 +465,22 @@ onMounted(() => {
   margin: 0.15rem 0 0;
   font-size: 0.79rem;
   color: rgba(182, 169, 148, 0.8);
+}
+
+.storybook-entry-btn {
+  margin-top: 0.35rem;
+  padding: 0.48rem 1rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-gold);
+  background: rgba(224, 178, 92, 0.12);
+  color: #f4e2bc;
+  font-size: 0.84rem;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.storybook-entry-btn:hover {
+  background: rgba(224, 178, 92, 0.22);
+  border-color: var(--border-gold-strong);
 }
 </style>

@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import LoginGateView from '@/views/LoginGateView.vue'
+import StorybookView from '@/views/StorybookView.vue'
 import TavernLobbyView from '@/views/TavernLobbyView.vue'
 
 const router = createRouter({
@@ -17,6 +18,18 @@ const router = createRouter({
       name: 'tavern',
       component: TavernLobbyView,
       meta: { requiresAuth: true },
+    },
+    {
+      path: '/storybook',
+      name: 'storybook-library',
+      component: StorybookView,
+      meta: { publicObserver: true },
+    },
+    {
+      path: '/storybook/:entityType(character|npc)/:entityId',
+      name: 'storybook-reader',
+      component: StorybookView,
+      meta: { publicObserver: true },
     },
     {
       path: '/:pathMatch(.*)*',
