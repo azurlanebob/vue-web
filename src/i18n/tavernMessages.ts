@@ -50,6 +50,11 @@ export interface TavernMessages {
     cardUpdatedToastPrefix: string
     switchCharError: string
     createCharError: string
+    coinPurseLabel: string
+    satchelLabel: string
+    emptyPurseHint: string
+    emptySatchelHint: string
+    assetsUpdatedToast: string
   }
   chat: {
     engineSwitchLabel: string
@@ -155,6 +160,11 @@ export interface TavernMessages {
     tooltipHistorical: string
     tooltipRecordedTime: string
     tooltipContext: string
+    economySectionTitle: string
+    walletLabel: string
+    inventoryLabel: string
+    emptyWalletHint: string
+    emptyInventoryHint: string
   }
 }
 
@@ -209,6 +219,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       cardUpdatedToastPrefix: '✨ Ledger updated from story: ',
       switchCharError: 'Unable to switch character',
       createCharError: 'Unable to create character',
+      coinPurseLabel: '🪙 Coin Purse',
+      satchelLabel: '🎒 Carried Belongings',
+      emptyPurseHint: 'No coin carried',
+      emptySatchelHint: 'Satchel is empty',
+      assetsUpdatedToast: '💰 Purse & satchel updated from story',
     },
     chat: {
       engineSwitchLabel: 'Chronicle Engine:',
@@ -314,6 +329,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       tooltipHistorical: 'Past record',
       tooltipRecordedTime: 'Recorded: ',
       tooltipContext: 'Context: ',
+      economySectionTitle: '💰 Coin Purse & Satchel (Read-Only · Story Settled)',
+      walletLabel: 'Coin Purse',
+      inventoryLabel: 'Carried Belongings',
+      emptyWalletHint: 'No coin carried right now',
+      emptyInventoryHint: 'Your satchel is empty',
     },
   },
   'zh-TW': {
@@ -366,6 +386,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       cardUpdatedToastPrefix: '✨ 身份卡已從故事更新：',
       switchCharError: '切換角色失敗',
       createCharError: '建立角色失敗',
+      coinPurseLabel: '🪙 隨身錢財',
+      satchelLabel: '🎒 隨身行囊',
+      emptyPurseHint: '身無分文',
+      emptySatchelHint: '行囊空無一物',
+      assetsUpdatedToast: '💰 錢袋與行囊已隨故事更新',
     },
     chat: {
       engineSwitchLabel: '熱點歷史引擎：',
@@ -471,6 +496,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       tooltipHistorical: '過往紀錄',
       tooltipRecordedTime: '記錄時間：',
       tooltipContext: '脈絡：',
+      economySectionTitle: '💰 隨身錢袋與行囊（唯讀・純故事結算）',
+      walletLabel: '隨身錢財',
+      inventoryLabel: '行囊物品',
+      emptyWalletHint: '目前身無分文',
+      emptyInventoryHint: '行囊裡目前空無一物',
     },
   },
   'zh-CN': {
@@ -523,6 +553,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       cardUpdatedToastPrefix: '✨ 身份卡已从故事更新：',
       switchCharError: '切换角色失败',
       createCharError: '创建角色失败',
+      coinPurseLabel: '🪙 随身钱财',
+      satchelLabel: '🎒 随身行囊',
+      emptyPurseHint: '身无分文',
+      emptySatchelHint: '行囊空无一物',
+      assetsUpdatedToast: '💰 钱袋与行囊已随故事更新',
     },
     chat: {
       engineSwitchLabel: '热点历史引擎：',
@@ -628,6 +663,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       tooltipHistorical: '过往记录',
       tooltipRecordedTime: '记录时间：',
       tooltipContext: '脉络：',
+      economySectionTitle: '💰 随身钱袋与行囊（只读・纯故事结算）',
+      walletLabel: '随身钱财',
+      inventoryLabel: '行囊物品',
+      emptyWalletHint: '目前身无分文',
+      emptyInventoryHint: '行囊里目前空无一物',
     },
   },
   ja: {
@@ -680,6 +720,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       cardUpdatedToastPrefix: '✨ 物語から履歴が更新されました：',
       switchCharError: 'キャラクターの切り替えに失敗しました',
       createCharError: 'キャラクターの作成に失敗しました',
+      coinPurseLabel: '🪙 所持金',
+      satchelLabel: '🎒 携帯品',
+      emptyPurseHint: '無一文',
+      emptySatchelHint: '持ち物はありません',
+      assetsUpdatedToast: '💰 所持金と携帯品が物語により更新されました',
     },
     chat: {
       engineSwitchLabel: '履歴エンジン：',
@@ -785,6 +830,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       tooltipHistorical: '過去の記録',
       tooltipRecordedTime: '記録時刻：',
       tooltipContext: '経緯：',
+      economySectionTitle: '💰 所持金と携帯品（閲覧専用・物語連動）',
+      walletLabel: '財布',
+      inventoryLabel: '携帯品',
+      emptyWalletHint: '現在、所持金はありません',
+      emptyInventoryHint: '袋の中は空です',
     },
   },
   ko: {
@@ -837,6 +887,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       cardUpdatedToastPrefix: '✨ 이야기로 신분증이 갱신되었습니다: ',
       switchCharError: '캐릭터 전환 실패',
       createCharError: '캐릭터 생성 실패',
+      coinPurseLabel: '🪙 소지금',
+      satchelLabel: '🎒 소지품',
+      emptyPurseHint: '빈 주머니',
+      emptySatchelHint: '소지품 없음',
+      assetsUpdatedToast: '💰 이야기에 따라 돈주머니와 소지품이 갱신되었습니다',
     },
     chat: {
       engineSwitchLabel: '기록 엔진:',
@@ -942,6 +997,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       tooltipHistorical: '과거 기록',
       tooltipRecordedTime: '기록 시각: ',
       tooltipContext: '맥락: ',
+      economySectionTitle: '💰 돈주머니와 소지품 (읽기 전용 · 이야기 정산)',
+      walletLabel: '돈주머니',
+      inventoryLabel: '소지품',
+      emptyWalletHint: '현재 지닌 돈이 없습니다',
+      emptyInventoryHint: '배낭이 비어 있습니다',
     },
   },
   es: {
@@ -994,6 +1054,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       cardUpdatedToastPrefix: '✨ Registro actualizado desde la historia: ',
       switchCharError: 'Error al cambiar personaje',
       createCharError: 'Error al crear personaje',
+      coinPurseLabel: '🪙 Bolsa de monedas',
+      satchelLabel: '🎒 Pertenencias',
+      emptyPurseHint: 'Sin monedas',
+      emptySatchelHint: 'Zurrón vacío',
+      assetsUpdatedToast: '💰 Bolsa y pertenencias actualizadas por la historia',
     },
     chat: {
       engineSwitchLabel: 'Motor de Crónica:',
@@ -1099,6 +1164,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       tooltipHistorical: 'Registro pasado',
       tooltipRecordedTime: 'Registrado: ',
       tooltipContext: 'Contexto: ',
+      economySectionTitle: '💰 Bolsa y pertenencias (Solo lectura · Relato)',
+      walletLabel: 'Monedas',
+      inventoryLabel: 'Objetos llevados',
+      emptyWalletHint: 'Sin monedas por ahora',
+      emptyInventoryHint: 'Tu zurrón está vacío',
     },
   },
   'pt-BR': {
@@ -1151,6 +1221,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       cardUpdatedToastPrefix: '✨ Ficha atualizada pela história: ',
       switchCharError: 'Falha ao trocar personagem',
       createCharError: 'Falha ao criar personagem',
+      coinPurseLabel: '🪙 Bolsa de moedas',
+      satchelLabel: '🎒 Pertences',
+      emptyPurseHint: 'Sem moedas',
+      emptySatchelHint: 'Alforje vazio',
+      assetsUpdatedToast: '💰 Bolsa e pertences atualizados pela história',
     },
     chat: {
       engineSwitchLabel: 'Motor de Crônica:',
@@ -1256,6 +1331,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       tooltipHistorical: 'Registro passado',
       tooltipRecordedTime: 'Registrado: ',
       tooltipContext: 'Contexto: ',
+      economySectionTitle: '💰 Bolsa e pertences (Somente leitura · Narrativa)',
+      walletLabel: 'Moedas',
+      inventoryLabel: 'Itens carregados',
+      emptyWalletHint: 'Sem moedas no momento',
+      emptyInventoryHint: 'Seu alforje está vazio',
     },
   },
   fr: {
@@ -1308,6 +1388,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       cardUpdatedToastPrefix: '✨ Fiche mise à jour par le récit : ',
       switchCharError: 'Échec du changement de personnage',
       createCharError: 'Échec de création du personnage',
+      coinPurseLabel: '🪙 Bourse',
+      satchelLabel: '🎒 Effets personnels',
+      emptyPurseHint: 'Sans le sou',
+      emptySatchelHint: 'Besace vide',
+      assetsUpdatedToast: '💰 Bourse et besace mises à jour par le récit',
     },
     chat: {
       engineSwitchLabel: 'Moteur de Chronique :',
@@ -1413,6 +1498,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       tooltipHistorical: 'Archive passée',
       tooltipRecordedTime: 'Enregistré : ',
       tooltipContext: 'Contexte : ',
+      economySectionTitle: '💰 Bourse et besace (Lecture seule · Récit)',
+      walletLabel: 'Bourse',
+      inventoryLabel: 'Objets transportés',
+      emptyWalletHint: 'Aucune pièce sur vous',
+      emptyInventoryHint: 'Votre besace est vide',
     },
   },
   de: {
@@ -1465,6 +1555,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       cardUpdatedToastPrefix: '✨ Akte aus der Geschichte aktualisiert: ',
       switchCharError: 'Charakterwechsel fehlgeschlagen',
       createCharError: 'Charaktererstellung fehlgeschlagen',
+      coinPurseLabel: '🪙 Geldbeutel',
+      satchelLabel: '🎒 Reisegepäck',
+      emptyPurseHint: 'Mittellos',
+      emptySatchelHint: 'Beutel ist leer',
+      assetsUpdatedToast: '💰 Geldbeutel & Gepäck durch die Geschichte aktualisiert',
     },
     chat: {
       engineSwitchLabel: 'Chronik-Engine:',
@@ -1570,6 +1665,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       tooltipHistorical: 'Früherer Eintrag',
       tooltipRecordedTime: 'Erfasst: ',
       tooltipContext: 'Kontext: ',
+      economySectionTitle: '💰 Geldbeutel & Reisegepäck (Schreibgeschützt)',
+      walletLabel: 'Münzen',
+      inventoryLabel: 'Mitgeführte Habe',
+      emptyWalletHint: 'Derzeit keine Münzen bei sich',
+      emptyInventoryHint: 'Dein Beutel ist leer',
     },
   },
   ru: {
@@ -1622,6 +1722,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       cardUpdatedToastPrefix: '✨ Карта обновлена из истории: ',
       switchCharError: 'Не удалось переключить героя',
       createCharError: 'Не удалось создать героя',
+      coinPurseLabel: '🪙 Кошель',
+      satchelLabel: '🎒 Поклажа',
+      emptyPurseHint: 'Без гроша',
+      emptySatchelHint: 'Сума пуста',
+      assetsUpdatedToast: '💰 Кошель и поклажа обновлены по ходу истории',
     },
     chat: {
       engineSwitchLabel: 'Движок летописи:',
@@ -1727,6 +1832,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       tooltipHistorical: 'Запись из прошлого',
       tooltipRecordedTime: 'Время записи: ',
       tooltipContext: 'Контекст: ',
+      economySectionTitle: '💰 Кошель и поклажа (только чтение)',
+      walletLabel: 'Монеты',
+      inventoryLabel: 'Предметы с собой',
+      emptyWalletHint: 'Сейчас при себе нет монет',
+      emptyInventoryHint: 'Ваша сума пуста',
     },
   },
   id: {
@@ -1779,6 +1889,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       cardUpdatedToastPrefix: '✨ Catatan diperbarui dari cerita: ',
       switchCharError: 'Gagal mengganti karakter',
       createCharError: 'Gagal membuat karakter',
+      coinPurseLabel: '🪙 Kantong Koin',
+      satchelLabel: '🎒 Bawaan',
+      emptyPurseHint: 'Tak berkoin',
+      emptySatchelHint: 'Tas kosong',
+      assetsUpdatedToast: '💰 Kantong koin & bawaan diperbarui dari kisah',
     },
     chat: {
       engineSwitchLabel: 'Mesin Riwayat:',
@@ -1884,6 +1999,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       tooltipHistorical: 'Catatan lampau',
       tooltipRecordedTime: 'Tercatat: ',
       tooltipContext: 'Konteks: ',
+      economySectionTitle: '💰 Kantong Koin & Bawaan (Hanya Baca)',
+      walletLabel: 'Kantong Koin',
+      inventoryLabel: 'Barang Bawaan',
+      emptyWalletHint: 'Tidak membawa koin saat ini',
+      emptyInventoryHint: 'Tas bawaanmu kosong',
     },
   },
 }

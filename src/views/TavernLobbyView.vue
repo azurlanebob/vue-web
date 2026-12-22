@@ -40,6 +40,11 @@ import {
   type WSEventPayload,
 } from '@/types/rpg'
 import {
+  formatWalletBalance,
+  resolveInventoryItemName,
+  resolveInventoryStatusLabel,
+} from '@/utils/currency'
+import {
   advanceStarTime,
   advanceToNextMorning,
   DEFAULT_STAR_TIME,
@@ -68,6 +73,7 @@ const {
   activateCharacter,
   syncActiveCharacterStarTime,
   applyCharacterCardUpdated,
+  applyAssetsUpdated,
 } = useCharacters()
 
 const wsBaseUrl = (import.meta.env.VITE_WS_BASE_URL as string) || 'wss://ws-uat.azurlane.uk'
@@ -640,6 +646,14 @@ function handleWsEvent(evt: WSEventPayload): void {
       break
     }
 
+    case 'assets_updated': {
+      const notice = applyAssetsUpdated(evt)
+      if (notice) {
+        showCardNotice(notice)
+      }
+      break
+    }
+
     case 'message.stream.end': {
       if (!evt.message_id) break
       const target = messages.value.find((mItem) => mItem.id === evt.message_id)
@@ -1038,6 +1052,32 @@ onBeforeUnmount(() => {
                   <sup v-else-if="eq.status === 'historical'">{{ m.sidebar.historicalShort }}</sup>
                 </span>
               </div>
+            </div>
+
+            <div class="preview-zone">
+              <span class="zone-label is-private">{{ m.sidebar.coinPurseLabel }}</span>
+              <div v-if="activeCharacter.wallets?.length" class="mini-tags">
+                <span
+                  v-for="w in activeCharacter.wallets"
+                  :key="w.id || w.currency_id"
+                  class="mini-tag is-public"
+                >
+                  {{ formatWalletBalance(w, locale) }}
+                </span>
+              </div>
+              <p v-else class="zone-empty">{{ m.sidebar.emptyPurseHint }}</p>
+
+              <span class="zone-label is-private">{{ m.sidebar.satchelLabel }}</span>
+              <div v-if="activeCharacter.inventories?.length" class="mini-tags">
+                <span
+                  v-for="item in activeCharacter.inventories"
+                  :key="item.id"
+                  class="mini-tag"
+                >
+                  {{ resolveInventoryItemName(item, locale) }}<template v-if="item.quantity > 1"> ×{{ item.quantity }}</template><em> · {{ resolveInventoryStatusLabel(item.item_status, locale) }}</em>
+                </span>
+              </div>
+              <p v-else class="zone-empty">{{ m.sidebar.emptySatchelHint }}</p>
             </div>
 
             <div class="preview-zone">

@@ -27,6 +27,11 @@ import {
   type VisibilityProfile,
 } from '@/types/rpg'
 import {
+  formatWalletBalance,
+  resolveInventoryItemName,
+  resolveInventoryStatusLabel,
+} from '@/utils/currency'
+import {
   computeBirthStarYear,
   CREATION_TIME_PERIODS,
   DEFAULT_CALENDARS,
@@ -538,6 +543,42 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
+        <!-- Read-Only Coin Purse & Satchel (Pure-Text Economy, Zero Action Buttons) -->
+        <section class="card-fieldset is-economy">
+          <h2 class="section-legend">{{ tm.economySectionTitle }}</h2>
+
+          <div class="field-group">
+            <span class="meta-label">{{ tm.walletLabel }}</span>
+            <ul v-if="character.wallets?.length" class="wallet-list">
+              <li v-for="w in character.wallets" :key="w.id || w.currency_id" class="wallet-pill">
+                <span class="wallet-currency">{{ w.currency_translations?.[locale] || w.currency_name }}</span>
+                <strong class="wallet-amount">{{ formatWalletBalance(w, locale) }}</strong>
+              </li>
+            </ul>
+            <p v-else class="empty-hint">{{ tm.emptyWalletHint }}</p>
+          </div>
+
+          <div class="field-group">
+            <span class="meta-label">{{ tm.inventoryLabel }}</span>
+            <ul v-if="character.inventories?.length" class="timeline-list">
+              <li
+                v-for="item in character.inventories"
+                :key="item.id"
+                class="timeline-item"
+              >
+                <div class="entry-main">
+                  <span class="entry-val">{{ resolveInventoryItemName(item, locale) }}<template v-if="item.quantity > 1"> ×{{ item.quantity }}</template></span>
+                  <span class="status-pill">{{ resolveInventoryStatusLabel(item.item_status, locale) }}</span>
+                </div>
+                <div v-if="item.acquired_star_time" class="entry-sub">
+                  <time>{{ formatStarTimeShort(item.acquired_star_time, locale) }}</time>
+                </div>
+              </li>
+            </ul>
+            <p v-else class="empty-hint">{{ tm.emptyInventoryHint }}</p>
+          </div>
+        </section>
+
         <!-- Private 5-Category Identity Card + Names -->
         <section class="card-fieldset is-private">
           <h2 class="section-legend">{{ tm.privateSectionTitle }}</h2>
@@ -702,6 +743,40 @@ onBeforeUnmount(() => {
 .card-fieldset.is-timeline {
   border-color: rgba(214, 168, 86, 0.44);
   background: rgba(214, 168, 86, 0.05);
+}
+
+.card-fieldset.is-economy {
+  border-color: rgba(214, 168, 86, 0.36);
+  background: rgba(214, 168, 86, 0.04);
+}
+
+.wallet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.wallet-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.38rem 0.72rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(214, 168, 86, 0.35);
+  background: rgba(14, 11, 20, 0.72);
+  font-size: 0.82rem;
+}
+
+.wallet-currency {
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+
+.wallet-amount {
+  color: var(--accent-gold);
 }
 
 .card-fieldset legend {

@@ -577,4 +577,106 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(interruptCard.find('.beat-tag.is-interrupt').text()).toBe('插話')
     expect(wrapper.find('.chat-feed').text()).not.toMatch(/action_only|beat_type|narrator_only|no_reply/i)
   })
+
+  it('updates sidebar purse & satchel live on private assets_updated event without exposing NPC wallets', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          data: [
+            {
+              id: 'char-econ-ws-1',
+              user_sub: 'sub-test-1',
+              name: '無名旅人',
+              is_active: true,
+              age: 20,
+              visibility_profile: {
+                race: '人類',
+                gender: '未指定',
+                body_type: '一般體型',
+                appearance_template: 'ordinary',
+                appearance_notes: '一般長相',
+                visible_equipment: [],
+              },
+              identity_card: {
+                names: [],
+                origins: [{ value: '旅人', status: 'confirmed' }],
+                titles: [],
+                skills: [],
+                passives: [],
+                items: [],
+                backstory: '',
+              },
+              wallets: [
+                {
+                  id: 'w-init',
+                  world_id: 'world_medieval',
+                  currency_id: 'orion_standard',
+                  currency_code: 'orion_standard',
+                  currency_name: '奧瑞恩標準幣制',
+                  balance: 50,
+                  updated_star_timestamp: 570240000,
+                },
+              ],
+              inventories: [],
+            },
+          ],
+          active_character_id: 'char-econ-ws-1',
+          calendars: [],
+        }),
+      }),
+    )
+
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('.left-panel').text()).toContain('50 銅幣')
+
+    const ws = MockWebSocket.instances[0]
+    ws.emitServerEvent({
+      type: 'assets_updated',
+      character_id: 'char-econ-ws-1',
+      assets: {
+        character_id: 'char-econ-ws-1',
+        world_id: 'world_medieval',
+        wallets: [
+          {
+            id: 'w-init',
+            world_id: 'world_medieval',
+            currency_id: 'orion_standard',
+            currency_code: 'orion_standard',
+            currency_name: '奧瑞恩標準幣制',
+            balance: 40,
+            updated_star_timestamp: 570240010,
+          },
+        ],
+        inventories: [
+          {
+            id: 'inv-1',
+            world_id: 'world_medieval',
+            template_code: 'gold_bar',
+            canonical_name: 'Gold Bar',
+            translations: { en: 'Gold Bar', 'zh-TW': '金塊' },
+            category: 'currency_item',
+            quantity: 1,
+            item_status: 'intact',
+            acquired_star_timestamp: 570240010,
+          },
+        ],
+      },
+    })
+    await nextTick()
+
+    expect(wrapper.find('.left-panel').text()).toContain('40 銅幣')
+    expect(wrapper.find('.left-panel').text()).toContain('金塊')
+    expect(wrapper.find('.npc-list').text()).not.toContain('5000')
+    expect(wrapper.find('.npc-list').text()).not.toContain('銅幣')
+  })
 })
