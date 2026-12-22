@@ -2,12 +2,15 @@ import { computed, ref } from 'vue'
 import {
   normalizeCardEntries,
   normalizePlayerCharacter,
+  type AdvancedCreationPreview,
   type CalendarConfig,
   type NpcCharacterKnowledge,
   type PlayerCharacter,
   type RegionConfig,
   type StarTime,
   type VisibilityProfile,
+  type WorldPublicConfig,
+  type WorldRaceConfig,
   type WSEventPayload,
 } from '@/types/rpg'
 import { useAuth } from '@/composables/useAuth'
@@ -26,8 +29,10 @@ const activeCharacterId = ref<string>('')
 const npcKnowledge = ref<NpcCharacterKnowledge[]>([])
 const calendars = ref<CalendarConfig[]>(DEFAULT_CALENDARS)
 const regions = ref<RegionConfig[]>([])
+const worldRaces = ref<WorldRaceConfig[]>([])
 const loadingCharacters = ref(false)
 const savingCharacter = ref(false)
+const previewingCharacter = ref(false)
 const apiSynced = ref(false)
 const characterError = ref<string | null>(null)
 
@@ -139,6 +144,21 @@ export function useCharacters() {
     }
   }
 
+  async function loadWorldRaces(worldId = 'world_medieval'): Promise<void> {
+    try {
+      const res = await fetch(`${apiBaseUrl}/v1/worlds/${encodeURIComponent(worldId)}`, {
+        headers: { Accept: 'application/json' },
+      })
+      if (!res.ok) return
+      const json = (await res.json()) as { data?: WorldPublicConfig }
+      if (Array.isArray(json.data?.races) && json.data.races.length > 0) {
+        worldRaces.value = json.data.races
+      }
+    } catch {
+      // keep fallback races
+    }
+  }
+
   async function loadCharacters(): Promise<void> {
     const current = user.value
     if (!current) return
@@ -146,6 +166,7 @@ export function useCharacters() {
     loadingCharacters.value = true
     characterError.value = null
     void loadCalendars()
+    void loadWorldRaces()
     try {
       const res = await fetch(`${apiBaseUrl}/v1/characters`, {
         headers: authHeaders(),
@@ -178,11 +199,59 @@ export function useCharacters() {
     }
   }
 
+  async function previewAdvancedCharacter(payload: {
+    world_id?: string
+    description: string
+    locale: string
+    custom_race_requested: boolean
+    explicit_overrides?: {
+      race?: string
+      gender?: string
+      body_type?: string
+      appearance_template?: string
+      visible_equipment?: string[]
+    }
+  }): Promise<{ preview: AdvancedCreationPreview | null; error: string | null }> {
+    const current = user.value
+    if (!current) {
+      return { preview: null, error: tavernMessages.value.sidebar.createCharError }
+    }
+
+    previewingCharacter.value = true
+    characterError.value = null
+    try {
+      const res = await fetch(`${apiBaseUrl}/v1/characters/preview`, {
+        method: 'POST',
+        headers: authHeaders(),
+        body: JSON.stringify(payload),
+      })
+      const json = (await res.json().catch(() => ({}))) as {
+        data?: AdvancedCreationPreview
+        message?: string
+        errors?: Record<string, string[]>
+      }
+      if (!res.ok || !json.data) {
+        const firstErr = json.errors ? Object.values(json.errors).flat()[0] : undefined
+        const msg = firstErr || json.message || tavernMessages.value.modal.previewFallbackError
+        characterError.value = msg
+        return { preview: null, error: msg }
+      }
+      return { preview: json.data, error: null }
+    } catch {
+      const msg = tavernMessages.value.modal.previewUnavailableError
+      characterError.value = msg
+      return { preview: null, error: msg }
+    } finally {
+      previewingCharacter.value = false
+    }
+  }
+
   async function createCharacter(payload: {
     age: number
     time_period?: 'morning' | 'noon' | 'afternoon' | 'evening'
     starting_star_time: StarTime
-    visibility_profile: VisibilityProfile
+    visibility_profile?: VisibilityProfile
+    preview_token?: string
     activate?: boolean
   }): Promise<PlayerCharacter | null> {
     const current = user.value
@@ -191,21 +260,31 @@ export function useCharacters() {
     savingCharacter.value = true
     characterError.value = null
     try {
+      const bodyPayload = payload.preview_token
+        ? {
+            activate: payload.activate ?? true,
+            age: payload.age,
+            ...(payload.time_period ? { time_period: payload.time_period } : {}),
+            starting_star_time: payload.starting_star_time,
+            preview_token: payload.preview_token,
+          }
+        : {
+            activate: payload.activate ?? true,
+            age: payload.age,
+            ...(payload.time_period ? { time_period: payload.time_period } : {}),
+            starting_star_time: payload.starting_star_time,
+            visibility_profile: {
+              ...payload.visibility_profile,
+              visible_equipment: (payload.visibility_profile?.visible_equipment ?? []).map((e) =>
+                typeof e === 'string' ? e : e.value,
+              ),
+            },
+          }
+
       const res = await fetch(`${apiBaseUrl}/v1/characters`, {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify({
-          activate: payload.activate ?? true,
-          age: payload.age,
-          ...(payload.time_period ? { time_period: payload.time_period } : {}),
-          starting_star_time: payload.starting_star_time,
-          visibility_profile: {
-            ...payload.visibility_profile,
-            visible_equipment: payload.visibility_profile.visible_equipment.map((e) =>
-              typeof e === 'string' ? e : e.value,
-            ),
-          },
-        }),
+        body: JSON.stringify(bodyPayload),
       })
       if (!res.ok) {
         throw new Error(`${tavernMessages.value.sidebar.createCharError} (${res.status})`)
@@ -219,6 +298,9 @@ export function useCharacters() {
       characters.value = [...characters.value, created]
       saveLocalCache(current.sub, characters.value)
       apiSynced.value = true
+      if (payload.preview_token) {
+        void loadWorldRaces(created.world_id || 'world_medieval')
+      }
       await loadNpcKnowledge(created.id)
       return created
     } catch (err) {
@@ -401,11 +483,15 @@ export function useCharacters() {
     npcKnowledge,
     calendars,
     regions,
+    worldRaces,
     loadingCharacters,
     savingCharacter,
+    previewingCharacter,
     apiSynced,
     characterError,
+    loadWorldRaces,
     loadCharacters,
+    previewAdvancedCharacter,
     createCharacter,
     activateCharacter,
     syncActiveCharacterStarTime,

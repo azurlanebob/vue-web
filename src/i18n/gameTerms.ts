@@ -610,8 +610,12 @@ export function translateAppearanceLabel(key: string, locale: SupportedLocale): 
 export function translateAppearanceNotes(
   keyOrNotes: string | undefined | null,
   locale: SupportedLocale,
+  translations?: Record<string, string> | null,
 ): string {
   const k = (keyOrNotes || '').trim()
+  if (translations && translations[locale]?.trim()) {
+    return translations[locale].trim()
+  }
   if (k && APPEARANCE_NOTES[k]) {
     return APPEARANCE_NOTES[k][locale]
   }
@@ -622,6 +626,9 @@ export function translateAppearanceNotes(
     if (dict['zh-TW'] === k) {
       return dict[locale]
     }
+  }
+  if (translations?.en?.trim() && locale === 'en') {
+    return translations.en.trim()
   }
   return k
 }
@@ -649,14 +656,37 @@ export function translateCharacterName(raw: string | undefined | null, locale: S
 export function translateRaceInfo(
   race: string | undefined | null,
   locale: SupportedLocale,
+  worldRaces?: Array<{ key: string; label: string; translations?: Record<string, string>; public_description?: string }>,
 ): { name: string; tagline: string; visibleTraits: string; loreHint: string } {
   const k = (race || '人類').trim()
-  const entry = RACES_LOCALIZED[k] ?? RACES_LOCALIZED['人類']!
+  const entry = RACES_LOCALIZED[k]
+  if (entry) {
+    return {
+      name: entry.name[locale],
+      tagline: entry.tagline[locale],
+      visibleTraits: entry.visibleTraits[locale],
+      loreHint: entry.loreHint[locale],
+    }
+  }
+  const matchedDynamic = worldRaces?.find(
+    (r) => r.label === k || r.key === k || Object.values(r.translations ?? {}).some((t) => t === k),
+  )
+  if (matchedDynamic) {
+    const localizedName = matchedDynamic.translations?.[locale]?.trim() || matchedDynamic.label || k
+    const desc = matchedDynamic.public_description?.trim() || localizedName
+    return {
+      name: localizedName,
+      tagline: locale === 'en' ? 'World Lineage' : '世界新興血脈',
+      visibleTraits: desc,
+      loreHint: desc,
+    }
+  }
+  const fallback = RACES_LOCALIZED['人類']!
   return {
-    name: entry.name[locale],
-    tagline: entry.tagline[locale],
-    visibleTraits: entry.visibleTraits[locale],
-    loreHint: entry.loreHint[locale],
+    name: fallback.name[locale],
+    tagline: fallback.tagline[locale],
+    visibleTraits: fallback.visibleTraits[locale],
+    loreHint: fallback.loreHint[locale],
   }
 }
 

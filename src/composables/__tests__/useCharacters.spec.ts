@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useCharacters } from '@/composables/useCharacters'
+import { useAuth } from '@/composables/useAuth'
 import { useLocale } from '@/composables/useLocale'
 import { toStarTimestamp } from '@/utils/starCalendar'
 import type { PlayerCharacter } from '@/types/rpg'
@@ -47,6 +48,91 @@ describe('useCharacters', () => {
     state.characters.value = [buildCharacter()]
     state.activeCharacterId.value = 'char-1'
     state.npcKnowledge.value = []
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('previews advanced character creation and surfaces immersive 503 error without degraded fallback', async () => {
+    const auth = useAuth()
+    auth.user.value = { sub: 'sub-1', name: 'Test', email: 't@example.com', picture: '', idToken: 'a.b.c' }
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: false,
+        status: 503,
+        json: async () => ({
+          message: '吟遊詩人暫時失神，請稍後再試或改用左側快速旅人手札啟程。',
+          code: 'LLM_UNAVAILABLE',
+        }),
+      }),
+    )
+
+    const { previewAdvancedCharacter } = useCharacters()
+    const failed = await previewAdvancedCharacter({
+      description: '我叫亞瑟',
+      locale: 'zh-TW',
+      custom_race_requested: false,
+    })
+    expect(failed.preview).toBeNull()
+    expect(failed.error).toContain('吟遊詩人暫時失神')
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn()
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            data: {
+              id: 'char-adv-1',
+              user_sub: 'sub-1',
+              name: '亞瑟',
+              is_active: true,
+              appearance_template: 'custom',
+              visibility_profile: {
+                race: '血族',
+                body_type: '修長',
+                appearance_notes: '蒼白優雅的旅人',
+                visible_equipment: [],
+              },
+              identity_card: {
+                names: [{ value: '亞瑟', status: 'confirmed' }],
+                origins: [{ value: '沒落貴族', status: 'confirmed' }],
+                titles: [],
+                skills: [],
+                passives: [],
+                items: [],
+                backstory: '',
+              },
+            },
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({
+            data: {
+              id: 'world_medieval',
+              races: [{ key: 'human', label: '人類' }, { key: 'vampire_kin', label: '血族' }],
+            },
+          }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: async () => ({ data: [] }),
+        }),
+    )
+
+    const { createCharacter, worldRaces } = useCharacters()
+    const created = await createCharacter({
+      age: 28,
+      time_period: 'morning',
+      starting_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+      preview_token: 'prev_01jtest',
+    })
+    expect(created?.name).toBe('亞瑟')
+    expect(worldRaces.value.some((r) => r.label === '血族')).toBe(true)
   })
 
   it('applies story-driven card updates, deduplicates NPC knowledge, and formats toast summary', () => {

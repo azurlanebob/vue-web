@@ -46,7 +46,58 @@ export interface VisibilityProfile {
   body_type: string
   appearance_template?: string
   appearance_notes: string
+  appearance_notes_en?: string
+  appearance_translations?: Record<string, string>
   visible_equipment: CardEntry[]
+}
+
+export interface WorldRaceConfig {
+  key: string
+  label: string
+  translations?: Record<string, string>
+  public_description?: string
+}
+
+export interface WorldPublicConfig {
+  id: string
+  name: string
+  display_name: string
+  races: WorldRaceConfig[]
+  starting_character_policy?: Record<string, unknown>
+}
+
+export interface AdvancedCreationPreviewItem {
+  name: string
+  was_downgraded: boolean
+}
+
+export interface AdvancedCreationPreviewTrait {
+  type: 'skill' | 'passive'
+  value: string
+  note?: string
+}
+
+export interface AdvancedCreationPreview {
+  preview_token: string
+  expires_in_sec: number
+  world_id: string
+  character_name: string | null
+  display_traveler_name: string
+  race: string
+  is_new_world_race: boolean
+  custom_race?: WorldRaceConfig | null
+  gender: string
+  body_type: string
+  appearance_notes: string
+  appearance_notes_en: string
+  origin_label: string
+  equipped_items: AdvancedCreationPreviewItem[]
+  carried_items: AdvancedCreationPreviewItem[]
+  wallet_copper: number
+  gold_bars: number
+  wealth_notes: string[]
+  traits: AdvancedCreationPreviewTrait[]
+  downgraded_notices: string[]
 }
 
 export interface IdentityCard {
@@ -503,6 +554,12 @@ export function normalizePlayerCharacter(raw: PlayerCharacter): PlayerCharacter 
           ? vis.appearance_template.trim()
           : raw.appearance_template || 'ordinary',
       appearance_notes: appearance,
+      ...(typeof vis.appearance_notes_en === 'string' && vis.appearance_notes_en.trim()
+        ? { appearance_notes_en: vis.appearance_notes_en.trim() }
+        : {}),
+      ...(vis.appearance_translations && typeof vis.appearance_translations === 'object'
+        ? { appearance_translations: vis.appearance_translations as Record<string, string> }
+        : {}),
       visible_equipment: normalizeCardEntries(vis.visible_equipment),
     },
     identity_card: {
