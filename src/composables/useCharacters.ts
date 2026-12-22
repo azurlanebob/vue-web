@@ -26,7 +26,18 @@ const apiBaseUrl = ((import.meta.env.VITE_API_BASE_URL as string) || 'https://ap
 
 const characters = ref<PlayerCharacter[]>([])
 const activeCharacterId = ref<string>('')
-const npcKnowledge = ref<NpcCharacterKnowledge[]>([])
+const npcKnowledgeByCharacterId = ref<Record<string, NpcCharacterKnowledge[]>>({})
+const npcKnowledge = computed<NpcCharacterKnowledge[]>({
+  get: () => npcKnowledgeByCharacterId.value[activeCharacterId.value] ?? [],
+  set: (val) => {
+    const key = activeCharacterId.value
+    if (!key) return
+    npcKnowledgeByCharacterId.value = {
+      ...npcKnowledgeByCharacterId.value,
+      [key]: val,
+    }
+  },
+})
 const calendars = ref<CalendarConfig[]>(DEFAULT_CALENDARS)
 const regions = ref<RegionConfig[]>([])
 const worldRaces = ref<WorldRaceConfig[]>([])
@@ -192,7 +203,7 @@ export function useCharacters() {
       const cached = loadLocalCache(current.sub) ?? [makeDefaultTraveler(current.sub)]
       characters.value = cached
       activeCharacterId.value = cached.find((c) => c.is_active)?.id ?? cached[0].id
-      npcKnowledge.value = []
+      npcKnowledgeByCharacterId.value = {}
       characterError.value = tavernMessages.value.sidebar.offlineCacheNotice
     } finally {
       loadingCharacters.value = false
@@ -311,16 +322,16 @@ export function useCharacters() {
     }
   }
 
-  function syncActiveCharacterStarTime(nextTime: StarTime): void {
-    const active = activeCharacter.value
-    if (!active) return
+  function syncCharacterStarTime(characterId: string, nextTime: StarTime): void {
+    const target = characters.value.find((c) => c.id === characterId)
+    if (!target) return
     const nextTs = toStarTimestamp(nextTime)
     const updatedAge =
-      active.birth_star_timestamp !== undefined
-        ? Math.max(1, Math.floor((nextTs - active.birth_star_timestamp) / (360 * 1440)))
-        : active.age
+      target.birth_star_timestamp !== undefined
+        ? Math.max(1, Math.floor((nextTs - target.birth_star_timestamp) / (360 * 1440)))
+        : target.age
     characters.value = characters.value.map((c) =>
-      c.id === active.id
+      c.id === target.id
         ? {
             ...c,
             current_star_time: nextTime,
@@ -334,11 +345,29 @@ export function useCharacters() {
     }
   }
 
+  function syncActiveCharacterStarTime(nextTime: StarTime): void {
+    const active = activeCharacter.value
+    if (!active) return
+    syncCharacterStarTime(active.id, nextTime)
+  }
+
   async function activateCharacter(characterId: string): Promise<void> {
     const current = user.value
-    if (!current || characterId === activeCharacterId.value) return
+    if (!current || !characterId || characterId === activeCharacterId.value) return
 
+    // Instant 0ms local switch; sync backend activation and NPC knowledge in background
+    activeCharacterId.value = characterId
+    characters.value = characters.value.map((c) => ({
+      ...c,
+      is_active: c.id === characterId,
+    }))
+    saveLocalCache(current.sub, characters.value)
     characterError.value = null
+
+    if (!npcKnowledgeByCharacterId.value[characterId]) {
+      void loadNpcKnowledge(characterId)
+    }
+
     try {
       const res = await fetch(`${apiBaseUrl}/v1/characters/${encodeURIComponent(characterId)}/activate`, {
         method: 'POST',
@@ -347,14 +376,14 @@ export function useCharacters() {
       if (!res.ok) {
         throw new Error(`${tavernMessages.value.sidebar.switchCharError} (${res.status})`)
       }
-      const json = (await res.json()) as { data: PlayerCharacter }
-      const activated = normalizePlayerCharacter(json.data)
-      characters.value = characters.value.map((c) =>
-        c.id === activated.id ? activated : { ...c, is_active: false },
-      )
-      activeCharacterId.value = activated.id
-      saveLocalCache(current.sub, characters.value)
-      await loadNpcKnowledge(activated.id)
+      const json = (await res.json()) as { data?: PlayerCharacter }
+      if (json.data) {
+        const activated = normalizePlayerCharacter(json.data)
+        characters.value = characters.value.map((c) =>
+          c.id === activated.id ? activated : { ...c, is_active: c.id === activeCharacterId.value },
+        )
+        saveLocalCache(current.sub, characters.value)
+      }
     } catch (err) {
       characterError.value = err instanceof Error ? err.message : tavernMessages.value.sidebar.switchCharError
     }
@@ -362,7 +391,10 @@ export function useCharacters() {
 
   async function loadNpcKnowledge(characterId: string): Promise<void> {
     if (!characterId || characterId.startsWith('local-')) {
-      npcKnowledge.value = []
+      npcKnowledgeByCharacterId.value = {
+        ...npcKnowledgeByCharacterId.value,
+        [characterId]: [],
+      }
       return
     }
     try {
@@ -371,10 +403,17 @@ export function useCharacters() {
       })
       if (!res.ok) return
       const json = (await res.json()) as { data?: NpcCharacterKnowledge[] }
-      npcKnowledge.value = json.data ?? []
+      npcKnowledgeByCharacterId.value = {
+        ...npcKnowledgeByCharacterId.value,
+        [characterId]: json.data ?? [],
+      }
     } catch {
       // ignore transient errors
     }
+  }
+
+  function knowledgeForCharacter(characterId: string): NpcCharacterKnowledge[] {
+    return npcKnowledgeByCharacterId.value[characterId] ?? []
   }
 
   function applyCharacterCardUpdated(evt: WSEventPayload): string | null {
@@ -410,11 +449,15 @@ export function useCharacters() {
       saveLocalCache(user.value.sub, characters.value)
     }
 
-    if (evt.character_id === activeCharacterId.value && Array.isArray(evt.npc_knowledge_added) && evt.npc_knowledge_added.length > 0) {
-      const existingIds = new Set(npcKnowledge.value.map((k) => k.id))
+    if (Array.isArray(evt.npc_knowledge_added) && evt.npc_knowledge_added.length > 0) {
+      const currentList = npcKnowledgeByCharacterId.value[evt.character_id] ?? []
+      const existingIds = new Set(currentList.map((k) => k.id))
       const fresh = evt.npc_knowledge_added.filter((k) => !existingIds.has(k.id))
       if (fresh.length > 0) {
-        npcKnowledge.value = [...fresh, ...npcKnowledge.value]
+        npcKnowledgeByCharacterId.value = {
+          ...npcKnowledgeByCharacterId.value,
+          [evt.character_id]: [...fresh, ...currentList],
+        }
       }
     }
 
@@ -494,8 +537,10 @@ export function useCharacters() {
     previewAdvancedCharacter,
     createCharacter,
     activateCharacter,
+    syncCharacterStarTime,
     syncActiveCharacterStarTime,
     loadNpcKnowledge,
+    knowledgeForCharacter,
     applyCharacterCardUpdated,
     applyAssetsUpdated,
   }
