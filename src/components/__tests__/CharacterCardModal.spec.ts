@@ -78,9 +78,9 @@ describe('CharacterCardModal', () => {
     expect(payload.age).toBe(350)
     expect(payload.time_period).toBe('afternoon')
     expect(payload.starting_star_time).toEqual({ year: 1100, month: 3, day: 15, hour: 15, minute: 0 })
-    expect(payload.visibility_profile.race).toBe('星詠混血')
-    expect(payload.visibility_profile.appearance_template).toBe('ordinary')
-    expect(payload.visibility_profile.visible_equipment).toHaveLength(5)
+    expect(payload.visibility_profile?.race).toBe('星詠混血')
+    expect(payload.visibility_profile?.appearance_template).toBe('ordinary')
+    expect(payload.visibility_profile?.visible_equipment).toHaveLength(5)
   })
 
   it('renders 100% read-only view mode with suspected/historical badges and Star Calendar history', () => {
@@ -230,5 +230,91 @@ describe('CharacterCardModal', () => {
     expect(wrapper.text()).toContain('1 金幣 2 銀幣 50 銅幣')
     expect(wrapper.text()).toContain('金塊 ×2')
     expect(wrapper.text()).not.toMatch(/wallet_id|currency_id|template_code|BIGINT|ACID/i)
+  })
+
+  it('supports custom race enforcement, expandable natural-language creation, immersive preview card, and zero jargon', async () => {
+    const worldRaces = [
+      { key: 'human', label: '人類', public_description: '常人' },
+      { key: 'vampire_kin', label: '血族', translations: { en: 'Vampire Kin', 'zh-TW': '血族' }, public_description: '夜行血脈' },
+    ]
+    const wrapper = mount(CharacterCardModal, {
+      props: {
+        open: true,
+        mode: 'create',
+        character: null,
+        saving: false,
+        worldRaces,
+        previewing: false,
+        previewError: null,
+        previewResult: null,
+      },
+    })
+
+    // Dynamic WorldPack race rendered + custom race option present
+    expect(wrapper.text()).toContain('血族')
+    const customRaceBtn = wrapper.find('.race-chip.is-custom-race')
+    expect(customRaceBtn.exists()).toBe(true)
+
+    // Clicking custom race automatically expands advanced panel and requires description
+    await customRaceBtn.trigger('click')
+    const textarea = wrapper.find('#advanced-description')
+    expect(textarea.exists()).toBe(true)
+
+    // Attempting preview with empty description shows accessible error and does not emit preview
+    await wrapper.find('.btn-preview').trigger('click')
+    expect(textarea.attributes('aria-invalid')).toBe('true')
+    expect(wrapper.find('#advanced-desc-error').exists()).toBe(true)
+    expect(wrapper.emitted('preview')).toBeFalsy()
+
+    // Enter description & request preview -> emits preview with custom_race_requested=true and clean overrides
+    await textarea.setValue('我叫亞瑟，是一名披著灰斗篷的翼人劍客，身上帶著兩塊金塊')
+    await wrapper.find('.btn-preview').trigger('click')
+    const previewEmitted = wrapper.emitted('preview')
+    expect(previewEmitted).toBeTruthy()
+    expect(previewEmitted![0][0].custom_race_requested).toBe(true)
+    expect(previewEmitted![0][0].explicit_overrides?.race).toBeUndefined()
+
+    // Simulate preview result returned from backend
+    await wrapper.setProps({
+      previewResult: {
+        preview_token: 'prev_01jtest',
+        expires_in_sec: 900,
+        world_id: 'world_medieval',
+        character_name: '亞瑟',
+        display_traveler_name: '亞瑟',
+        race: '翼人',
+        is_new_world_race: true,
+        gender: '男性',
+        body_type: '修長',
+        appearance_notes: '背生灰羽微收於斗篷下的劍客',
+        appearance_notes_en: 'A slender winged traveler with grey feathers tucked under a cloak',
+        origin_label: '旅人',
+        equipped_items: [{ name: '略顯陳舊的鐵長劍', was_downgraded: true }],
+        carried_items: [],
+        wallet_copper: 50,
+        gold_bars: 2,
+        wealth_notes: [],
+        traits: [{ type: 'skill', value: '基礎劍術' }],
+        downgraded_notices: ['破滅神劍 ➔ 略顯陳舊的鐵長劍'],
+      },
+    })
+
+    const modalText = wrapper.text()
+    expect(modalText).toContain('角色預覽確認卡')
+    expect(modalText).toContain('亞瑟')
+    expect(modalText).toContain('新納入世界血脈')
+    expect(modalText).toContain('略顯陳舊的鐵長劍')
+    expect(modalText).toContain('2 塊金塊')
+    expect(modalText).toContain('基礎劍術')
+    expect(modalText).toContain('初入世間之物多為尋常器用')
+    // Zero programming jargon allowed in player-facing preview card
+    expect(modalText).not.toMatch(/Tier\s*1|Layer\s*1|preview_token|JSON|Enum|LLM|AI\s*轉譯|降級/i)
+
+    // Confirm creation -> emits preview_token + mandatory age & starting_star_time
+    await wrapper.find('form').trigger('submit')
+    const createEmitted = wrapper.emitted('create')
+    expect(createEmitted).toBeTruthy()
+    expect(createEmitted![0][0].preview_token).toBe('prev_01jtest')
+    expect(createEmitted![0][0].age).toBe(20)
   })
 })

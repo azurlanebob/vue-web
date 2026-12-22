@@ -680,6 +680,82 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.find('.npc-list').text()).not.toContain('銅幣')
   })
 
+  it('masks self-chosen personal name over WebSocket until disclosed to in-room NPCs while showing it to the player', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          data: [
+            {
+              id: 'char-hidden-name',
+              user_sub: 'sub-test-1',
+              name: '亞瑟',
+              is_active: true,
+              age: 25,
+              visibility_profile: {
+                race: '人類',
+                body_type: '修長',
+                appearance_template: 'custom',
+                appearance_notes: '身穿洗得發白的深灰披風',
+                visible_equipment: [],
+              },
+              identity_card: {
+                names: [{ value: '亞瑟', status: 'confirmed' }],
+                origins: [{ value: '沒落貴族', status: 'confirmed' }],
+                titles: [],
+                skills: [{ value: '宮廷劍術', status: 'confirmed' }],
+                passives: [],
+                items: [],
+                backstory: '',
+              },
+            },
+          ],
+          active_character_id: 'char-hidden-name',
+          calendars: [],
+        }),
+      }),
+    )
+
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    // Sidebar displays self-chosen name & custom appearance to the player themselves
+    expect(wrapper.find('.left-panel').text()).toContain('亞瑟')
+    expect(wrapper.find('.left-panel').text()).toContain('身穿洗得發白的深灰披風')
+    expect(wrapper.find('.left-panel').text()).not.toContain('custom')
+
+    const ws = MockWebSocket.instances[0]!
+    const input = wrapper.find('#rpg-chat-input')
+    await input.setValue('老闆娘，來碗熱湯')
+    await wrapper.find('.composer').trigger('submit')
+
+    const userMsgSent = ws.sent
+      .map((s) => JSON.parse(s) as Record<string, unknown>)
+      .find((evt) => evt.type === 'user.message')
+    expect(userMsgSent).toBeTruthy()
+    expect(userMsgSent!.sender_name).toBe('無名旅人')
+
+    // Even when server broadcasts sender_name as 無名旅人, the player's own bubble shows 亞瑟 to themselves
+    ws.emitServerEvent({
+      type: 'message.created',
+      room_id: 'tavern-1',
+      message_id: 'msg-self-1',
+      sender_type: 'user',
+      sender_id: 'sub-test-1',
+      sender_name: '無名旅人',
+      content: '老闆娘，來碗熱湯',
+    })
+    await nextTick()
+    expect(wrapper.find('.user-bubble .bubble-header').text()).toContain('亞瑟')
+  })
+
   it('renders immersive location status tag, 16:10 visual, summary, visible objects and enforces Star Calendar causality on location.visual.updated', async () => {
     const wrapper = mount(TavernLobbyView, {
       global: {

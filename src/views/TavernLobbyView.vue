@@ -29,8 +29,10 @@ import {
   normalizeRoomNpcs,
   resolveNpcAvatarAtTimestamp,
   TAVERN_NPCS,
+  type AdvancedCreationPreview,
   type CardEntryStatus,
   type ChatMessageItem,
+  type CreationTimePeriod,
   type LLMStatusSnapshot,
   type NpcAvatar,
   type NpcCharacterKnowledge,
@@ -67,10 +69,13 @@ const {
   activeCharacterId,
   npcKnowledge,
   calendars,
+  worldRaces,
   loadingCharacters,
   savingCharacter,
+  previewingCharacter,
   characterError,
   loadCharacters,
+  previewAdvancedCharacter,
   createCharacter,
   activateCharacter,
   syncActiveCharacterStarTime,
@@ -246,8 +251,8 @@ const adventurerName = computed(() => translateCharacterName(activeCharacter.val
 const adventurerSummary = computed(() => {
   const c = activeCharacter.value
   const sm = m.value.sidebar
-  if (!c) return `${translateRaceInfo('人類', locale.value).name} · ${translateOrigin('旅人', locale.value)}`
-  const race = translateRaceInfo(c.visibility_profile.race || '人類', locale.value).name
+  if (!c) return `${translateRaceInfo('人類', locale.value, worldRaces.value).name} · ${translateOrigin('旅人', locale.value)}`
+  const race = translateRaceInfo(c.visibility_profile.race || '人類', locale.value, worldRaces.value).name
   const activeTitle = c.identity_card.titles.find((t) => t.status !== 'historical')?.value
   const activeOrigin = c.identity_card.origins.find((o) => o.status !== 'historical')?.value
   const badge = activeTitle || translateOrigin(activeOrigin || '旅人', locale.value)
@@ -290,15 +295,48 @@ function syncCharacterToSocket(characterId: string): void {
   )
 }
 
+const advancedPreview = ref<AdvancedCreationPreview | null>(null)
+const advancedPreviewError = ref<string | null>(null)
+
+async function handlePreviewCard(payload: {
+  world_id?: string
+  description: string
+  locale: string
+  custom_race_requested: boolean
+  explicit_overrides?: {
+    race?: string
+    gender?: string
+    body_type?: string
+    appearance_template?: string
+    visible_equipment?: string[]
+  }
+}): Promise<void> {
+  advancedPreviewError.value = null
+  const { preview, error } = await previewAdvancedCharacter(payload)
+  if (preview) {
+    advancedPreview.value = preview
+  } else {
+    advancedPreviewError.value = error
+  }
+}
+
+function handleResetPreview(): void {
+  advancedPreview.value = null
+  advancedPreviewError.value = null
+}
+
 async function handleCreateCard(payload: {
   age: number
-  time_period?: 'morning' | 'noon' | 'afternoon' | 'evening'
+  time_period?: CreationTimePeriod
   starting_star_time: StarTime
-  visibility_profile: VisibilityProfile
+  visibility_profile?: VisibilityProfile
+  preview_token?: string
 }): Promise<void> {
   const created = await createCharacter(payload)
   if (created) {
     cardModalOpen.value = false
+    advancedPreview.value = null
+    advancedPreviewError.value = null
     syncCharacterToSocket(created.id)
     showCardNotice(m.value.sidebar.newTravelerCreatedNotice)
   }
@@ -754,6 +792,18 @@ function handleLocaleChange(event: Event): void {
   }
 }
 
+function publicSenderLabelForWire(): string {
+  const rawName = (activeCharacter.value?.name || '').trim()
+  if (!rawName || rawName === '無名旅人' || rawName === 'nameless_traveler') {
+    return translateCharacterName('無名旅人', locale.value)
+  }
+  const lowerName = rawName.toLowerCase()
+  const disclosedToPresentNpc = activeNpcs.value.some((npc) =>
+    knowledgeForNpc(npc.id).some((k) => k.fact_content.toLowerCase().includes(lowerName)),
+  )
+  return disclosedToPresentNpc ? rawName : translateCharacterName('無名旅人', locale.value)
+}
+
 function sendChatMessage(): void {
   const text = draftMessage.value.trim()
   if (!text || !socket || socket.readyState !== WebSocket.OPEN) return
@@ -762,7 +812,7 @@ function sendChatMessage(): void {
     JSON.stringify({
       type: 'user.message',
       sender_id: user.value?.sub ?? 'player-1',
-      sender_name: adventurerName.value,
+      sender_name: publicSenderLabelForWire(),
       character_id: activeCharacter.value?.id ?? '',
       visibility_profile: activeCharacter.value?.visibility_profile,
       locale: locale.value,
@@ -1064,7 +1114,7 @@ onBeforeUnmount(() => {
               <div>
                 <strong class="preview-name">{{ translateCharacterName(activeCharacter.name, locale) }}</strong>
                 <span class="preview-sub">
-                  {{ translateRaceInfo(activeCharacter.visibility_profile.race || '人類', locale).name }}
+                  {{ translateRaceInfo(activeCharacter.visibility_profile.race || '人類', locale, worldRaces).name }}
                   <template v-if="activeCharacter.visibility_profile.body_type"> · {{ translateBodyType(activeCharacter.visibility_profile.body_type, locale) }}</template>
                   · {{ m.sidebar.yearsOld.replace('{age}', String(activeCharacter.age ?? 20)) }}
                 </span>
@@ -1076,7 +1126,15 @@ onBeforeUnmount(() => {
             <div class="preview-zone">
               <span class="zone-label is-public">{{ m.sidebar.publicAppearanceLabel }}</span>
               <p class="zone-note">
-                {{ translateAppearanceNotes(activeCharacter.visibility_profile.appearance_template || activeCharacter.visibility_profile.appearance_notes, locale) }}
+                {{
+                  translateAppearanceNotes(
+                    activeCharacter.visibility_profile.appearance_template === 'custom'
+                      ? activeCharacter.visibility_profile.appearance_notes
+                      : activeCharacter.visibility_profile.appearance_template || activeCharacter.visibility_profile.appearance_notes,
+                    locale,
+                    activeCharacter.visibility_profile.appearance_translations,
+                  )
+                }}
               </p>
               <div v-if="activeCharacter.visibility_profile.visible_equipment.length" class="mini-tags">
                 <span
@@ -1338,7 +1396,7 @@ onBeforeUnmount(() => {
             <article v-else-if="msg.sender_type === 'user'" class="msg-row is-user">
               <div class="bubble user-bubble">
                 <div class="bubble-header">
-                  <span>{{ translateCharacterName(msg.sender_name, locale) }}</span>
+                  <span>{{ msg.sender_id === user?.sub ? adventurerName : translateCharacterName(msg.sender_name, locale) }}</span>
                   <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
                   <button
                     v-if="canToggleOriginal(msg)"
@@ -1565,7 +1623,13 @@ onBeforeUnmount(() => {
       :mode="cardModalMode"
       :character="activeCharacter"
       :saving="savingCharacter"
+      :world-races="worldRaces"
+      :previewing="previewingCharacter"
+      :preview-error="advancedPreviewError"
+      :preview-result="advancedPreview"
       @close="cardModalOpen = false"
+      @preview="handlePreviewCard"
+      @reset-preview="handleResetPreview"
       @create="handleCreateCard"
     />
   </div>

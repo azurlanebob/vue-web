@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useLocale } from '@/composables/useLocale'
 import {
   translateAppearanceLabel,
@@ -20,11 +20,13 @@ import {
   GENDER_WHITELIST,
   RACE_PROFILES,
   VISIBLE_EQUIPMENT_WHITELIST,
+  type AdvancedCreationPreview,
   type CardEntry,
   type CreationTimePeriod,
   type PlayerCharacter,
   type StarTime,
   type VisibilityProfile,
+  type WorldRaceConfig,
 } from '@/types/rpg'
 import {
   formatWalletBalance,
@@ -49,21 +51,43 @@ const props = defineProps<{
   mode: 'view' | 'create'
   character: PlayerCharacter | null
   saving: boolean
+  worldRaces?: WorldRaceConfig[]
+  previewing?: boolean
+  previewError?: string | null
+  previewResult?: AdvancedCreationPreview | null
 }>()
 
 const emit = defineEmits<{
   close: []
+  preview: [
+    payload: {
+      world_id?: string
+      description: string
+      locale: string
+      custom_race_requested: boolean
+      explicit_overrides?: {
+        race?: string
+        gender?: string
+        body_type?: string
+        appearance_template?: string
+        visible_equipment?: string[]
+      }
+    },
+  ]
+  'reset-preview': []
   create: [
     payload: {
       age: number
       time_period: CreationTimePeriod
       starting_star_time: StarTime
-      visibility_profile: VisibilityProfile
+      visibility_profile?: VisibilityProfile
+      preview_token?: string
     },
   ]
 }>()
 
 const dialogRef = ref<HTMLDialogElement | null>(null)
+const advancedTextareaRef = ref<HTMLTextAreaElement | null>(null)
 const { locale, tavernMessages } = useLocale()
 const tm = computed(() => tavernMessages.value.modal)
 const sm = computed(() => tavernMessages.value.sidebar)
@@ -91,7 +115,29 @@ const formVisibility = reactive<{
   visible_equipment: [],
 })
 
+const customRaceMode = ref(false)
+const advancedOpen = ref(false)
+const advancedDescription = ref('')
+const advancedValidationError = ref<string | null>(null)
+const dirtyFlags = reactive({
+  race: false,
+  gender: false,
+  body_type: false,
+  appearance_template: false,
+})
+
 let pressedOutside = false
+
+const raceChoices = computed<WorldRaceConfig[]>(() => {
+  if (props.worldRaces && props.worldRaces.length > 0) {
+    return props.worldRaces
+  }
+  return RACE_PROFILES.map((r) => ({
+    key: r.name,
+    label: r.name,
+    public_description: r.visibleTraits,
+  }))
+})
 
 const CARD_SECTIONS = computed<
   {
@@ -112,7 +158,9 @@ const selectedPeriodOption = computed(() =>
   getCreationTimePeriodOption(formStartPeriod.value),
 )
 
-const selectedRaceProfile = computed(() => translateRaceInfo(formVisibility.race, locale.value))
+const selectedRaceProfile = computed(() =>
+  translateRaceInfo(formVisibility.race, locale.value, props.worldRaces),
+)
 
 const selectedAppearanceTemplate = computed(
   () =>
@@ -121,8 +169,15 @@ const selectedAppearanceTemplate = computed(
 )
 
 const viewRaceProfile = computed(() =>
-  translateRaceInfo(props.character?.visibility_profile.race, locale.value),
+  translateRaceInfo(props.character?.visibility_profile.race, locale.value, props.worldRaces),
 )
+
+const viewAppearanceText = computed(() => {
+  const vis = props.character?.visibility_profile
+  if (!vis) return ''
+  const keyOrNotes = vis.appearance_template === 'custom' ? vis.appearance_notes : (vis.appearance_template || vis.appearance_notes)
+  return translateAppearanceNotes(keyOrNotes, locale.value, vis.appearance_translations)
+})
 
 const previewStartBanner = computed(() =>
   formatStarTimePeriodBanner(formStartTime, formStartPeriod.value, DEFAULT_CALENDARS[1], locale.value),
@@ -141,13 +196,94 @@ function syncFromProps(): void {
       hour: 8,
       minute: 0,
     })
-    formVisibility.race = '人類'
+    formVisibility.race = raceChoices.value[0]?.label || '人類'
     formVisibility.gender = '未指定'
     formVisibility.body_type = '一般體型'
     formVisibility.appearance_template = 'ordinary'
     formVisibility.appearance_notes = '一般長相'
     formVisibility.visible_equipment = []
+    customRaceMode.value = false
+    advancedOpen.value = false
+    advancedDescription.value = ''
+    advancedValidationError.value = null
+    dirtyFlags.race = false
+    dirtyFlags.gender = false
+    dirtyFlags.body_type = false
+    dirtyFlags.appearance_template = false
+    emit('reset-preview')
   }
+}
+
+function selectPresetRace(label: string): void {
+  customRaceMode.value = false
+  formVisibility.race = label
+  dirtyFlags.race = true
+  advancedValidationError.value = null
+  if (props.previewResult) {
+    emit('reset-preview')
+  }
+}
+
+async function selectCustomRaceMode(): Promise<void> {
+  customRaceMode.value = true
+  advancedOpen.value = true
+  dirtyFlags.race = false
+  advancedValidationError.value = null
+  if (props.previewResult) {
+    emit('reset-preview')
+  }
+  await nextTick()
+  advancedTextareaRef.value?.focus()
+}
+
+function toggleAdvancedPanel(): void {
+  advancedOpen.value = !advancedOpen.value
+  advancedValidationError.value = null
+}
+
+function handleAdvancedInput(): void {
+  if (advancedValidationError.value && advancedDescription.value.trim() !== '') {
+    advancedValidationError.value = null
+  }
+  if (props.previewResult) {
+    emit('reset-preview')
+  }
+}
+
+function requestPreview(): void {
+  const desc = advancedDescription.value.trim()
+  if (!desc) {
+    advancedOpen.value = true
+    advancedValidationError.value = tm.value.advancedDescRequiredError
+    void nextTick(() => advancedTextareaRef.value?.focus())
+    return
+  }
+  advancedValidationError.value = null
+  emit('preview', {
+    world_id: 'world_medieval',
+    description: desc,
+    locale: locale.value,
+    custom_race_requested: customRaceMode.value,
+    explicit_overrides: {
+      ...(dirtyFlags.race && !customRaceMode.value ? { race: formVisibility.race } : {}),
+      ...(dirtyFlags.gender ? { gender: formVisibility.gender } : {}),
+      ...(dirtyFlags.body_type ? { body_type: formVisibility.body_type } : {}),
+      ...(dirtyFlags.appearance_template ? { appearance_template: formVisibility.appearance_template } : {}),
+      ...(formVisibility.visible_equipment.length > 0 ? { visible_equipment: [...formVisibility.visible_equipment] } : {}),
+    },
+  })
+}
+
+function formatCopperSummary(totalCopper: number): string {
+  const safe = Math.max(0, Math.floor(totalCopper))
+  const gold = Math.floor(safe / 10000)
+  const silver = Math.floor((safe % 10000) / 100)
+  const copper = safe % 100
+  const parts: string[] = []
+  if (gold > 0) parts.push(`${gold} ${locale.value === 'en' ? 'Gold' : '金'}`)
+  if (silver > 0) parts.push(`${silver} ${locale.value === 'en' ? 'Silver' : '銀'}`)
+  if (copper > 0 || parts.length === 0) parts.push(`${copper} ${locale.value === 'en' ? 'Copper' : '銅'}`)
+  return parts.join(' ')
 }
 
 function toggleEquipment(item: string): void {
@@ -160,6 +296,7 @@ function toggleEquipment(item: string): void {
 }
 
 function handleTemplateChange(): void {
+  dirtyFlags.appearance_template = true
   const found = APPEARANCE_TEMPLATES.find((t) => t.key === formVisibility.appearance_template)
   formVisibility.appearance_notes = found?.notes ?? '一般長相'
 }
@@ -178,6 +315,22 @@ function handleSubmit(): void {
     minute: periodOpt.minute,
   })
   const safeAge = Math.max(1, Math.floor(Number(formAge.value) || 1))
+
+  if (props.previewResult?.preview_token) {
+    emit('create', {
+      age: safeAge,
+      time_period: formStartPeriod.value,
+      starting_star_time: normalized,
+      preview_token: props.previewResult.preview_token,
+    })
+    return
+  }
+
+  if (customRaceMode.value || (advancedOpen.value && advancedDescription.value.trim() !== '')) {
+    requestPreview()
+    return
+  }
+
   const tpl = APPEARANCE_TEMPLATES.find((t) => t.key === formVisibility.appearance_template)
 
   emit('create', {
@@ -367,31 +520,49 @@ onBeforeUnmount(() => {
             <span id="char-race-label" class="field-label-text">{{ tm.raceLabel }}</span>
             <div class="race-grid" role="radiogroup" aria-labelledby="char-race-label">
               <button
-                v-for="race in RACE_PROFILES"
-                :key="race.name"
+                v-for="race in raceChoices"
+                :key="race.key"
                 type="button"
                 role="radio"
                 class="race-chip"
-                :class="{ selected: formVisibility.race === race.name }"
-                :aria-checked="formVisibility.race === race.name"
-                @click="formVisibility.race = race.name"
+                :class="{ selected: !customRaceMode && formVisibility.race === race.label }"
+                :aria-checked="!customRaceMode && formVisibility.race === race.label"
+                @click="selectPresetRace(race.label)"
               >
-                {{ translateRaceInfo(race.name, locale).name }}
+                {{ translateRaceInfo(race.label, locale, worldRaces).name }}
+              </button>
+              <button
+                type="button"
+                role="radio"
+                class="race-chip is-custom-race"
+                :class="{ selected: customRaceMode }"
+                :aria-checked="customRaceMode"
+                @click="selectCustomRaceMode"
+              >
+                ✦ {{ tm.customRaceBtn }}
               </button>
             </div>
             <div class="race-info-card" aria-live="polite">
-              <div class="race-info-head">
-                <strong class="race-info-name">{{ selectedRaceProfile.name }}</strong>
-                <span class="race-info-tag">{{ selectedRaceProfile.tagline }}</span>
-              </div>
-              <p class="race-info-row">
-                <span class="race-info-label">{{ tm.visibleTraitsLabel }}</span>
-                <span>{{ selectedRaceProfile.visibleTraits }}</span>
-              </p>
-              <p class="race-info-row">
-                <span class="race-info-label">{{ tm.loreHintLabel }}</span>
-                <span>{{ selectedRaceProfile.loreHint }}</span>
-              </p>
+              <template v-if="customRaceMode">
+                <div class="race-info-head">
+                  <strong class="race-info-name">{{ tm.customRaceTitle }}</strong>
+                </div>
+                <p class="race-info-row">{{ tm.customRaceDesc }}</p>
+              </template>
+              <template v-else>
+                <div class="race-info-head">
+                  <strong class="race-info-name">{{ selectedRaceProfile.name }}</strong>
+                  <span class="race-info-tag">{{ selectedRaceProfile.tagline }}</span>
+                </div>
+                <p class="race-info-row">
+                  <span class="race-info-label">{{ tm.visibleTraitsLabel }}</span>
+                  <span>{{ selectedRaceProfile.visibleTraits }}</span>
+                </p>
+                <p class="race-info-row">
+                  <span class="race-info-label">{{ tm.loreHintLabel }}</span>
+                  <span>{{ selectedRaceProfile.loreHint }}</span>
+                </p>
+              </template>
             </div>
           </div>
 
@@ -413,14 +584,24 @@ onBeforeUnmount(() => {
 
             <div class="field-group">
               <label for="char-gender">{{ tm.genderLabel }}</label>
-              <select id="char-gender" v-model="formVisibility.gender" class="field-input">
+              <select
+                id="char-gender"
+                v-model="formVisibility.gender"
+                class="field-input"
+                @change="dirtyFlags.gender = true"
+              >
                 <option v-for="g in GENDER_WHITELIST" :key="g" :value="g">{{ translateGender(g, locale) }}</option>
               </select>
             </div>
 
             <div class="field-group">
               <label for="char-body-type">{{ tm.bodyTypeLabel }}</label>
-              <select id="char-body-type" v-model="formVisibility.body_type" class="field-input">
+              <select
+                id="char-body-type"
+                v-model="formVisibility.body_type"
+                class="field-input"
+                @change="dirtyFlags.body_type = true"
+              >
                 <option v-for="b in BODY_TYPE_WHITELIST" :key="b" :value="b">{{ translateBodyType(b, locale) }}</option>
               </select>
             </div>
@@ -442,6 +623,146 @@ onBeforeUnmount(() => {
             </div>
           </div>
         </fieldset>
+
+        <!-- Expandable Advanced Natural-Language Creation -->
+        <section class="card-fieldset is-advanced">
+          <button
+            type="button"
+            class="advanced-toggle-btn"
+            :aria-expanded="advancedOpen"
+            aria-controls="advanced-creation-panel"
+            @click="toggleAdvancedPanel"
+          >
+            <span class="advanced-toggle-head">
+              <strong>{{ advancedOpen ? '▾ ' : '▸ ' }}{{ tm.advancedToggleTitle }}</strong>
+              <span class="advanced-toggle-sub">{{ tm.advancedToggleHint }}</span>
+            </span>
+          </button>
+
+          <div v-if="advancedOpen" id="advanced-creation-panel" class="advanced-panel">
+            <div class="field-group">
+              <label for="advanced-description">
+                {{ tm.advancedDescLabel }}
+                <span v-if="customRaceMode" aria-hidden="true">*</span>
+              </label>
+              <textarea
+                id="advanced-description"
+                ref="advancedTextareaRef"
+                v-model="advancedDescription"
+                rows="4"
+                maxlength="2000"
+                class="field-input advanced-textarea"
+                :required="customRaceMode"
+                :placeholder="tm.advancedDescPlaceholder"
+                :aria-invalid="advancedValidationError || previewError ? 'true' : 'false'"
+                :aria-describedby="advancedValidationError || previewError ? 'advanced-desc-error advanced-desc-helper' : 'advanced-desc-helper'"
+                @input="handleAdvancedInput"
+              />
+              <span id="advanced-desc-helper" class="field-hint">
+                {{ customRaceMode ? tm.customRaceRequiredHint : tm.advancedDescHelper }}
+              </span>
+              <p
+                v-if="advancedValidationError || previewError"
+                id="advanced-desc-error"
+                class="advanced-error"
+                role="alert"
+                aria-live="polite"
+              >
+                {{ advancedValidationError || previewError }}
+              </p>
+            </div>
+
+            <div v-if="!previewResult" class="advanced-actions">
+              <button
+                type="button"
+                class="btn-preview"
+                :disabled="previewing"
+                @click="requestPreview"
+              >
+                {{ previewing ? tm.previewingBtn : tm.previewBtn }}
+              </button>
+            </div>
+
+            <!-- Immersive Traveler Journal Preview Card -->
+            <div v-else class="preview-journal-card" aria-live="polite">
+              <div class="preview-journal-head">
+                <div>
+                  <h2 class="preview-journal-title">{{ tm.previewCardTitle }}</h2>
+                  <p class="preview-journal-sub">{{ tm.previewCardSubtitle }}</p>
+                </div>
+                <button type="button" class="btn-reedit" @click="emit('reset-preview')">
+                  {{ tm.reeditBtn }}
+                </button>
+              </div>
+
+              <div class="preview-journal-grid">
+                <div class="preview-kv">
+                  <span class="meta-label">{{ translateCardField('names', locale) }}</span>
+                  <strong>{{ previewResult.display_traveler_name }}</strong>
+                  <span v-if="previewResult.character_name" class="field-hint">{{ tm.previewNameHiddenNote }}</span>
+                </div>
+                <div class="preview-kv">
+                  <span class="meta-label">{{ tm.raceTitle }}</span>
+                  <strong>
+                    {{ translateRaceInfo(previewResult.race, locale, worldRaces).name }}
+                    <span v-if="previewResult.is_new_world_race" class="new-race-badge">{{ tm.previewNewRaceBadge }}</span>
+                  </strong>
+                </div>
+                <div class="preview-kv">
+                  <span class="meta-label">{{ tm.genderTitle }} / {{ tm.bodyTypeTitle }}</span>
+                  <strong>{{ translateGender(previewResult.gender, locale) }} · {{ translateBodyType(previewResult.body_type, locale) }}</strong>
+                </div>
+                <div class="preview-kv">
+                  <span class="meta-label">{{ tm.previewOriginLabel }}</span>
+                  <strong>{{ translateOrigin(previewResult.origin_label, locale) }}</strong>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <span class="meta-label">{{ tm.appearanceTitle }}</span>
+                <p class="readonly-text">{{ previewResult.appearance_notes }}</p>
+              </div>
+
+              <div v-if="previewResult.equipped_items.length || previewResult.carried_items.length" class="field-group">
+                <span class="meta-label">{{ tm.equipmentTitle }}</span>
+                <div class="preview-tags">
+                  <span v-for="(item, idx) in previewResult.equipped_items" :key="`eq-${idx}`" class="preview-tag">
+                    {{ item.name }}
+                  </span>
+                  <span v-for="(item, idx) in previewResult.carried_items" :key="`ca-${idx}`" class="preview-tag is-carried">
+                    {{ item.name }}
+                  </span>
+                </div>
+                <p v-if="previewResult.downgraded_notices.length" class="field-hint">
+                  {{ tm.previewEquipmentAdjustedNote }}
+                </p>
+              </div>
+
+              <div class="field-group">
+                <span class="meta-label">{{ tm.previewWealthLabel }}</span>
+                <p class="readonly-text">
+                  {{ formatCopperSummary(previewResult.wallet_copper) }}
+                  <template v-if="previewResult.gold_bars > 0">
+                    · {{ previewResult.gold_bars }} {{ tm.previewGoldBarsSuffix }}
+                  </template>
+                  <template v-if="previewResult.wealth_notes.length">
+                    · {{ previewResult.wealth_notes.join('、') }}
+                  </template>
+                </p>
+              </div>
+
+              <div v-if="previewResult.traits.length" class="field-group">
+                <span class="meta-label">{{ tm.secSkillsLabel }} / {{ tm.secPassivesLabel }}</span>
+                <div class="preview-tags">
+                  <span v-for="(tr, idx) in previewResult.traits" :key="`tr-${idx}`" class="preview-tag is-secret">
+                    {{ tr.value }}
+                  </span>
+                </div>
+                <span class="field-hint">{{ tm.previewHiddenTraitsNote }}</span>
+              </div>
+            </div>
+          </div>
+        </section>
       </div>
 
       <footer class="dialog-foot">
@@ -515,7 +836,7 @@ onBeforeUnmount(() => {
 
           <div class="field-group">
             <span class="meta-label">{{ tm.appearanceTitle }}</span>
-            <p class="readonly-text">{{ translateAppearanceNotes(character.visibility_profile.appearance_template || character.visibility_profile.appearance_notes, locale) }}</p>
+            <p class="readonly-text">{{ viewAppearanceText }}</p>
           </div>
 
           <div class="field-group">
@@ -1217,5 +1538,158 @@ onBeforeUnmount(() => {
   color: #16100a;
   font-weight: 700;
   cursor: pointer;
+}
+
+.race-chip.is-custom-race {
+  border-style: dashed;
+}
+
+.is-advanced {
+  padding: 0.85rem 1rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(214, 168, 86, 0.28);
+  background: rgba(20, 16, 28, 0.72);
+}
+
+.advanced-toggle-btn {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: 0;
+  color: var(--text-parchment);
+  cursor: pointer;
+  padding: 0.25rem 0;
+  font: inherit;
+}
+
+.advanced-toggle-head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.advanced-toggle-sub {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.advanced-panel {
+  margin-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.advanced-textarea {
+  font: inherit;
+  font-size: max(1rem, 1em);
+  min-height: 5.5rem;
+  resize: vertical;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.advanced-textarea[aria-invalid='true'] {
+  border-color: #f87171;
+}
+
+.advanced-error {
+  margin: 0.25rem 0 0;
+  font-size: 0.84rem;
+  color: #fca5a5;
+}
+
+.advanced-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.btn-preview,
+.btn-reedit {
+  padding: 0.5rem 1rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(214, 168, 86, 0.5);
+  background: rgba(214, 168, 86, 0.14);
+  color: var(--text-parchment);
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.preview-journal-card {
+  padding: 0.9rem 1rem;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(214, 168, 86, 0.45);
+  background: rgba(14, 11, 20, 0.86);
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.preview-journal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.preview-journal-title {
+  margin: 0;
+  font-size: 1rem;
+  color: var(--accent-gold);
+}
+
+.preview-journal-sub {
+  margin: 0.2rem 0 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.preview-journal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.6rem;
+}
+
+.preview-kv {
+  display: flex;
+  flex-direction: column;
+  gap: 0.18rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 0.5rem;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.new-race-badge {
+  display: inline-block;
+  margin-left: 0.35rem;
+  padding: 0.05rem 0.4rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  background: rgba(214, 168, 86, 0.22);
+  color: var(--accent-gold);
+}
+
+.preview-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.preview-tag {
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  background: rgba(214, 168, 86, 0.16);
+  border: 1px solid rgba(214, 168, 86, 0.35);
+}
+
+.preview-tag.is-carried {
+  background: rgba(148, 163, 184, 0.16);
+  border-color: rgba(148, 163, 184, 0.35);
+}
+
+.preview-tag.is-secret {
+  background: rgba(167, 139, 250, 0.16);
+  border-color: rgba(167, 139, 250, 0.35);
 }
 </style>
