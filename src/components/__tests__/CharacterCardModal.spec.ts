@@ -161,4 +161,74 @@ describe('CharacterCardModal', () => {
     expect(wrapper.text()).toContain('400 years before Star Era')
     expect(wrapper.text()).not.toMatch(/offset|append-only|json|enum|-400/i)
   })
+
+  it('renders read-only coin purse and satchel items without any transaction buttons or jargon', () => {
+    const character: PlayerCharacter = {
+      id: 'char-econ-1',
+      user_sub: 'sub-1',
+      name: '無名旅人',
+      is_active: true,
+      age: 20,
+      birth_star_year: 1080,
+      starting_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+      current_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+      visibility_profile: {
+        race: '人類',
+        gender: '未指定',
+        body_type: '一般體型',
+        appearance_template: 'ordinary',
+        appearance_notes: '一般長相',
+        visible_equipment: [],
+      },
+      identity_card: {
+        names: [],
+        origins: [{ value: '旅人', status: 'confirmed' }],
+        titles: [],
+        skills: [],
+        passives: [],
+        items: [],
+        backstory: '',
+      },
+      wallets: [
+        {
+          id: 'w-1',
+          world_id: 'world_medieval',
+          currency_id: 'orion_standard',
+          currency_code: 'orion_standard',
+          currency_name: '奧瑞恩標準幣制',
+          balance: 10250,
+          updated_star_timestamp: 570240480,
+        },
+      ],
+      inventories: [
+        {
+          id: 'inv-gold-1',
+          world_id: 'world_medieval',
+          template_code: 'gold_bar',
+          canonical_name: 'Gold Bar',
+          translations: { en: 'Gold Bar', 'zh-TW': '金塊' },
+          category: 'currency_item',
+          quantity: 2,
+          item_status: 'intact',
+          acquired_star_timestamp: 570240480,
+          acquired_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+        },
+      ],
+    }
+
+    const wrapper = mount(CharacterCardModal, {
+      props: {
+        open: true,
+        mode: 'view',
+        character,
+        saving: false,
+      },
+    })
+
+    expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
+    expect(wrapper.text()).toContain('隨身錢袋與行囊')
+    expect(wrapper.text()).toContain('1 金幣 2 銀幣 50 銅幣')
+    expect(wrapper.text()).toContain('金塊 ×2')
+    expect(wrapper.text()).not.toMatch(/wallet_id|currency_id|template_code|BIGINT|ACID/i)
+  })
 })

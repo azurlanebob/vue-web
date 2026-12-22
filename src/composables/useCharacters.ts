@@ -74,6 +74,8 @@ function makeDefaultTraveler(sub: string): PlayerCharacter {
       items: [],
       backstory: '',
     },
+    wallets: [],
+    inventories: [],
     suspected_fields: {},
     card_history: [],
   }
@@ -352,6 +354,46 @@ export function useCharacters() {
     return `${tm.cardUpdatedToastPrefix}${summary}`
   }
 
+  function applyAssetsUpdated(evt: WSEventPayload): string | null {
+    const charId = evt.character_id || evt.assets?.character_id
+    if (!charId || !evt.assets) return null
+    const target = characters.value.find((c) => c.id === charId)
+    if (!target) return null
+
+    const nextWallets = Array.isArray(evt.assets.wallets) ? evt.assets.wallets : target.wallets ?? []
+    const nextInventories = Array.isArray(evt.assets.inventories)
+      ? evt.assets.inventories
+      : target.inventories ?? []
+
+    const equippedEntries = nextInventories
+      .filter((item) => item.item_status === 'equipped')
+      .map((item) => ({
+        value: item.translations?.['zh-TW'] || item.original_name || item.canonical_name,
+        status: 'confirmed' as const,
+        recorded_at: null,
+        recorded_star_time: item.acquired_star_time ?? null,
+        note: '行囊裝備',
+      }))
+      .filter((entry) => Boolean(entry.value))
+
+    const updated: PlayerCharacter = normalizePlayerCharacter({
+      ...target,
+      wallets: nextWallets,
+      inventories: nextInventories,
+      visibility_profile: {
+        ...target.visibility_profile,
+        ...(equippedEntries.length > 0 ? { visible_equipment: equippedEntries } : {}),
+      },
+    })
+
+    characters.value = characters.value.map((c) => (c.id === updated.id ? updated : c))
+    if (user.value) {
+      saveLocalCache(user.value.sub, characters.value)
+    }
+
+    return tavernMessages.value.sidebar.assetsUpdatedToast
+  }
+
   return {
     characters,
     activeCharacter,
@@ -369,5 +411,6 @@ export function useCharacters() {
     syncActiveCharacterStarTime,
     loadNpcKnowledge,
     applyCharacterCardUpdated,
+    applyAssetsUpdated,
   }
 }

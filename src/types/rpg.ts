@@ -69,9 +69,83 @@ export interface CardHistoryEntry {
   source: string
 }
 
+export interface CurrencyDenomination {
+  key: string
+  label: string
+  multiplier: number
+  translations?: Record<string, string>
+}
+
+export interface DenominationAmount {
+  key: string
+  label: string
+  multiplier: number
+  amount: number
+  translations?: Record<string, string>
+}
+
+export interface CurrencyConfig {
+  id: string
+  world_id: string
+  code: string
+  name: string
+  base_unit_name: string
+  denominations: CurrencyDenomination[]
+  exchange_rate_to_base: number
+  is_default: boolean
+  is_active: boolean
+  translations?: Record<string, string>
+}
+
+export interface WalletBalance {
+  id: string
+  world_id: string
+  currency_id: string
+  currency_code: string
+  currency_name: string
+  currency_translations?: Record<string, string>
+  denominations?: CurrencyDenomination[]
+  balance: number
+  breakdown?: DenominationAmount[]
+  updated_star_timestamp: number
+}
+
+export interface InventoryItem {
+  id: string
+  world_id: string
+  template_id?: string | null
+  template_code?: string | null
+  canonical_name: string
+  original_name?: string | null
+  source_locale?: string
+  translations?: Record<string, string>
+  category: string
+  rarity_tier?: number
+  is_stackable?: boolean
+  quantity: number
+  item_status: string
+  instance_stats?: Record<string, unknown>
+  base_stats?: Record<string, unknown>
+  base_value?: number
+  is_trackable?: boolean
+  condition_score?: number
+  acquired_star_timestamp: number
+  acquired_star_time?: StarTime | null
+  updated_star_timestamp?: number
+}
+
+export interface CharacterAssetsPayload {
+  character_id: string
+  world_id: string
+  currencies?: CurrencyConfig[]
+  wallets: WalletBalance[]
+  inventories: InventoryItem[]
+}
+
 export interface PlayerCharacter {
   id: string
   user_sub: string
+  world_id?: string
   name: string
   is_active: boolean
   appearance_template?: string
@@ -83,6 +157,8 @@ export interface PlayerCharacter {
   current_star_timestamp?: number
   visibility_profile: VisibilityProfile
   identity_card: IdentityCard
+  wallets?: WalletBalance[]
+  inventories?: InventoryItem[]
   suspected_fields?: Record<string, string[]>
   card_history?: CardHistoryEntry[]
   created_at?: string | null
@@ -266,6 +342,7 @@ export interface WSEventPayload {
   character_name?: string
   visibility_profile?: VisibilityProfile
   identity_card?: IdentityCard
+  assets?: CharacterAssetsPayload
   changes?: CharacterCardChange[]
   npc_knowledge_added?: NpcCharacterKnowledge[]
   content?: string
@@ -415,6 +492,8 @@ export function normalizePlayerCharacter(raw: PlayerCharacter): PlayerCharacter 
   return {
     ...raw,
     name: raw.name?.trim() || '無名旅人',
+    wallets: Array.isArray(raw.wallets) ? raw.wallets : [],
+    inventories: Array.isArray(raw.inventories) ? raw.inventories : [],
     visibility_profile: {
       race: typeof vis.race === 'string' && vis.race.trim() ? vis.race.trim() : '人類',
       gender: typeof vis.gender === 'string' && vis.gender.trim() ? vis.gender.trim() : '未指定',
