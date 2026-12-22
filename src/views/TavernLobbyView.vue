@@ -120,6 +120,60 @@ const customLocation = ref('')
 const chatScrollRef = ref<HTMLElement | null>(null)
 const chatFormRef = ref<HTMLFormElement | null>(null)
 
+// Turn busy guard, waiting card animation, and 200s failsafe unlock (BOB-20)
+const TURN_BUSY_FAILSAFE_MS = 200_000
+const TURN_WAIT_LONG_MS = 8_000
+const turnBusy = ref(false)
+const turnPhase = ref<'idle' | 'thinking' | 'waiting_gpu'>('idle')
+const turnWaitingLong = ref(false)
+const hasStreamedInTurn = ref(false)
+let turnLongTimer: number | null = null
+let turnFailsafeTimer: number | null = null
+
+const isTurnBusy = computed(
+  () => turnBusy.value || activeSpeakerId.value !== null || messages.value.some((mItem) => mItem.streaming),
+)
+const showTurnWaitingCard = computed(
+  () => turnBusy.value && !hasStreamedInTurn.value && !pendingTimeConfirmation.value,
+)
+
+function clearTurnBusy(): void {
+  if (turnLongTimer !== null) {
+    window.clearTimeout(turnLongTimer)
+    turnLongTimer = null
+  }
+  if (turnFailsafeTimer !== null) {
+    window.clearTimeout(turnFailsafeTimer)
+    turnFailsafeTimer = null
+  }
+  turnBusy.value = false
+  turnPhase.value = 'idle'
+  turnWaitingLong.value = false
+  hasStreamedInTurn.value = false
+}
+
+function beginTurnBusy(phase: 'thinking' | 'waiting_gpu' = 'thinking'): void {
+  turnBusy.value = true
+  turnPhase.value = phase
+  turnWaitingLong.value = phase === 'waiting_gpu'
+  hasStreamedInTurn.value = false
+  if (turnLongTimer !== null) {
+    window.clearTimeout(turnLongTimer)
+  }
+  turnLongTimer = window.setTimeout(() => {
+    if (turnBusy.value) {
+      turnWaitingLong.value = true
+    }
+  }, TURN_WAIT_LONG_MS)
+  if (turnFailsafeTimer !== null) {
+    window.clearTimeout(turnFailsafeTimer)
+  }
+  turnFailsafeTimer = window.setTimeout(() => {
+    clearTurnBusy()
+  }, TURN_BUSY_FAILSAFE_MS)
+  scrollToBottom()
+}
+
 // Dual-engine history loader status
 const selectedEngine = ref<'go' | 'laravel-swoole'>('go')
 const historyStats = ref<{ engine: string; cacheHit: boolean; ms: number; count: number } | null>(null)
@@ -353,6 +407,7 @@ function showCardNotice(message: string): void {
 }
 
 async function handleSwitchCharacter(event: Event): Promise<void> {
+  if (isTurnBusy.value) return
   const select = event.target as HTMLSelectElement
   if (select.value) {
     await activateCharacter(select.value)
@@ -506,6 +561,7 @@ function connectWebSocket(roomId: string): void {
   ws.onclose = () => {
     wsStatus.value = 'disconnected'
     activeSpeakerId.value = null
+    clearTurnBusy()
     if (socket === ws) {
       reconnectTimer = window.setTimeout(() => {
         connectWebSocket(currentRoomId.value)
@@ -631,9 +687,33 @@ function handleWsEvent(evt: WSEventPayload): void {
       break
     }
 
+    case 'turn.status': {
+      if (evt.character_id && activeCharacterId.value && evt.character_id !== activeCharacterId.value) {
+        break
+      }
+      if (evt.turn_state === 'idle') {
+        clearTurnBusy()
+      } else if (evt.turn_state === 'waiting_gpu') {
+        if (!turnBusy.value) {
+          beginTurnBusy('waiting_gpu')
+        } else {
+          turnPhase.value = 'waiting_gpu'
+          turnWaitingLong.value = true
+        }
+      } else if (evt.turn_state === 'thinking') {
+        if (!turnBusy.value) {
+          beginTurnBusy('thinking')
+        } else {
+          turnPhase.value = 'thinking'
+        }
+      }
+      break
+    }
+
     case 'time.advance.confirm_required':
       if (evt.time_confirmation) {
         pendingTimeConfirmation.value = evt.time_confirmation
+        clearTurnBusy()
         scrollToBottom()
       }
       break
@@ -665,6 +745,7 @@ function handleWsEvent(evt: WSEventPayload): void {
 
     case 'message.stream.start':
       if (!evt.message_id) break
+      hasStreamedInTurn.value = true
       activeSpeakerId.value = evt.sender_id ?? null
       messages.value.push({
         id: evt.message_id,
@@ -762,6 +843,18 @@ function handleWsEvent(evt: WSEventPayload): void {
       break
     }
 
+    case 'message.stream.error': {
+      if (evt.message_id) {
+        const target = messages.value.find((mItem) => mItem.id === evt.message_id)
+        if (target) {
+          target.streaming = false
+        }
+      }
+      activeSpeakerId.value = null
+      clearTurnBusy()
+      break
+    }
+
     case 'message.translation.ready': {
       if (!evt.message_id || !evt.content) break
       if (evt.locale && evt.locale !== locale.value) break
@@ -806,7 +899,7 @@ function publicSenderLabelForWire(): string {
 
 function sendChatMessage(): void {
   const text = draftMessage.value.trim()
-  if (!text || !socket || socket.readyState !== WebSocket.OPEN) return
+  if (!text || !socket || socket.readyState !== WebSocket.OPEN || isTurnBusy.value) return
 
   socket.send(
     JSON.stringify({
@@ -820,10 +913,11 @@ function sendChatMessage(): void {
     }),
   )
   draftMessage.value = ''
+  beginTurnBusy('thinking')
 }
 
 function triggerSceneChange(partial: Partial<SceneSnapshot>): void {
-  if (!socket || socket.readyState !== WebSocket.OPEN) return
+  if (!socket || socket.readyState !== WebSocket.OPEN || isTurnBusy.value) return
   const nextScene: SceneSnapshot = {
     ...scene.value,
     ...partial,
@@ -843,21 +937,24 @@ function triggerSceneChange(partial: Partial<SceneSnapshot>): void {
       scene: nextScene,
     }),
   )
+  beginTurnBusy('thinking')
 }
 
 function advanceQuickTime(delta: { months?: number; days?: number; hours?: number }): void {
+  if (isTurnBusy.value) return
   const nextST = advanceStarTime(activeStarTime.value, delta)
   triggerSceneChange({ star_time: nextST })
 }
 
 function advanceNextMorning(): void {
+  if (isTurnBusy.value) return
   const nextST = advanceToNextMorning(activeStarTime.value)
   triggerSceneChange({ star_time: nextST })
 }
 
 function confirmTimeAdvance(optionId: string): void {
   const pending = pendingTimeConfirmation.value
-  if (!pending || !socket || socket.readyState !== WebSocket.OPEN) return
+  if (!pending || !socket || socket.readyState !== WebSocket.OPEN || isTurnBusy.value) return
   socket.send(
     JSON.stringify({
       type: 'time.advance.confirm',
@@ -868,9 +965,11 @@ function confirmTimeAdvance(optionId: string): void {
     }),
   )
   pendingTimeConfirmation.value = null
+  beginTurnBusy('thinking')
 }
 
 function applyCustomLocation(): void {
+  if (isTurnBusy.value) return
   const loc = customLocation.value.trim()
   if (!loc) return
   triggerSceneChange({ location: loc })
@@ -941,6 +1040,9 @@ function handleTextareaKeydown(event: KeyboardEvent): void {
     if (lastCompositionEndAt !== null && Math.abs(event.timeStamp - lastCompositionEndAt) < 50) {
       return
     }
+    if (isTurnBusy.value) {
+      return
+    }
 
     chatFormRef.value?.requestSubmit()
   }
@@ -973,6 +1075,8 @@ onBeforeUnmount(() => {
   if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
   if (noticeTimer !== null) window.clearTimeout(noticeTimer)
   if (chapterTimer !== null) window.clearTimeout(chapterTimer)
+  if (turnLongTimer !== null) window.clearTimeout(turnLongTimer)
+  if (turnFailsafeTimer !== null) window.clearTimeout(turnFailsafeTimer)
   if (socket) {
     socket.onclose = null
     socket.close()
@@ -1100,7 +1204,7 @@ onBeforeUnmount(() => {
               id="character-select"
               class="rpg-select"
               :value="activeCharacterId"
-              :disabled="loadingCharacters || characters.length === 0"
+              :disabled="loadingCharacters || characters.length === 0 || isTurnBusy"
               @change="handleSwitchCharacter"
             >
               <option v-for="char in characters" :key="char.id" :value="char.id">
@@ -1472,10 +1576,31 @@ onBeforeUnmount(() => {
                 type="button"
                 class="time-confirm-btn"
                 :class="{ recommended: opt.next_morning }"
+                :disabled="wsStatus !== 'connected' || isTurnBusy"
                 @click="confirmTimeAdvance(opt.id)"
               >
                 {{ opt.next_morning ? m.chat.timeConfirmRecommended : '' }}{{ opt.label }}
               </button>
+            </div>
+          </aside>
+
+          <!-- Immersive Fantasy Turn Waiting Status Card (BOB-20) -->
+          <aside v-if="showTurnWaitingCard" class="turn-waiting-card" role="status" aria-live="polite">
+            <div class="turn-waiting-sigil" aria-hidden="true">
+              <svg class="waiting-compass-svg" viewBox="0 0 48 48" fill="none">
+                <circle cx="24" cy="24" r="19" stroke="currentColor" stroke-opacity="0.35" stroke-width="1.5" stroke-dasharray="4 3" />
+                <circle cx="24" cy="24" r="13" stroke="currentColor" stroke-opacity="0.65" stroke-width="1.25" />
+                <path d="M24 5L27 21L43 24L27 27L24 43L21 27L5 24L21 21Z" fill="currentColor" fill-opacity="0.22" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" />
+                <circle cx="24" cy="24" r="2.8" fill="currentColor" />
+              </svg>
+            </div>
+            <div class="turn-waiting-copy">
+              <p class="turn-waiting-text">
+                {{ turnWaitingLong || turnPhase === 'waiting_gpu' ? m.chat.turnWaitingLongText : m.chat.turnThinkingText }}
+              </p>
+              <span class="turn-waiting-dots" aria-hidden="true">
+                <span></span><span></span><span></span>
+              </span>
             </div>
           </aside>
         </div>
@@ -1494,11 +1619,19 @@ onBeforeUnmount(() => {
           <button
             type="submit"
             class="btn-send"
-            :disabled="wsStatus !== 'connected' || !draftMessage.trim()"
+            :disabled="wsStatus !== 'connected' || !draftMessage.trim() || isTurnBusy"
           >
-            {{ m.chat.sendBtn }}
+            <template v-if="isTurnBusy">
+              <svg class="btn-send-spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.3" stroke-width="2.2" />
+                <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+              </svg>
+              <span>{{ m.chat.turnBusyBtn }}</span>
+            </template>
+            <template v-else>{{ m.chat.sendBtn }}</template>
           </button>
         </form>
+        <p v-if="isTurnBusy" class="composer-busy-hint" role="status">{{ m.chat.turnBusyHint }}</p>
       </main>
 
       <!-- Right Column: Scene Director Controls -->
@@ -1513,7 +1646,7 @@ onBeforeUnmount(() => {
               type="button"
               class="director-btn"
               :class="{ active: scene.weather === w }"
-              :disabled="wsStatus !== 'connected'"
+              :disabled="wsStatus !== 'connected' || isTurnBusy"
               @click="triggerSceneChange({ weather: w })"
             >
               {{ translateWeather(w, locale) }}
@@ -1525,19 +1658,19 @@ onBeforeUnmount(() => {
           <h2 class="panel-heading">{{ m.director.calendarHeading }}</h2>
           <p class="director-hint">{{ m.director.calendarHint }}</p>
           <div class="chip-grid">
-            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceQuickTime({ hours: 1 })">
+            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="advanceQuickTime({ hours: 1 })">
               {{ m.director.plusOneHour }}
             </button>
-            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceNextMorning">
+            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="advanceNextMorning">
               {{ m.director.nextMorning }}
             </button>
-            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceQuickTime({ days: 1 })">
+            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="advanceQuickTime({ days: 1 })">
               {{ m.director.plusOneDay }}
             </button>
-            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceQuickTime({ months: 1 })">
+            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="advanceQuickTime({ months: 1 })">
               {{ m.director.plusOneMonth }}
             </button>
-            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected'" @click="advanceQuickTime({ months: 3 })">
+            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="advanceQuickTime({ months: 3 })">
               {{ m.director.plusThreeMonths }}
             </button>
           </div>
@@ -1560,7 +1693,7 @@ onBeforeUnmount(() => {
               type="button"
               class="director-btn"
               :class="{ active: scene.time_of_day === t }"
-              :disabled="wsStatus !== 'connected'"
+              :disabled="wsStatus !== 'connected' || isTurnBusy"
               @click="triggerSceneChange({ time_of_day: t })"
             >
               {{ translateTimeOfDay(t, locale) }}
@@ -1579,7 +1712,7 @@ onBeforeUnmount(() => {
               class="rpg-input"
               :placeholder="m.director.customLocationPlaceholder"
             />
-            <button type="submit" class="btn-secondary" :disabled="wsStatus !== 'connected' || !customLocation.trim()">
+            <button type="submit" class="btn-secondary" :disabled="wsStatus !== 'connected' || !customLocation.trim() || isTurnBusy">
               {{ m.director.switchLocationBtn }}
             </button>
           </form>
@@ -3193,5 +3326,115 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(214, 168, 86, 0.42);
   color: #f9e8be;
   margin-bottom: 0.4rem;
+}
+
+.turn-waiting-card {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin: 0.25rem 0;
+  padding: 0.75rem 1rem;
+  border-radius: 0.85rem;
+  border: 1px solid rgba(214, 168, 86, 0.38);
+  background: linear-gradient(120deg, rgba(28, 22, 42, 0.88), rgba(42, 31, 22, 0.78));
+  color: #f5e6c4;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+}
+
+.turn-waiting-sigil {
+  width: 2.3rem;
+  height: 2.3rem;
+  color: var(--accent-gold);
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+
+.waiting-compass-svg {
+  width: 100%;
+  height: 100%;
+  animation: astral-spin 9s linear infinite;
+}
+
+.turn-waiting-copy {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+}
+
+.turn-waiting-text {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 0.88rem;
+  color: #f5e6c4;
+}
+
+.turn-waiting-dots {
+  display: inline-flex;
+  gap: 0.25rem;
+}
+
+.turn-waiting-dots span {
+  width: 0.35rem;
+  height: 0.35rem;
+  border-radius: 50%;
+  background: var(--accent-gold);
+  animation: rune-pulse 1.4s ease-in-out infinite;
+}
+
+.turn-waiting-dots span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.turn-waiting-dots span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+.btn-send {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.btn-send-spinner {
+  width: 1rem;
+  height: 1rem;
+  animation: astral-spin 1s linear infinite;
+}
+
+.composer-busy-hint {
+  margin: 0;
+  padding: 0 1rem 0.65rem;
+  font-size: 0.74rem;
+  color: rgba(240, 214, 156, 0.82);
+  background: rgba(14, 11, 20, 0.9);
+}
+
+.director-btn:disabled,
+.btn-secondary:disabled,
+.time-confirm-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+@keyframes astral-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes rune-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.28;
+    transform: scale(0.82);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1.1);
+  }
 }
 </style>

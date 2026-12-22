@@ -861,4 +861,147 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       'https://cdn.azurlane.uk/locations/loc-harbor-tavern/570240500_ruins.jpg',
     )
   })
+
+  it('shows immersive waiting card, locks conflicting controls during turn, handles waiting_gpu, and unlocks on idle or 200s failsafe', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/v1/characters')) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: [
+                {
+                  id: 'char-wait-1',
+                  user_sub: 'sub-test-1',
+                  name: '無名旅人',
+                  is_active: true,
+                  age: 20,
+                  visibility_profile: {
+                    race: '人類',
+                    body_type: '勻稱',
+                    appearance_notes: '一般長相',
+                    visible_equipment: [],
+                  },
+                  identity_card: {
+                    names: [],
+                    origins: [],
+                    titles: [],
+                    skills: [],
+                    passives: [],
+                    items: [],
+                    backstory: '',
+                  },
+                },
+              ],
+            }),
+          }
+        }
+        return {
+          ok: true,
+          json: async () => ({ data: [], calendars: [] }),
+        }
+      }),
+    )
+
+    vi.useFakeTimers()
+    try {
+      const wrapper = mount(TavernLobbyView, {
+        global: {
+          stubs: {
+            CharacterCardModal: true,
+          },
+        },
+      })
+      await flushPromises()
+      vi.advanceTimersByTime(10)
+      await flushPromises()
+
+      const ws = MockWebSocket.instances[0]
+      expect(ws).toBeTruthy()
+
+      // Send a message
+      const textarea = wrapper.find('#rpg-chat-input')
+      await textarea.setValue('你好，老闆娘')
+      await wrapper.find('form.composer').trigger('submit.prevent')
+      await nextTick()
+
+      // Waiting card is shown with zero technical jargon
+      const waitingCard = wrapper.find('.turn-waiting-card')
+      expect(waitingCard.exists()).toBe(true)
+      expect(waitingCard.text()).toContain('星界書記執筆中')
+      expect(waitingCard.text()).not.toMatch(/Ollama|VRAM|Redis/i)
+
+      // Conflicting actions are disabled while turn is busy
+      expect((wrapper.find('.btn-send').element as HTMLButtonElement).disabled).toBe(true)
+      expect((wrapper.find('#character-select').element as HTMLSelectElement).disabled).toBe(true)
+      const directorBtns = wrapper.findAll('.right-panel .director-btn')
+      expect(directorBtns.length).toBeGreaterThan(0)
+      for (const btn of directorBtns) {
+        expect((btn.element as HTMLButtonElement).disabled).toBe(true)
+      }
+
+      // Harmless browsing (e.g. toggling NPC knowledge drawer) remains clickable
+      const knowledgeToggle = wrapper.find('.btn-knowledge-toggle')
+      expect(knowledgeToggle.exists()).toBe(true)
+      expect((knowledgeToggle.element as HTMLButtonElement).disabled).toBe(false)
+
+      // Backend reports waiting_gpu -> updates to calming archive copy
+      ws.emitServerEvent({
+        type: 'turn.status',
+        room_id: 'tavern-1',
+        turn_state: 'waiting_gpu',
+      })
+      await nextTick()
+      expect(wrapper.find('.turn-waiting-card').text()).toContain('遠方書記正翻閱典籍')
+
+      // message.stream.start hides the placeholder card while keeping turn locked until turn.status: idle
+      ws.emitServerEvent({
+        type: 'message.stream.start',
+        room_id: 'tavern-1',
+        message_id: 'msg-wait-1',
+        sender_type: 'npc',
+        sender_id: 'npc-innkeeper',
+        sender_name: '港邊酒館老闆娘・艾琳',
+      })
+      await nextTick()
+      expect(wrapper.find('.turn-waiting-card').exists()).toBe(false)
+      expect((wrapper.find('#character-select').element as HTMLSelectElement).disabled).toBe(true)
+
+      ws.emitServerEvent({
+        type: 'message.stream.end',
+        room_id: 'tavern-1',
+        message_id: 'msg-wait-1',
+        sender_type: 'npc',
+        sender_id: 'npc-innkeeper',
+        sender_name: '港邊酒館老闆娘・艾琳',
+        content: '歡迎光臨，先坐下歇會兒吧。',
+      })
+      ws.emitServerEvent({
+        type: 'turn.status',
+        room_id: 'tavern-1',
+        turn_state: 'idle',
+      })
+      await nextTick()
+
+      // Unlocked after idle
+      expect((wrapper.find('#character-select').element as HTMLSelectElement).disabled).toBe(false)
+      expect((wrapper.findAll('.right-panel .director-btn')[0].element as HTMLButtonElement).disabled).toBe(false)
+
+      // Verify 200s failsafe unlock when backend never emits idle
+      await textarea.setValue('再來一杯麥酒')
+      await wrapper.find('form.composer').trigger('submit.prevent')
+      await nextTick()
+      expect(wrapper.find('.turn-waiting-card').exists()).toBe(true)
+      expect((wrapper.find('#character-select').element as HTMLSelectElement).disabled).toBe(true)
+
+      vi.advanceTimersByTime(200_000)
+      await nextTick()
+      expect(wrapper.find('.turn-waiting-card').exists()).toBe(false)
+      expect((wrapper.find('#character-select').element as HTMLSelectElement).disabled).toBe(false)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
