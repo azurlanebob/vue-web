@@ -81,6 +81,10 @@ export interface TavernMessages {
     fallbackTag: string
     actionOnlyBadge: string
     interruptBadge: string
+    turnThinkingText: string
+    turnWaitingLongText: string
+    turnBusyBtn: string
+    turnBusyHint: string
   }
   director: {
     weatherHeading: string
@@ -276,6 +280,10 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       fallbackTag: 'Backup · ',
       actionOnlyBadge: 'Action',
       interruptBadge: 'Cuts in',
+      turnThinkingText: 'The astral scribe is composing the next passage…',
+      turnWaitingLongText: 'A distant scribe is consulting the ancient archives—please wait a moment…',
+      turnBusyBtn: 'Writing…',
+      turnBusyHint: 'The current passage is still unfolding; please wait a moment before acting again.',
     },
     director: {
       weatherHeading: '🌩️ Weather Shift',
@@ -469,6 +477,10 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       fallbackTag: '備援 · ',
       actionOnlyBadge: '舉動',
       interruptBadge: '插話',
+      turnThinkingText: '星界書記執筆中，請稍候…',
+      turnWaitingLongText: '遠方書記正翻閱典籍準備回應，請稍候片刻…',
+      turnBusyBtn: '述說中…',
+      turnBusyHint: '當前章節尚在執筆中，請待回應落筆後再行動。',
     },
     director: {
       weatherHeading: '🌩️ 觸發天氣變化',
@@ -662,6 +674,10 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       fallbackTag: '备援 · ',
       actionOnlyBadge: '举动',
       interruptBadge: '插话',
+      turnThinkingText: '星界书记执笔中，请稍候…',
+      turnWaitingLongText: '远方书记正翻阅典籍准备回应，请稍候片刻…',
+      turnBusyBtn: '述说中…',
+      turnBusyHint: '当前章节尚在执笔中，请待回应落笔后再行动。',
     },
     director: {
       weatherHeading: '🌩️ 触发天气变化',
@@ -855,6 +871,10 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       fallbackTag: '予備 · ',
       actionOnlyBadge: '仕草',
       interruptBadge: '割込',
+      turnThinkingText: '星界の書記が筆を執っています。少々お待ちください…',
+      turnWaitingLongText: '遠方の書記が古文書を紐解いて返答を準備しています…',
+      turnBusyBtn: '記述中…',
+      turnBusyHint: 'この一節が紡がれるまで、少しお待ちください。',
     },
     director: {
       weatherHeading: '🌩️ 天候の変化',
@@ -1048,6 +1068,10 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       fallbackTag: '예비 · ',
       actionOnlyBadge: '행동',
       interruptBadge: '끼어듦',
+      turnThinkingText: '성계 서기관이 다음 장면을 집필하고 있습니다…',
+      turnWaitingLongText: '먼 곳의 서기관이 고문서를 살피며 응답을 준비하고 있습니다…',
+      turnBusyBtn: '집필 중…',
+      turnBusyHint: '현재 장면이 이어지는 동안 잠시만 기다려 주세요.',
     },
     director: {
       weatherHeading: '🌩️ 날씨 변화',
@@ -1241,6 +1265,10 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       fallbackTag: 'Respaldo · ',
       actionOnlyBadge: 'Acción',
       interruptBadge: 'Interrumpe',
+      turnThinkingText: 'El escriba astral está redactando el siguiente pasaje…',
+      turnWaitingLongText: 'Un escriba lejano consulta los archivos antiguos; aguarda un instante…',
+      turnBusyBtn: 'Escribiendo…',
+      turnBusyHint: 'Espera a que concluya este pasaje antes de realizar otra acción.',
     },
     director: {
       weatherHeading: '🌩️ Cambio Climático',
@@ -1434,6 +1462,10 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       fallbackTag: 'Reserva · ',
       actionOnlyBadge: 'Ação',
       interruptBadge: 'Interrompe',
+      turnThinkingText: 'O escriba astral está escrevendo a próxima passagem…',
+      turnWaitingLongText: 'Um escriba distante consulta os arquivos antigos; aguarde um instante…',
+      turnBusyBtn: 'Escrevendo…',
+      turnBusyHint: 'Aguarde este trecho terminar antes de agir novamente.',
     },
     director: {
       weatherHeading: '🌩️ Mudança Climática',
@@ -1627,6 +1659,10 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       fallbackTag: 'Relais · ',
       actionOnlyBadge: 'Geste',
       interruptBadge: 'Interrompt',
+      turnThinkingText: 'Le scribe astral rédige la suite du récit…',
+      turnWaitingLongText: 'Un scribe lointain consulte les archives anciennes, veuillez patienter…',
+      turnBusyBtn: 'Rédaction…',
+      turnBusyHint: 'Veuillez attendre la fin de ce passage avant d’agir à nouveau.',
     },
     director: {
       weatherHeading: '🌩️ Changement Météo',
@@ -1820,6 +1856,10 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       fallbackTag: 'Reserve · ',
       actionOnlyBadge: 'Geste',
       interruptBadge: 'Fällt ins Wort',
+      turnThinkingText: 'Der Astralschreiber verfasst die nächste Passage…',
+      turnWaitingLongText: 'Ein ferner Schreiber prüft die alten Archive – bitte einen Moment Geduld…',
+      turnBusyBtn: 'Schreibt…',
+      turnBusyHint: 'Bitte warte, bis dieser Abschnitt vollendet ist.',
     },
     director: {
       weatherHeading: '🌩️ Wetterumschwung',
@@ -2013,6 +2053,10 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       fallbackTag: 'Резерв · ',
       actionOnlyBadge: 'Действие',
       interruptBadge: 'Перебивает',
+      turnThinkingText: 'Астральный писец выводит следующую строку…',
+      turnWaitingLongText: 'Далёкий писец сверяется с древними свитками — подождите немного…',
+      turnBusyBtn: 'Пишет…',
+      turnBusyHint: 'Дождитесь завершения этого отрывка перед следующим действием.',
     },
     director: {
       weatherHeading: '🌩️ Смена погоды',
@@ -2206,6 +2250,10 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       fallbackTag: 'Cadangan · ',
       actionOnlyBadge: 'Gerak',
       interruptBadge: 'Menyela',
+      turnThinkingText: 'Juru tulis astral sedang merangkai kisah berikutnya…',
+      turnWaitingLongText: 'Juru tulis di kejauhan sedang membuka arsip kuno, mohon tunggu sebentar…',
+      turnBusyBtn: 'Menulis…',
+      turnBusyHint: 'Mohon tunggu hingga bagian ini selesai sebelum bertindak lagi.',
     },
     director: {
       weatherHeading: '🌩️ Ubah Cuaca',

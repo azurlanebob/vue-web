@@ -97,10 +97,14 @@ describe('11-locale dictionary and browser detection', () => {
       expect(tm.chat.sendBtn).toBeTruthy()
       expect(tm.chat.showOriginal).toBeTruthy()
       expect(tm.chat.showTranslated).toBeTruthy()
+      expect(tm.chat.turnThinkingText).toBeTruthy()
+      expect(tm.chat.turnWaitingLongText).toBeTruthy()
+      expect(tm.chat.turnBusyBtn).toBeTruthy()
+      expect(tm.chat.turnBusyHint).toBeTruthy()
       expect(tm.modal.createSubmitBtn).toBeTruthy()
 
       const combined = JSON.stringify(tm)
-      expect(combined).not.toMatch(/offset|append-only|scene\.update|WebSocket|WSS|JSON|HTTP|\bEnum\b|VITE_|鎖定創角/i)
+      expect(combined).not.toMatch(/offset|append-only|scene\.update|WebSocket|WSS|JSON|HTTP|\bEnum\b|VITE_|鎖定創角|Ollama|VRAM|Redis/i)
 
       const preStar = formatStarYear(-400, locale)
       const preOrion = formatLocalCalendarYear(900, orion, locale)

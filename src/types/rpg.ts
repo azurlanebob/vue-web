@@ -444,6 +444,8 @@ export interface WSEventPayload {
   llm_provider?: string
   llm_model?: string
   llm_fallback?: boolean
+  turn_state?: 'thinking' | 'waiting_gpu' | 'idle'
+  turn_reason?: string
   created_at?: string
   error?: string
 }
