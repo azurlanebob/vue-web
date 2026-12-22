@@ -72,6 +72,8 @@ export interface TavernMessages {
     showTranslated: string
     translatingHint: string
     fallbackTag: string
+    actionOnlyBadge: string
+    interruptBadge: string
   }
   director: {
     weatherHeading: string
@@ -229,6 +231,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       showTranslated: 'Translated',
       translatingHint: 'Translating…',
       fallbackTag: 'Backup · ',
+      actionOnlyBadge: 'Action',
+      interruptBadge: 'Cuts in',
     },
     director: {
       weatherHeading: '🌩️ Weather Shift',
@@ -384,6 +388,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       showTranslated: '查看譯文',
       translatingHint: '翻譯補齊中…',
       fallbackTag: '備援 · ',
+      actionOnlyBadge: '舉動',
+      interruptBadge: '插話',
     },
     director: {
       weatherHeading: '🌩️ 觸發天氣變化',
@@ -539,6 +545,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       showTranslated: '查看译文',
       translatingHint: '翻译补齐中…',
       fallbackTag: '备援 · ',
+      actionOnlyBadge: '举动',
+      interruptBadge: '插话',
     },
     director: {
       weatherHeading: '🌩️ 触发天气变化',
@@ -694,6 +702,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       showTranslated: '訳文',
       translatingHint: '翻訳中…',
       fallbackTag: '予備 · ',
+      actionOnlyBadge: '仕草',
+      interruptBadge: '割込',
     },
     director: {
       weatherHeading: '🌩️ 天候の変化',
@@ -849,6 +859,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       showTranslated: '번역 보기',
       translatingHint: '번역 중…',
       fallbackTag: '예비 · ',
+      actionOnlyBadge: '행동',
+      interruptBadge: '끼어듦',
     },
     director: {
       weatherHeading: '🌩️ 날씨 변화',
@@ -1004,6 +1016,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       showTranslated: 'Traducido',
       translatingHint: 'Traduciendo…',
       fallbackTag: 'Respaldo · ',
+      actionOnlyBadge: 'Acción',
+      interruptBadge: 'Interrumpe',
     },
     director: {
       weatherHeading: '🌩️ Cambio Climático',
@@ -1159,6 +1173,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       showTranslated: 'Traduzido',
       translatingHint: 'Traduzindo…',
       fallbackTag: 'Reserva · ',
+      actionOnlyBadge: 'Ação',
+      interruptBadge: 'Interrompe',
     },
     director: {
       weatherHeading: '🌩️ Mudança Climática',
@@ -1314,6 +1330,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       showTranslated: 'Traduit',
       translatingHint: 'Traduction…',
       fallbackTag: 'Relais · ',
+      actionOnlyBadge: 'Geste',
+      interruptBadge: 'Interrompt',
     },
     director: {
       weatherHeading: '🌩️ Changement Météo',
@@ -1469,6 +1487,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       showTranslated: 'Übersetzt',
       translatingHint: 'Übersetze…',
       fallbackTag: 'Reserve · ',
+      actionOnlyBadge: 'Geste',
+      interruptBadge: 'Fällt ins Wort',
     },
     director: {
       weatherHeading: '🌩️ Wetterumschwung',
@@ -1624,6 +1644,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       showTranslated: 'Перевод',
       translatingHint: 'Перевод…',
       fallbackTag: 'Резерв · ',
+      actionOnlyBadge: 'Действие',
+      interruptBadge: 'Перебивает',
     },
     director: {
       weatherHeading: '🌩️ Смена погоды',
@@ -1779,6 +1801,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       showTranslated: 'Terjemahan',
       translatingHint: 'Menerjemahkan…',
       fallbackTag: 'Cadangan · ',
+      actionOnlyBadge: 'Gerak',
+      interruptBadge: 'Menyela',
     },
     director: {
       weatherHeading: '🌩️ Ubah Cuaca',
