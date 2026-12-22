@@ -199,9 +199,37 @@ export interface AdventurerUser {
   idToken: string
 }
 
+export interface VisibleLocationObject {
+  id: string
+  entity_type: string
+  name: string
+  translations?: Record<string, string>
+  status: string
+  placement_state?: string
+  effective_star_timestamp?: number
+}
+
+export interface LocationVisual {
+  id: string
+  world_id?: string
+  location_id: string
+  entity_state_id?: string | null
+  status: string
+  image_url: string
+  effective_star_timestamp: number
+  source_message_id?: string | null
+  created_at?: string | null
+}
+
 export interface SceneSnapshot {
+  location_id?: string
   location: string
   location_translations?: Record<string, string>
+  location_status?: string
+  location_status_label?: string
+  location_summary?: string
+  location_visual_url?: string
+  visible_objects?: VisibleLocationObject[]
   weather: string
   time_of_day: string
   atmosphere: string
@@ -336,6 +364,9 @@ export interface WSEventPayload {
   npc_id?: string
   avatar?: NpcAvatar
   avatar_url?: string
+  location_id?: string
+  location_visual?: LocationVisual
+  image_url?: string
   effective_star_timestamp?: number
   star_timestamp?: number
   character_id?: string
