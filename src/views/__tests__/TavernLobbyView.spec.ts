@@ -477,4 +477,104 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       'https://cdn.azurlane.uk/npcs/npc-knight/t2_shield.png',
     )
   })
+
+  it('renders 0-NPC narrator_only, no_reply, action_only, and interrupt beats without jargon or stuck speaker state', async () => {
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    const ws = MockWebSocket.instances[0]!
+    expect(ws).toBeTruthy()
+
+    // 1. Pure self-talk no_reply: only user message arrives; composer stays active and no NPC speaking indicator sticks
+    ws.emitServerEvent({
+      type: 'message.created',
+      room_id: 'tavern-1',
+      message_id: 'msg-user-1',
+      sender_type: 'user',
+      sender_id: 'sub-test-1',
+      sender_name: '無名旅人',
+      content: '（內心暗自想著接下來該往哪走）',
+    })
+    await nextTick()
+    expect(wrapper.findAll('.speaking-tag')).toHaveLength(0)
+
+    // 2. 0-NPC narrator_only stream
+    ws.emitServerEvent({
+      type: 'message.stream.start',
+      room_id: 'tavern-1',
+      message_id: 'msg-narr-only-1',
+      sender_type: 'narrator',
+      beat_type: 'narrator',
+      sender_id: 'narrator',
+      sender_name: '場景旁白',
+    })
+    ws.emitServerEvent({
+      type: 'message.stream.end',
+      room_id: 'tavern-1',
+      message_id: 'msg-narr-only-1',
+      sender_type: 'narrator',
+      beat_type: 'narrator',
+      sender_id: 'narrator',
+      sender_name: '場景旁白',
+      content: 'Hearth embers crackle softly while the knight glances toward the rain-streaked door.',
+    })
+    await nextTick()
+    expect(wrapper.findAll('.msg-narrator')).toHaveLength(1)
+    expect(wrapper.findAll('.speaking-tag')).toHaveLength(0)
+
+    // 3. Multi-beat action_only & interrupt NPC cards
+    ws.emitServerEvent({
+      type: 'message.stream.start',
+      room_id: 'tavern-1',
+      message_id: 'msg-act-1',
+      sender_type: 'npc',
+      beat_type: 'action_only',
+      sender_id: 'npc-innkeeper',
+      sender_name: '老闆娘・艾琳',
+    })
+    ws.emitServerEvent({
+      type: 'message.stream.end',
+      room_id: 'tavern-1',
+      message_id: 'msg-act-1',
+      sender_type: 'npc',
+      beat_type: 'action_only',
+      sender_id: 'npc-innkeeper',
+      sender_name: '老闆娘・艾琳',
+      content: '*sets down the wooden mug and steps behind the oak counter*',
+    })
+    ws.emitServerEvent({
+      type: 'message.stream.start',
+      room_id: 'tavern-1',
+      message_id: 'msg-int-1',
+      sender_type: 'npc',
+      beat_type: 'interrupt',
+      sender_id: 'npc-knight',
+      sender_name: '流浪劍士・雷恩',
+    })
+    ws.emitServerEvent({
+      type: 'message.stream.end',
+      room_id: 'tavern-1',
+      message_id: 'msg-int-1',
+      sender_type: 'npc',
+      beat_type: 'interrupt',
+      sender_id: 'npc-knight',
+      sender_name: '流浪劍士・雷恩',
+      content: 'Watch the doorway—trouble just followed us in!',
+    })
+    await nextTick()
+
+    const actionCard = wrapper.find('.npc-bubble.is-action-only')
+    const interruptCard = wrapper.find('.npc-bubble.is-interrupt')
+    expect(actionCard.exists()).toBe(true)
+    expect(actionCard.find('.beat-tag.is-action').text()).toBe('舉動')
+    expect(interruptCard.exists()).toBe(true)
+    expect(interruptCard.find('.beat-tag.is-interrupt').text()).toBe('插話')
+    expect(wrapper.find('.chat-feed').text()).not.toMatch(/action_only|beat_type|narrator_only|no_reply/i)
+  })
 })

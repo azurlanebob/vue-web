@@ -179,6 +179,7 @@ export interface LLMStatusSnapshot {
 }
 
 export type SenderType = 'user' | 'npc' | 'narrator'
+export type BeatType = 'narrator' | 'dialogue' | 'action_only' | 'interrupt'
 
 export interface NpcAvatar {
   id: string
@@ -196,6 +197,7 @@ export interface ChatMessageItem {
   id: string
   room_id: string
   sender_type: SenderType
+  beat_type?: BeatType
   sender_id: string
   sender_name: string
   sender_avatar_url?: string | null
@@ -251,6 +253,7 @@ export interface WSEventPayload {
   message_id?: string
   message_ids?: string[]
   sender_type?: SenderType
+  beat_type?: BeatType
   sender_id?: string
   sender_name?: string
   sender_avatar_url?: string

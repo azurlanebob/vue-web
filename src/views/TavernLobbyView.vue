@@ -564,6 +564,7 @@ function handleWsEvent(evt: WSEventPayload): void {
           id: evt.message_id,
           room_id: evt.room_id ?? currentRoomId.value,
           sender_type: evt.sender_type ?? 'user',
+          beat_type: evt.beat_type,
           sender_id: evt.sender_id ?? 'player',
           sender_name: evt.sender_name ?? translateCharacterName('無名旅人', locale.value),
           sender_avatar_url: evt.sender_avatar_url ?? null,
@@ -588,6 +589,7 @@ function handleWsEvent(evt: WSEventPayload): void {
         id: evt.message_id,
         room_id: evt.room_id ?? currentRoomId.value,
         sender_type: evt.sender_type ?? 'npc',
+        beat_type: evt.beat_type,
         sender_id: evt.sender_id ?? 'npc',
         sender_name: evt.sender_name ?? 'NPC',
         sender_avatar_url: evt.sender_avatar_url ?? null,
@@ -643,6 +645,7 @@ function handleWsEvent(evt: WSEventPayload): void {
       const target = messages.value.find((mItem) => mItem.id === evt.message_id)
       if (target) {
         target.content = evt.content ?? target.content
+        target.beat_type = evt.beat_type ?? target.beat_type
         target.sender_avatar_url = evt.sender_avatar_url ?? target.sender_avatar_url
         target.star_timestamp = evt.star_timestamp ?? target.star_timestamp
         target.source_locale = evt.source_locale ?? target.source_locale
@@ -1242,7 +1245,11 @@ onBeforeUnmount(() => {
             </article>
 
             <!-- NPC Character Card -->
-            <article v-else class="msg-row is-npc">
+            <article
+              v-else
+              class="msg-row is-npc"
+              :class="{ 'is-action-only': msg.beat_type === 'action_only', 'is-interrupt': msg.beat_type === 'interrupt' }"
+            >
               <img
                 v-if="getNpcAvatar(msg.sender_id, msg)"
                 :src="getNpcAvatar(msg.sender_id, msg)!"
@@ -1251,9 +1258,14 @@ onBeforeUnmount(() => {
                 @error="markAvatarBroken(getNpcAvatar(msg.sender_id, msg))"
               />
               <div v-else class="msg-avatar npc-avatar-monogram">{{ msg.sender_name.slice(0, 1) }}</div>
-              <div class="bubble npc-bubble">
+              <div
+                class="bubble npc-bubble"
+                :class="{ 'is-action-only': msg.beat_type === 'action_only', 'is-interrupt': msg.beat_type === 'interrupt' }"
+              >
                 <div class="bubble-header">
                   <span>{{ translateNpcInfo(msg.sender_id, { name: msg.sender_name, bio: '' }, locale).name }}</span>
+                  <span v-if="msg.beat_type === 'action_only'" class="beat-tag is-action">{{ m.chat.actionOnlyBadge }}</span>
+                  <span v-else-if="msg.beat_type === 'interrupt'" class="beat-tag is-interrupt">{{ m.chat.interruptBadge }}</span>
                   <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
                   <span v-if="msg.llm_model" class="msg-model-tag" :class="{ fallback: msg.llm_fallback }">
                     {{ msg.llm_fallback ? m.chat.fallbackTag : '' }}{{ msg.llm_provider }} · {{ msg.llm_model }}
@@ -2258,6 +2270,42 @@ onBeforeUnmount(() => {
 .npc-bubble {
   background: rgba(29, 24, 39, 0.9);
   border: 1px solid rgba(214, 168, 86, 0.28);
+}
+
+.npc-bubble.is-action-only {
+  background: rgba(24, 21, 33, 0.65);
+  border-style: dashed;
+  border-color: rgba(214, 168, 86, 0.22);
+}
+
+.npc-bubble.is-action-only .bubble-body {
+  font-style: italic;
+  color: rgba(236, 224, 200, 0.86);
+}
+
+.npc-bubble.is-interrupt {
+  border-color: rgba(224, 145, 69, 0.62);
+  box-shadow: 0 0 0 1px rgba(224, 145, 69, 0.18);
+}
+
+.beat-tag {
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  letter-spacing: 0.03em;
+}
+
+.beat-tag.is-action {
+  color: rgba(236, 224, 200, 0.82);
+  background: rgba(214, 168, 86, 0.12);
+  border: 1px solid rgba(214, 168, 86, 0.26);
+}
+
+.beat-tag.is-interrupt {
+  color: #ffd6a5;
+  background: rgba(224, 145, 69, 0.18);
+  border: 1px solid rgba(224, 145, 69, 0.46);
 }
 
 .user-bubble {
