@@ -13,6 +13,15 @@ import { DEFAULT_STAR_TIME } from '@/utils/starCalendar'
 export const MAX_MOUNTED_CHAT_TABS = 6
 export const DEFAULT_SESSION_KEY = '_default'
 
+export type StagedTimeAdvanceKey = 'plus1h' | 'nextMorning' | 'plus1d' | 'plus1m' | 'plus3m'
+
+export interface PendingScenePatch {
+  weather?: string
+  timeAdvanceKey?: StagedTimeAdvanceKey
+  timeOfDay?: string
+  location?: string
+}
+
 export interface CharacterChatSession {
   characterId: string
   messages: ChatMessageItem[]
@@ -28,6 +37,7 @@ export interface CharacterChatSession {
   locationHistory: string[]
   chapterNotice: string | null
   pendingTimeConfirmation: TimeAdvanceConfirmation | null
+  pendingScenePatch: PendingScenePatch
   draftText: string
   scrollTop: number
   isAtBottom: boolean
@@ -79,6 +89,7 @@ export function createCharacterSession(
     locationHistory: [loc],
     chapterNotice: null,
     pendingTimeConfirmation: null,
+    pendingScenePatch: {},
     draftText: '',
     scrollTop: 0,
     isAtBottom: true,

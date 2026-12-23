@@ -10,6 +10,8 @@ import {
   isSessionTurnBusy,
   useCharacterSessions,
   type CharacterChatSession,
+  type PendingScenePatch,
+  type StagedTimeAdvanceKey,
 } from '@/composables/useCharacterSessions'
 import { useLocale } from '@/composables/useLocale'
 import type { SupportedLocale } from '@/i18n/locales'
@@ -1090,11 +1092,120 @@ function publicSenderLabelForWire(charId: string = activeSessionKey.value): stri
   return disclosedToPresentNpc ? rawName : translateCharacterName('無名旅人', locale.value)
 }
 
+const pendingScenePatch = computed<PendingScenePatch>(() => activeSession.value.pendingScenePatch)
+const hasPendingScenePatch = computed<boolean>(() => {
+  const p = pendingScenePatch.value
+  return Boolean(p.weather || p.timeAdvanceKey || p.timeOfDay || p.location)
+})
+
+function stagedTimeAdvanceLabel(key: StagedTimeAdvanceKey | undefined): string {
+  switch (key) {
+    case 'plus1h':
+      return m.value.director.plusOneHour
+    case 'nextMorning':
+      return m.value.director.nextMorning
+    case 'plus1d':
+      return m.value.director.plusOneDay
+    case 'plus1m':
+      return m.value.director.plusOneMonth
+    case 'plus3m':
+      return m.value.director.plusThreeMonths
+    default:
+      return ''
+  }
+}
+
+function stageWeather(w: string): void {
+  if (isTurnBusy.value) return
+  const patch = activeSession.value.pendingScenePatch
+  activeSession.value.pendingScenePatch = {
+    ...patch,
+    weather: patch.weather === w ? undefined : w,
+  }
+}
+
+function stageTimeAdvance(key: StagedTimeAdvanceKey): void {
+  if (isTurnBusy.value) return
+  const patch = activeSession.value.pendingScenePatch
+  const nextKey = patch.timeAdvanceKey === key ? undefined : key
+  activeSession.value.pendingScenePatch = {
+    ...patch,
+    timeAdvanceKey: nextKey,
+    timeOfDay: nextKey ? undefined : patch.timeOfDay,
+  }
+}
+
+function stageTimeOfDay(t: string): void {
+  if (isTurnBusy.value) return
+  const patch = activeSession.value.pendingScenePatch
+  const nextT = patch.timeOfDay === t ? undefined : t
+  activeSession.value.pendingScenePatch = {
+    ...patch,
+    timeOfDay: nextT,
+    timeAdvanceKey: nextT ? undefined : patch.timeAdvanceKey,
+  }
+}
+
+function clearStagedField(field: keyof PendingScenePatch): void {
+  const patch = activeSession.value.pendingScenePatch
+  activeSession.value.pendingScenePatch = {
+    ...patch,
+    [field]: undefined,
+  }
+}
+
+function clearAllStagedScene(): void {
+  activeSession.value.pendingScenePatch = {}
+}
+
+function buildStagedScenePayload(session: CharacterChatSession): Partial<SceneSnapshot> | null {
+  const p = session.pendingScenePatch
+  if (!p.weather && !p.timeAdvanceKey && !p.timeOfDay && !p.location) {
+    return null
+  }
+  const baseStarTime = session.scene.star_time ?? activeStarTime.value
+  const partial: Partial<SceneSnapshot> = {}
+  if (p.location) {
+    partial.location = p.location
+  }
+  if (p.weather) {
+    partial.weather = p.weather
+    partial.atmosphere = p.weather.includes('涼')
+      ? '微風滲入，眾人拉緊斗篷'
+      : p.weather.includes('暴雨')
+        ? '雷聲滾滾，空氣躁動'
+        : undefined
+  }
+  if (p.timeAdvanceKey) {
+    if (p.timeAdvanceKey === 'nextMorning') {
+      partial.star_time = advanceToNextMorning(baseStarTime)
+    } else if (p.timeAdvanceKey === 'plus1h') {
+      partial.star_time = advanceStarTime(baseStarTime, { hours: 1 })
+    } else if (p.timeAdvanceKey === 'plus1d') {
+      partial.star_time = advanceStarTime(baseStarTime, { days: 1 })
+    } else if (p.timeAdvanceKey === 'plus1m') {
+      partial.star_time = advanceStarTime(baseStarTime, { months: 1 })
+    } else if (p.timeAdvanceKey === 'plus3m') {
+      partial.star_time = advanceStarTime(baseStarTime, { months: 3 })
+    }
+  } else if (p.timeOfDay) {
+    partial.time_of_day = p.timeOfDay
+  }
+  return partial
+}
+
 function sendChatMessage(): void {
   const charId = activeSessionKey.value
   const session = activeSession.value
   const text = session.draftText.trim()
-  if (!text || !socket || socket.readyState !== WebSocket.OPEN || isSessionTurnBusy(session)) return
+  const staged = buildStagedScenePayload(session)
+  if ((!text && !staged) || !socket || socket.readyState !== WebSocket.OPEN || isSessionTurnBusy(session)) return
+
+  if (!text && staged) {
+    session.pendingScenePatch = {}
+    triggerSceneChange(staged)
+    return
+  }
 
   const targetCharacter = characters.value.find((c) => c.id === charId) ?? activeCharacter.value
   const wireSenderName = publicSenderLabelForWire(charId)
@@ -1107,25 +1218,31 @@ function sendChatMessage(): void {
       visibility_profile: targetCharacter?.visibility_profile,
       locale: locale.value,
       content: text,
+      ...(staged ? { scene: staged } : {}),
     }),
   )
   // Optimistically show the player's own message immediately (replaced by authoritative message.created)
+  const previewScene: SceneSnapshot = {
+    ...session.scene,
+    ...(staged ?? {}),
+  }
   session.messages.push({
     id: `local-user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     room_id: currentRoomId.value,
     sender_type: 'user',
     sender_id: user.value?.sub ?? 'player-1',
     sender_name: wireSenderName,
-    star_timestamp: sessionStarTimestamp(session),
+    star_timestamp: staged?.star_time ? toStarTimestamp(staged.star_time) : sessionStarTimestamp(session),
     content: text,
     original_content: text,
     source_locale: locale.value,
     locale: locale.value,
     is_translated: false,
-    scene_snapshot: { ...session.scene },
+    scene_snapshot: previewScene,
     created_at: new Date().toISOString(),
   })
   session.draftText = ''
+  session.pendingScenePatch = {}
   beginTurnBusyFor(charId, 'thinking')
   scrollToBottom(charId)
 }
@@ -1157,18 +1274,6 @@ function triggerSceneChange(partial: Partial<SceneSnapshot>): void {
   beginTurnBusyFor(charId, 'thinking')
 }
 
-function advanceQuickTime(delta: { months?: number; days?: number; hours?: number }): void {
-  if (isTurnBusy.value) return
-  const nextST = advanceStarTime(activeStarTime.value, delta)
-  triggerSceneChange({ star_time: nextST })
-}
-
-function advanceNextMorning(): void {
-  if (isTurnBusy.value) return
-  const nextST = advanceToNextMorning(activeStarTime.value)
-  triggerSceneChange({ star_time: nextST })
-}
-
 function confirmTimeAdvance(charId: string, optionId: string): void {
   const session = getOrCreateSession(charId)
   const pending = session.pendingTimeConfirmation
@@ -1190,7 +1295,10 @@ function applyCustomLocation(): void {
   if (isTurnBusy.value) return
   const loc = customLocation.value.trim()
   if (!loc) return
-  triggerSceneChange({ location: loc })
+  activeSession.value.pendingScenePatch = {
+    ...activeSession.value.pendingScenePatch,
+    location: loc,
+  }
   customLocation.value = ''
 }
 
@@ -1832,6 +1940,31 @@ onBeforeUnmount(() => {
           />
         </template>
 
+        <div v-if="hasPendingScenePatch" class="composer-staged-bar" role="status" aria-live="polite">
+          <span class="staged-bar-title">✦ {{ locale.startsWith('zh') ? '隨對話送出的場景狀態' : 'Queued scene changes' }}</span>
+          <div class="staged-chips">
+            <span v-if="pendingScenePatch.location" class="staged-chip is-location">
+              📍 {{ displayLocation(pendingScenePatch.location) }}
+              <button type="button" class="staged-chip-remove" aria-label="Remove location" @click="clearStagedField('location')">✕</button>
+            </span>
+            <span v-if="pendingScenePatch.weather" class="staged-chip is-weather">
+              🌦 {{ translateWeather(pendingScenePatch.weather, locale) }}
+              <button type="button" class="staged-chip-remove" aria-label="Remove weather" @click="clearStagedField('weather')">✕</button>
+            </span>
+            <span v-if="pendingScenePatch.timeAdvanceKey" class="staged-chip is-time">
+              ⏳ {{ stagedTimeAdvanceLabel(pendingScenePatch.timeAdvanceKey) }}
+              <button type="button" class="staged-chip-remove" aria-label="Remove time advance" @click="clearStagedField('timeAdvanceKey')">✕</button>
+            </span>
+            <span v-if="pendingScenePatch.timeOfDay" class="staged-chip is-time">
+              🕰 {{ translateTimeOfDay(pendingScenePatch.timeOfDay, locale) }}
+              <button type="button" class="staged-chip-remove" aria-label="Remove time of day" @click="clearStagedField('timeOfDay')">✕</button>
+            </span>
+          </div>
+          <button type="button" class="staged-clear-all" @click="clearAllStagedScene">
+            {{ locale.startsWith('zh') ? '清除' : 'Clear' }}
+          </button>
+        </div>
+
         <form ref="chatFormRef" class="composer" @submit.prevent="sendChatMessage">
           <label for="rpg-chat-input" class="visually-hidden">{{ m.chat.inputLabel }}</label>
           <textarea
@@ -1846,7 +1979,7 @@ onBeforeUnmount(() => {
           <button
             type="submit"
             class="btn-send"
-            :disabled="wsStatus !== 'connected' || !draftMessage.trim() || isTurnBusy"
+            :disabled="wsStatus !== 'connected' || (!draftMessage.trim() && !hasPendingScenePatch) || isTurnBusy"
           >
             <template v-if="isTurnBusy">
               <svg class="btn-send-spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -1879,9 +2012,9 @@ onBeforeUnmount(() => {
               :key="w"
               type="button"
               class="director-btn"
-              :class="{ active: scene.weather === w }"
+              :class="{ active: scene.weather === w && !pendingScenePatch.weather, 'is-staged': pendingScenePatch.weather === w }"
               :disabled="wsStatus !== 'connected' || isTurnBusy"
-              @click="triggerSceneChange({ weather: w })"
+              @click="stageWeather(w)"
             >
               {{ translateWeather(w, locale) }}
             </button>
@@ -1892,19 +2025,19 @@ onBeforeUnmount(() => {
           <h2 class="panel-heading">{{ m.director.calendarHeading }}</h2>
           <p class="director-hint">{{ m.director.calendarHint }}</p>
           <div class="chip-grid">
-            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="advanceQuickTime({ hours: 1 })">
+            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1h' }" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1h')">
               {{ m.director.plusOneHour }}
             </button>
-            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="advanceNextMorning">
+            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'nextMorning' }" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('nextMorning')">
               {{ m.director.nextMorning }}
             </button>
-            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="advanceQuickTime({ days: 1 })">
+            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1d' }" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1d')">
               {{ m.director.plusOneDay }}
             </button>
-            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="advanceQuickTime({ months: 1 })">
+            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1m' }" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1m')">
               {{ m.director.plusOneMonth }}
             </button>
-            <button type="button" class="director-btn" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="advanceQuickTime({ months: 3 })">
+            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus3m' }" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus3m')">
               {{ m.director.plusThreeMonths }}
             </button>
           </div>
@@ -1926,9 +2059,9 @@ onBeforeUnmount(() => {
               :key="t"
               type="button"
               class="director-btn"
-              :class="{ active: scene.time_of_day === t }"
+              :class="{ active: scene.time_of_day === t && !pendingScenePatch.timeOfDay, 'is-staged': pendingScenePatch.timeOfDay === t }"
               :disabled="wsStatus !== 'connected' || isTurnBusy"
-              @click="triggerSceneChange({ time_of_day: t })"
+              @click="stageTimeOfDay(t)"
             >
               {{ translateTimeOfDay(t, locale) }}
             </button>
@@ -3088,6 +3221,95 @@ onBeforeUnmount(() => {
 .director-btn:hover:not(:disabled) {
   border-color: var(--accent-arcane);
   background: rgba(76, 201, 240, 0.15);
+}
+
+.director-btn.is-staged {
+  border-color: #f4c469;
+  background: rgba(244, 196, 105, 0.22);
+  color: #fff3d1;
+  box-shadow: 0 0 0 1px rgba(244, 196, 105, 0.45);
+  font-weight: 600;
+}
+
+.composer-staged-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(244, 196, 105, 0.55);
+  background: linear-gradient(90deg, rgba(244, 196, 105, 0.16), rgba(76, 201, 240, 0.08));
+  box-shadow: 0 2px 12px rgba(244, 196, 105, 0.14);
+}
+
+.staged-bar-title {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #f4c469;
+  white-space: nowrap;
+}
+
+.staged-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  flex: 1;
+}
+
+.staged-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #fff6de;
+  background: rgba(244, 196, 105, 0.24);
+  border: 1px solid rgba(244, 196, 105, 0.65);
+}
+
+.staged-chip.is-weather {
+  background: rgba(76, 201, 240, 0.2);
+  border-color: rgba(76, 201, 240, 0.6);
+  color: #dff7ff;
+}
+
+.staged-chip.is-location {
+  background: rgba(168, 128, 255, 0.22);
+  border-color: rgba(168, 128, 255, 0.6);
+  color: #efe5ff;
+}
+
+.staged-chip-remove {
+  border: none;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 0.1rem;
+  font-size: 0.75rem;
+  opacity: 0.8;
+}
+
+.staged-chip-remove:hover {
+  opacity: 1;
+}
+
+.staged-clear-all {
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text-muted);
+  border-radius: 0.4rem;
+  padding: 0.18rem 0.5rem;
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.staged-clear-all:hover {
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.45);
 }
 
 .location-form {
