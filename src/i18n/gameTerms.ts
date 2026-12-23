@@ -713,22 +713,24 @@ export function translateAtmosphere(raw: string | undefined | null, locale: Supp
 
 export function translateNpcInfo(
   id: string,
-  fallback: { name: string; race?: string; bio: string },
+  fallback: {
+    name: string
+    canonicalName?: string
+    translations?: Record<string, string> | null
+    race?: string
+    bio: string
+  },
   locale: SupportedLocale,
 ): { name: string; race: string; bio: string } {
   const entry = NPCS_LOCALIZED[id]
   const localizedRace = translateRaceInfo(fallback.race, locale).name
-  if (!entry) {
-    return {
-      name: fallback.name,
-      race: localizedRace,
-      bio: fallback.bio,
-    }
-  }
+  const fromBackend = fallback.translations?.[locale]?.trim()
+  const canonicalFallback = locale === 'en' ? fallback.canonicalName?.trim() : undefined
+  const resolvedName = fromBackend || canonicalFallback || entry?.name[locale] || fallback.name
   return {
-    name: entry.name[locale],
+    name: resolvedName,
     race: localizedRace,
-    bio: entry.bio[locale],
+    bio: entry?.bio[locale] ?? fallback.bio,
   }
 }
 

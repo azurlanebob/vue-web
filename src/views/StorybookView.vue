@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import { useLocale } from '@/composables/useLocale'
 import { useStorybook } from '@/composables/useStorybook'
-import { translateAppearanceNotes, translateLocationDisplay, translateRaceInfo } from '@/i18n/gameTerms'
+import { translateAppearanceNotes, translateLocationDisplay, translateNpcInfo, translateRaceInfo } from '@/i18n/gameTerms'
 import type { SupportedLocale } from '@/i18n/locales'
 import type { StorybookChapter, StorybookEntityType, StorybookEntry, StorybookProfile } from '@/types/rpg'
 import { formatStarTimeShort } from '@/utils/starCalendar'
@@ -59,12 +59,32 @@ const renameErrorMsg = ref<string | null>(null)
 
 const ENTRIES_PER_BOOK_PAGE = 5
 
+function localizedBookName(item: StorybookProfile): string {
+  if (item.entity_type !== 'npc') {
+    return item.name
+  }
+  return translateNpcInfo(
+    item.entity_id,
+    {
+      name: item.name,
+      canonicalName: item.canonical_name ?? undefined,
+      translations: item.translations ?? undefined,
+      race: item.race,
+      bio: '',
+    },
+    locale.value,
+  ).name
+}
+
 const filteredDirectory = computed<StorybookProfile[]>(() => {
   const needle = searchQuery.value.trim().toLowerCase()
   return directory.value.filter((item) => {
     if (filterType.value !== 'all' && item.entity_type !== filterType.value) return false
-    if (needle && !item.name.toLowerCase().includes(needle)) return false
-    return true
+    if (!needle) return true
+    if (item.name.toLowerCase().includes(needle)) return true
+    if (localizedBookName(item).toLowerCase().includes(needle)) return true
+    if (item.canonical_name && item.canonical_name.toLowerCase().includes(needle)) return true
+    return Object.values(item.translations ?? {}).some((val) => val.toLowerCase().includes(needle))
   })
 })
 
@@ -328,7 +348,7 @@ onBeforeUnmount(() => {
         </button>
         <div class="sb-title-wrap">
           <span class="sb-observer-badge">{{ sb.observerBadge }}</span>
-          <h1 class="sb-main-title">{{ isReaderMode && profile ? profile.name : sb.libraryTitle }}</h1>
+          <h1 class="sb-main-title">{{ isReaderMode && profile ? localizedBookName(profile) : sb.libraryTitle }}</h1>
         </div>
       </div>
 
@@ -421,15 +441,15 @@ onBeforeUnmount(() => {
             <img
               v-if="item.avatar_url"
               :src="item.avatar_url"
-              :alt="item.name"
+              :alt="localizedBookName(item)"
               class="sb-book-portrait"
             />
             <div v-else class="sb-book-monogram" aria-hidden="true">
-              {{ item.name.slice(0, 1) }}
+              {{ localizedBookName(item).slice(0, 1) }}
             </div>
             <div class="sb-book-meta">
               <span class="sb-entity-pill">{{ item.entity_type === 'character' ? sb.filterCharacters : sb.filterNpcs }}</span>
-              <h2 class="sb-book-name">{{ item.name }}</h2>
+              <h2 class="sb-book-name">{{ localizedBookName(item) }}</h2>
               <p class="sb-book-race">{{ translateRaceInfo(item.race, locale).name }}</p>
             </div>
           </div>
@@ -450,9 +470,9 @@ onBeforeUnmount(() => {
     <main v-else class="sb-reader-layout">
       <aside class="sb-toc-sidebar">
         <div v-if="profile" class="sb-reader-profile">
-          <img v-if="profile.avatar_url" :src="profile.avatar_url" :alt="profile.name" class="sb-reader-portrait" />
-          <div v-else class="sb-reader-monogram">{{ profile.name.slice(0, 1) }}</div>
-          <h2 class="sb-reader-name">{{ profile.name }}</h2>
+          <img v-if="profile.avatar_url" :src="profile.avatar_url" :alt="localizedBookName(profile)" class="sb-reader-portrait" />
+          <div v-else class="sb-reader-monogram">{{ localizedBookName(profile).slice(0, 1) }}</div>
+          <h2 class="sb-reader-name">{{ localizedBookName(profile) }}</h2>
           <p class="sb-reader-race">{{ translateRaceInfo(profile.race, locale).name }}</p>
           <p class="sb-reader-desc">{{ formatProfileAppearance(profile) }}</p>
         </div>
