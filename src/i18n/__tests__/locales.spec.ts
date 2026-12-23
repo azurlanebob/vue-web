@@ -8,6 +8,7 @@ import {
   matchLocaleTag,
 } from '@/i18n/locales'
 import { TAVERN_MESSAGES } from '@/i18n/tavernMessages'
+import { translateNpcInfo, translateRaceInfo } from '@/i18n/gameTerms'
 import { DEFAULT_CALENDARS, formatLocalCalendarYear, formatStarYear } from '@/utils/starCalendar'
 
 describe('11-locale dictionary and browser detection', () => {
@@ -118,6 +119,13 @@ describe('11-locale dictionary and browser detection', () => {
       const preOrion = formatLocalCalendarYear(900, orion, locale)
       expect(preStar).not.toContain('-400')
       expect(preOrion).not.toContain('-100')
+
+      const humanName = translateRaceInfo('人類', locale).name
+      for (const creatureRace of ['狗', '馬', '野獸']) {
+        const translated = translateNpcInfo('npc-dyn-creature', { name: '小白狗', race: creatureRace, bio: '' }, locale)
+        expect(translated.race).toBeTruthy()
+        expect(translated.race).not.toBe(humanName)
+      }
     }
   })
 })

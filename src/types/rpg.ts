@@ -54,6 +54,8 @@ export interface VisibilityProfile {
 export interface WorldRaceConfig {
   key: string
   label: string
+  playable?: boolean
+  entity_kind?: string
   translations?: Record<string, string>
   public_description?: string
 }
@@ -374,13 +376,17 @@ export interface ChatMessageItem {
 
 export interface NpcProfile {
   id: string
+  canonicalName?: string
   name: string
+  translations?: Record<string, string>
   race: string
+  entity_kind?: string
+  can_speak?: boolean
   avatar: string
   avatars?: NpcAvatar[]
   badgeColor: string
   bio: string
-  mobility?: 'anchored' | 'companion'
+  mobility?: 'anchored' | 'companion' | 'transient'
   homeLocation?: string
   appearanceSummary?: string
   isActive?: boolean
@@ -390,8 +396,12 @@ export interface NpcProfile {
 
 export interface RawRoomNpc {
   id: string
+  canonical_name?: string
   name: string
+  translations?: Record<string, string>
   race?: string
+  entity_kind?: string
+  can_speak?: boolean
   avatar_url?: string
   avatars?: NpcAvatar[]
   mobility?: string
@@ -626,7 +636,21 @@ export const KNOWLEDGE_SOURCE_LABELS: Record<KnowledgeSourceType, string> = {
 export const TAVERN_NPCS: NpcProfile[] = [
   {
     id: 'npc-innkeeper',
+    canonicalName: 'Innkeeper · Irene',
     name: '老闆娘・艾琳',
+    translations: {
+      en: 'Innkeeper · Irene',
+      'zh-TW': '老闆娘・艾琳',
+      'zh-CN': '老板娘・艾琳',
+      ja: '女将・アイリーン',
+      ko: '여주인 · 아이린',
+      es: 'Posadera · Irene',
+      'pt-BR': 'Estalajadeira · Irene',
+      fr: 'Aubergiste · Irène',
+      de: 'Wirtin · Irene',
+      ru: 'Хозяйка · Ирен',
+      id: 'Pemilik Kedai · Irene',
+    },
     race: '人類',
     avatar: 'https://cdn.azurlane.uk/npcs/npc-innkeeper/0_initial.jpg',
     avatars: [
@@ -649,7 +673,21 @@ export const TAVERN_NPCS: NpcProfile[] = [
   },
   {
     id: 'npc-knight',
+    canonicalName: 'Wandering Blade · Raine',
     name: '流浪劍士・雷恩',
+    translations: {
+      en: 'Wandering Blade · Raine',
+      'zh-TW': '流浪劍士・雷恩',
+      'zh-CN': '流浪剑士・雷恩',
+      ja: '流浪の剣士・レイン',
+      ko: '방랑 검사 · 레인',
+      es: 'Espadachín Errante · Raine',
+      'pt-BR': 'Espadachim Errante · Raine',
+      fr: 'Épéiste Errant · Raine',
+      de: 'Wandernder Schwertkämpfer · Raine',
+      ru: 'Странствующий мечник · Рейн',
+      id: 'Pendekar Pengembara · Raine',
+    },
     race: '半精靈',
     avatar: 'https://cdn.azurlane.uk/npcs/npc-knight/0_initial.jpg',
     avatars: [
@@ -712,14 +750,23 @@ export function normalizeRoomNpc(raw: RawRoomNpc): NpcProfile {
 
   return {
     id: raw.id,
+    canonicalName: raw.canonical_name?.trim() || known?.canonicalName,
     name: raw.name || known?.name || '無名旅伴',
+    translations: raw.translations && Object.keys(raw.translations).length > 0 ? raw.translations : known?.translations,
     race: raw.race || known?.race || '人類',
+    entity_kind: raw.entity_kind || 'sentient',
+    can_speak: raw.can_speak ?? raw.entity_kind !== 'creature',
     avatar: resolvedAvatar,
     avatars,
     badgeColor: known?.badgeColor || '#a78bfa',
     // Strictly visible appearance summary only—never leak persona_prompt, rpg_class, life_goal, or suspicion_level
     bio: raw.appearance_summary || known?.appearanceSummary || '',
-    mobility: raw.mobility === 'companion' ? 'companion' : known?.mobility || 'anchored',
+    mobility:
+      raw.mobility === 'companion'
+        ? 'companion'
+        : raw.mobility === 'transient'
+          ? 'transient'
+          : known?.mobility || 'anchored',
     homeLocation: raw.home_location || known?.homeLocation,
     appearanceSummary: raw.appearance_summary || known?.appearanceSummary,
     isActive: raw.is_active ?? true,
@@ -736,6 +783,8 @@ export interface StorybookProfile {
   entity_id: string
   world_id: string
   name: string
+  canonical_name?: string | null
+  translations?: Record<string, string> | null
   race: string
   gender?: string
   body_type?: string

@@ -122,6 +122,8 @@ describe('rpg normalizers', () => {
 
     expect(npcs).toHaveLength(2)
     expect(npcs[0].id).toBe('npc-knight')
+    expect(npcs[0].canonicalName).toBe('Wandering Blade · Raine')
+    expect(npcs[0].translations?.en).toBe('Wandering Blade · Raine')
     expect(npcs[0].mobility).toBe('companion')
     expect(npcs[0].avatar).toBe('https://cdn.azurlane.uk/npcs/npc-knight/0_initial.jpg')
 

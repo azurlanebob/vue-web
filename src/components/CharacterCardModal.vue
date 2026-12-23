@@ -130,7 +130,12 @@ let pressedOutside = false
 
 const raceChoices = computed<WorldRaceConfig[]>(() => {
   if (props.worldRaces && props.worldRaces.length > 0) {
-    return props.worldRaces
+    const playable = props.worldRaces.filter(
+      (r) => r.playable !== false && r.entity_kind !== 'creature',
+    )
+    if (playable.length > 0) {
+      return playable
+    }
   }
   return RACE_PROFILES.map((r) => ({
     key: r.name,

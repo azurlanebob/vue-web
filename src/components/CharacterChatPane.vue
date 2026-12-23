@@ -56,6 +56,20 @@ function displayLocation(loc?: string | null, translations?: Record<string, stri
   return translateLocationDisplay(loc, props.locale, translations ?? props.session.scene.location_translations)
 }
 
+function displayNpcSenderName(msg: ChatMessageItem): string {
+  const matched = props.session.npcs.find((n) => n.id === msg.sender_id)
+  return translateNpcInfo(
+    msg.sender_id,
+    {
+      name: msg.sender_name,
+      canonicalName: matched?.canonicalName,
+      translations: matched?.translations,
+      bio: '',
+    },
+    props.locale,
+  ).name
+}
+
 function formatMessageStarTime(msg: ChatMessageItem): string {
   if (msg.scene_snapshot?.star_time) {
     return formatStarTimeShort(msg.scene_snapshot.star_time, props.locale)
@@ -229,17 +243,17 @@ defineExpose({
         <img
           v-if="getNpcAvatar(session, msg.sender_id, msg)"
           :src="getNpcAvatar(session, msg.sender_id, msg)!"
-          :alt="msg.sender_name"
+          :alt="displayNpcSenderName(msg)"
           class="msg-avatar"
           @error="emit('avatar-broken', getNpcAvatar(session, msg.sender_id, msg) || '')"
         />
-        <div v-else class="msg-avatar npc-avatar-monogram">{{ msg.sender_name.slice(0, 1) }}</div>
+        <div v-else class="msg-avatar npc-avatar-monogram">{{ displayNpcSenderName(msg).slice(0, 1) }}</div>
         <div
           class="bubble npc-bubble"
           :class="{ 'is-action-only': msg.beat_type === 'action_only', 'is-interrupt': msg.beat_type === 'interrupt' }"
         >
           <div class="bubble-header">
-            <span>{{ translateNpcInfo(msg.sender_id, { name: msg.sender_name, bio: '' }, locale).name }}</span>
+            <span>{{ displayNpcSenderName(msg) }}</span>
             <span v-if="msg.beat_type === 'action_only'" class="beat-tag is-action">{{ messagesCopy.actionOnlyBadge }}</span>
             <span v-else-if="msg.beat_type === 'interrupt'" class="beat-tag is-interrupt">{{ messagesCopy.interruptBadge }}</span>
             <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
