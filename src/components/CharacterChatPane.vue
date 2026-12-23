@@ -30,6 +30,7 @@ const emit = defineEmits<{
   (e: 'confirm-time', characterId: string, optionId: string): void
   (e: 'toggle-original', messageId: string): void
   (e: 'avatar-broken', url: string): void
+  (e: 'inspect-npc', payload: { npcId: string; imageUrl: string; displayName: string }): void
 }>()
 
 const feedRef = ref<HTMLElement | null>(null)
@@ -240,13 +241,26 @@ defineExpose({
         class="msg-row is-npc"
         :class="{ 'is-action-only': msg.beat_type === 'action_only', 'is-interrupt': msg.beat_type === 'interrupt' }"
       >
-        <img
+        <button
           v-if="getNpcAvatar(session, msg.sender_id, msg)"
-          :src="getNpcAvatar(session, msg.sender_id, msg)!"
-          :alt="displayNpcSenderName(msg)"
-          class="msg-avatar"
-          @error="emit('avatar-broken', getNpcAvatar(session, msg.sender_id, msg) || '')"
-        />
+          type="button"
+          class="msg-avatar-btn"
+          :title="locale.startsWith('zh') ? '點擊展開全身立繪' : 'Expand full-body portrait'"
+          @click="
+            emit('inspect-npc', {
+              npcId: msg.sender_id,
+              imageUrl: getNpcAvatar(session, msg.sender_id, msg)!,
+              displayName: displayNpcSenderName(msg),
+            })
+          "
+        >
+          <img
+            :src="getNpcAvatar(session, msg.sender_id, msg)!"
+            :alt="displayNpcSenderName(msg)"
+            class="msg-avatar"
+            @error="emit('avatar-broken', getNpcAvatar(session, msg.sender_id, msg) || '')"
+          />
+        </button>
         <div v-else class="msg-avatar npc-avatar-monogram">{{ displayNpcSenderName(msg).slice(0, 1) }}</div>
         <div
           class="bubble npc-bubble"
@@ -430,13 +444,31 @@ defineExpose({
   justify-content: flex-end;
 }
 
+.msg-avatar-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  border-radius: 0.65rem;
+  line-height: 0;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.msg-avatar-btn:hover {
+  transform: scale(1.05);
+  box-shadow: 0 0 0 2px rgba(214, 168, 86, 0.55);
+}
+
 .msg-avatar {
   width: 2.6rem;
   height: 2.6rem;
   border-radius: 0.65rem;
   object-fit: cover;
+  object-position: center 14%;
   border: 1px solid var(--border-gold);
   flex-shrink: 0;
+  display: block;
 }
 
 .npc-avatar-monogram {
