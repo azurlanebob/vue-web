@@ -330,7 +330,13 @@ function toggleOriginalMessage(messageId: string): void {
 }
 
 function displayLocation(loc?: string | null, translations?: Record<string, string> | null): string {
-  return translateLocationDisplay(loc, locale.value, translations ?? scene.value.location_translations)
+  const effectiveTr =
+    translations !== undefined
+      ? translations
+      : loc && scene.value.location && loc === scene.value.location
+        ? scene.value.location_translations
+        : null
+  return translateLocationDisplay(loc, locale.value, effectiveTr)
 }
 
 const displayedLocationStatus = computed(() => {
