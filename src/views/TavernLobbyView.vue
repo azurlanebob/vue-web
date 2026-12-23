@@ -693,7 +693,21 @@ function handleWsEvent(evt: WSEventPayload): void {
       const prevLocation = session.scene.location
       const incomingStarTs = evt.scene?.star_timestamp ?? 0
       if (evt.scene) {
-        session.scene = { ...session.scene, ...evt.scene }
+        const locChanged = Boolean(evt.scene.location && evt.scene.location !== prevLocation)
+        session.scene = {
+          ...session.scene,
+          ...(locChanged
+            ? {
+                location_id: undefined,
+                location_translations: undefined,
+                location_visual_url: undefined,
+                location_status: undefined,
+                location_status_label: undefined,
+                location_summary: undefined,
+              }
+            : {}),
+          ...evt.scene,
+        }
         if (evt.scene.calendar_id && !selectedCalendarId.value) {
           selectedCalendarId.value = evt.scene.calendar_id
         }
