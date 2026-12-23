@@ -68,7 +68,7 @@ import {
 
 const router = useRouter()
 const { user, logout } = useAuth()
-const { locale, localeOptions, tavernMessages, setLocale } = useLocale()
+const { locale, localeOptions, storybookMessages, tavernMessages, setLocale } = useLocale()
 const m = tavernMessages
 const {
   characters,
@@ -1381,6 +1381,9 @@ onBeforeUnmount(() => {
             <span class="user-name">{{ adventurerName }}</span>
             <span class="user-role">{{ adventurerSummary }}</span>
           </div>
+          <button type="button" class="btn-logout" @click="void router.push({ name: 'storybook-library' })">
+            📖 {{ storybookMessages.libraryTitle }}
+          </button>
           <button type="button" class="btn-logout" @click="handleSignOut">{{ m.header.signOut }}</button>
         </template>
       </div>

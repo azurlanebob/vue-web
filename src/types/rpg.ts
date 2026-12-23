@@ -728,6 +728,124 @@ export function normalizeRoomNpc(raw: RawRoomNpc): NpcProfile {
   }
 }
 
+export type StorybookEntityType = 'character' | 'npc'
+export type StorybookEntryType = 'narration' | 'action' | 'dialogue' | 'world_event'
+
+export interface StorybookProfile {
+  entity_type: StorybookEntityType
+  entity_id: string
+  world_id: string
+  name: string
+  race: string
+  gender?: string
+  body_type?: string
+  appearance_summary: string
+  avatar_url?: string | null
+  avatars?: NpcAvatar[]
+  mobility?: string
+  home_location?: string
+  starting_star_time?: StarTime | null
+  current_star_time?: StarTime | null
+  current_star_timestamp?: number
+  chapter_count?: number
+  entry_count?: number
+  latest_star_timestamp?: number
+  is_owner?: boolean
+}
+
+export interface StorybookChapter {
+  id: string
+  world_id: string
+  room_id?: string | null
+  character_id?: string | null
+  location_id?: string | null
+  location_name?: string | null
+  title: string
+  title_canonical?: string | null
+  title_custom?: string | null
+  is_custom_title: boolean
+  is_virtual_past_notes: boolean
+  can_rename: boolean
+  start_star_timestamp: number
+  end_star_timestamp: number
+  start_star_time?: StarTime | null
+  end_star_time?: StarTime | null
+  avatar_url?: string | null
+  entry_count: number
+}
+
+export interface StorybookEntry {
+  id: string
+  chapter_id?: string | null
+  entry_type: StorybookEntryType
+  beat_type?: string | null
+  participant_role: 'speaker' | 'present' | string
+  sender_type: SenderType
+  sender_id: string
+  sender_name?: string | null
+  sender_avatar_url?: string | null
+  content: string
+  source_locale: string
+  original_content?: string | null
+  canonical_content?: string
+  locale: string
+  is_translated: boolean
+  translation_pending: boolean
+  star_timestamp: number
+  star_time?: StarTime | null
+  location_name?: string | null
+  location_status?: string | null
+  created_at: string
+}
+
+export interface StorybookMilestone {
+  id: string
+  kind: 'knowledge' | 'world_event' | string
+  fact_category?: string
+  summary: string
+  target_character_id?: string
+  target_character_name?: string
+  source_type?: string
+  is_suspected?: boolean
+  entity_type?: string
+  entity_id?: string
+  status?: string
+  star_timestamp: number
+  star_time?: StarTime | null
+}
+
+export interface StorybookCursor {
+  after_star_ts: number
+  after_id: string
+}
+
+export interface StorybookDirectoryResponse {
+  data: StorybookProfile[]
+  meta: {
+    world_id: string
+    locale: string
+    total: number
+  }
+}
+
+export interface StorybookDetailResponse {
+  data: {
+    profile: StorybookProfile
+    chapters: StorybookChapter[]
+    entries: StorybookEntry[]
+    milestones: StorybookMilestone[]
+  }
+  meta: {
+    world_id: string
+    entity_type: StorybookEntityType
+    entity_id: string
+    locale: string
+    chapter_id?: string | null
+    has_more: boolean
+    next_cursor: StorybookCursor | null
+  }
+}
+
 export function normalizeRoomNpcs(rawList: unknown): NpcProfile[] {
   if (!Array.isArray(rawList)) return []
   return rawList
