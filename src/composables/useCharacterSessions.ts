@@ -17,6 +17,7 @@ export interface CharacterChatSession {
   characterId: string
   messages: ChatMessageItem[]
   hasLoadedInitial: boolean
+  lastLoadedStarTimestamp: number
   loadingHistory: boolean
   loadingMoreHistory: boolean
   nextCursor: string | null
@@ -64,6 +65,7 @@ export function createCharacterSession(
     characterId,
     messages: [],
     hasLoadedInitial: false,
+    lastLoadedStarTimestamp: 0,
     loadingHistory: false,
     loadingMoreHistory: false,
     nextCursor: null,

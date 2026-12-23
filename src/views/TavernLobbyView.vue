@@ -683,10 +683,21 @@ function handleWsEvent(evt: WSEventPayload): void {
     case 'scene.updated': {
       const session = getOrCreateSession(targetCharId)
       const prevLocation = session.scene.location
+      const incomingStarTs = evt.scene?.star_timestamp ?? 0
       if (evt.scene) {
         session.scene = { ...session.scene, ...evt.scene }
         if (evt.scene.calendar_id && !selectedCalendarId.value) {
           selectedCalendarId.value = evt.scene.calendar_id
+        }
+        if (
+          incomingStarTs > 0 &&
+          session.hasLoadedInitial &&
+          !session.loadingHistory &&
+          !isSessionTurnBusy(session) &&
+          session.lastLoadedStarTimestamp > 0 &&
+          incomingStarTs > session.lastLoadedStarTimestamp
+        ) {
+          void ensureInitialHistoryLoaded(targetCharId, true)
         }
         if (evt.scene.star_time && targetCharId !== DEFAULT_SESSION_KEY) {
           syncCharacterStarTime(targetCharId, evt.scene.star_time)
@@ -838,7 +849,7 @@ function handleWsEvent(evt: WSEventPayload): void {
       if (!evt.message_id || !evt.content) break
       const session = getOrCreateSession(targetCharId)
       if (!session.messages.some((mItem) => mItem.id === evt.message_id)) {
-        session.messages.push({
+        const createdItem: ChatMessageItem = {
           id: evt.message_id,
           room_id: evt.room_id ?? currentRoomId.value,
           sender_type: evt.sender_type ?? 'user',
@@ -855,7 +866,21 @@ function handleWsEvent(evt: WSEventPayload): void {
           is_translated: evt.is_translated,
           scene_snapshot: evt.scene ?? null,
           created_at: evt.created_at ?? new Date().toISOString(),
-        })
+        }
+        // Replace matching optimistic local user bubble if present
+        const optIdx =
+          createdItem.sender_type === 'user'
+            ? session.messages.findIndex(
+                (mItem) =>
+                  mItem.id.startsWith('local-user-') &&
+                  (mItem.content === (evt.original_content || evt.content) || mItem.content === evt.content),
+              )
+            : -1
+        if (optIdx >= 0) {
+          session.messages.splice(optIdx, 1, createdItem)
+        } else {
+          session.messages.push(createdItem)
+        }
         if (targetCharId !== activeSessionKey.value && evt.sender_type !== 'user') {
           session.unreadCount += 1
         } else if (targetCharId === activeSessionKey.value) {
@@ -1072,19 +1097,37 @@ function sendChatMessage(): void {
   if (!text || !socket || socket.readyState !== WebSocket.OPEN || isSessionTurnBusy(session)) return
 
   const targetCharacter = characters.value.find((c) => c.id === charId) ?? activeCharacter.value
+  const wireSenderName = publicSenderLabelForWire(charId)
   socket.send(
     JSON.stringify({
       type: 'user.message',
       sender_id: user.value?.sub ?? 'player-1',
-      sender_name: publicSenderLabelForWire(charId),
+      sender_name: wireSenderName,
       character_id: targetCharacter?.id ?? '',
       visibility_profile: targetCharacter?.visibility_profile,
       locale: locale.value,
       content: text,
     }),
   )
+  // Optimistically show the player's own message immediately (replaced by authoritative message.created)
+  session.messages.push({
+    id: `local-user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    room_id: currentRoomId.value,
+    sender_type: 'user',
+    sender_id: user.value?.sub ?? 'player-1',
+    sender_name: wireSenderName,
+    star_timestamp: sessionStarTimestamp(session),
+    content: text,
+    original_content: text,
+    source_locale: locale.value,
+    locale: locale.value,
+    is_translated: false,
+    scene_snapshot: { ...session.scene },
+    created_at: new Date().toISOString(),
+  })
   session.draftText = ''
   beginTurnBusyFor(charId, 'thinking')
+  scrollToBottom(charId)
 }
 
 function triggerSceneChange(partial: Partial<SceneSnapshot>): void {
@@ -1170,12 +1213,13 @@ async function ensureInitialHistoryLoaded(sessionKey: string, forceReload = fals
     return
   }
   session.loadingHistory = true
+  const reqStarTs = sessionStarTimestamp(session)
   try {
     const res = await fetchRoomMessagesWithFailover({
       roomId: currentRoomId.value,
       characterId: sessionKey,
       locale: locale.value,
-      viewerStarTimestamp: sessionStarTimestamp(session),
+      viewerStarTimestamp: reqStarTs,
       limit: 50,
       wsBaseUrl,
       apiBaseUrl,
@@ -1190,6 +1234,7 @@ async function ensureInitialHistoryLoaded(sessionKey: string, forceReload = fals
     session.nextCursor = res.nextCursor
     session.hasMore = res.hasMore
     session.hasLoadedInitial = true
+    session.lastLoadedStarTimestamp = Math.max(session.lastLoadedStarTimestamp, reqStarTs)
     if (chronological.length > 0) {
       requestBackfillTranslations(chronological)
       if (sessionKey === activeSessionKey.value) {
