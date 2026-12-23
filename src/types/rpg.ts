@@ -54,6 +54,8 @@ export interface VisibilityProfile {
 export interface WorldRaceConfig {
   key: string
   label: string
+  playable?: boolean
+  entity_kind?: string
   translations?: Record<string, string>
   public_description?: string
 }
@@ -378,11 +380,13 @@ export interface NpcProfile {
   name: string
   translations?: Record<string, string>
   race: string
+  entity_kind?: string
+  can_speak?: boolean
   avatar: string
   avatars?: NpcAvatar[]
   badgeColor: string
   bio: string
-  mobility?: 'anchored' | 'companion'
+  mobility?: 'anchored' | 'companion' | 'transient'
   homeLocation?: string
   appearanceSummary?: string
   isActive?: boolean
@@ -396,6 +400,8 @@ export interface RawRoomNpc {
   name: string
   translations?: Record<string, string>
   race?: string
+  entity_kind?: string
+  can_speak?: boolean
   avatar_url?: string
   avatars?: NpcAvatar[]
   mobility?: string
@@ -748,12 +754,19 @@ export function normalizeRoomNpc(raw: RawRoomNpc): NpcProfile {
     name: raw.name || known?.name || '無名旅伴',
     translations: raw.translations && Object.keys(raw.translations).length > 0 ? raw.translations : known?.translations,
     race: raw.race || known?.race || '人類',
+    entity_kind: raw.entity_kind || 'sentient',
+    can_speak: raw.can_speak ?? raw.entity_kind !== 'creature',
     avatar: resolvedAvatar,
     avatars,
     badgeColor: known?.badgeColor || '#a78bfa',
     // Strictly visible appearance summary only—never leak persona_prompt, rpg_class, life_goal, or suspicion_level
     bio: raw.appearance_summary || known?.appearanceSummary || '',
-    mobility: raw.mobility === 'companion' ? 'companion' : known?.mobility || 'anchored',
+    mobility:
+      raw.mobility === 'companion'
+        ? 'companion'
+        : raw.mobility === 'transient'
+          ? 'transient'
+          : known?.mobility || 'anchored',
     homeLocation: raw.home_location || known?.homeLocation,
     appearanceSummary: raw.appearance_summary || known?.appearanceSummary,
     isActive: raw.is_active ?? true,

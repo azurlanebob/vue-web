@@ -234,8 +234,9 @@ describe('CharacterCardModal', () => {
 
   it('supports custom race enforcement, expandable natural-language creation, immersive preview card, and zero jargon', async () => {
     const worldRaces = [
-      { key: 'human', label: '人類', public_description: '常人' },
-      { key: 'vampire_kin', label: '血族', translations: { en: 'Vampire Kin', 'zh-TW': '血族' }, public_description: '夜行血脈' },
+      { key: 'human', label: '人類', playable: true, entity_kind: 'sentient', public_description: '常人' },
+      { key: 'vampire_kin', label: '血族', playable: true, entity_kind: 'sentient', translations: { en: 'Vampire Kin', 'zh-TW': '血族' }, public_description: '夜行血脈' },
+      { key: 'dog', label: '狗', playable: false, entity_kind: 'creature', translations: { en: 'Dog', 'zh-TW': '狗' }, public_description: '犬隻' },
     ]
     const wrapper = mount(CharacterCardModal, {
       props: {
@@ -250,8 +251,9 @@ describe('CharacterCardModal', () => {
       },
     })
 
-    // Dynamic WorldPack race rendered + custom race option present
+    // Dynamic playable WorldPack race rendered, non-playable creature excluded from selector
     expect(wrapper.text()).toContain('血族')
+    expect(wrapper.findAll('.race-chip').some((el) => el.text().includes('狗'))).toBe(false)
     const customRaceBtn = wrapper.find('.race-chip.is-custom-race')
     expect(customRaceBtn.exists()).toBe(true)
 

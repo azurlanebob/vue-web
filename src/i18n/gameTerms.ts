@@ -464,6 +464,96 @@ const RACES_LOCALIZED: Record<string, { name: LocaleDict; tagline: LocaleDict; v
       id: 'Keturunan pelantun astral yang peka terhadap bintang dan sihir, namun mudah membaur di balik kerudung.',
     },
   },
+  狗: {
+    name: { en: 'Dog', 'zh-TW': '狗', 'zh-CN': '狗', ja: '犬', ko: '개', es: 'Perro', 'pt-BR': 'Cão', fr: 'Chien', de: 'Hund', ru: 'Собака', id: 'Anjing' },
+    tagline: { en: 'Keen-Scented Companion', 'zh-TW': '嗅覺敏銳・街巷犬隻', 'zh-CN': '嗅觉敏锐・街巷犬只', ja: '鋭い嗅覚・街角の犬', ko: '예민한 후각의 개', es: 'Perro de Olfato Agudo', 'pt-BR': 'Cão de Faro Aguçado', fr: 'Chien au Flair Vif', de: 'Wachsamer Hund', ru: 'Чуткий пёс', id: 'Anjing Pencium Tajam' },
+    visibleTraits: {
+      en: 'A sharp-nosed village or stray dog reacting instinctively through posture and tail.',
+      'zh-TW': '穿梭於街巷或酒館門前的犬隻，嗅覺靈敏，會以搖尾、嗅聞或吠叫回應周遭動靜。',
+      'zh-CN': '穿梭于街巷或酒馆门前的犬只，嗅觉灵敏，会以摇尾、嗅闻或吠叫回应周遭动静。',
+      ja: '街角や酒場の前に現れる犬。鋭い嗅覚を持ち、尾を振ったり匂いを嗅いだりして反応します。',
+      ko: '골목이나 선술집 앞을 오가는 개로, 꼬리를 흔들거나 냄새를 맡으며 본능적으로 반응합니다.',
+      es: 'Un perro de aldea de olfato fino que reacciona por instinto.',
+      'pt-BR': 'Um cão de faro aguçado que reage instintivamente.',
+      fr: 'Un chien au flair fin réagissant d’instinct.',
+      de: 'Ein wachsamer Hund mit feiner Nase.',
+      ru: 'Дворовая собака с чутким нюхом.',
+      id: 'Anjing desa berhidung tajam yang bereaksi secara naluriah.',
+    },
+    loreHint: {
+      en: 'Non-speaking animal responding naturally without human speech.',
+      'zh-TW': '不通人語的非智慧生物，僅以肢體與本能反應互動。',
+      'zh-CN': '不通人语的非智慧生物，仅以肢体与本能反应互动。',
+      ja: '人の言葉は話さず、仕草と本能で応じる動物です。',
+      ko: '사람의 말을 하지 않으며 몸짓과 본능으로 반응하는 동물입니다.',
+      es: 'Animal que responde con gestos e instinto sin hablar.',
+      'pt-BR': 'Animal que reage por instinto sem fala humana.',
+      fr: 'Animal réagissant par gestes sans parole humaine.',
+      de: 'Tierisches Wesen ohne menschliche Sprache.',
+      ru: 'Животное, не владеющее человеческой речью.',
+      id: 'Hewan yang merespons secara naluriah tanpa bahasa manusia.',
+    },
+  },
+  馬: {
+    name: { en: 'Horse', 'zh-TW': '馬', 'zh-CN': '马', ja: '馬', ko: '말', es: 'Caballo', 'pt-BR': 'Cavalo', fr: 'Cheval', de: 'Pferd', ru: 'Лошадь', id: 'Kuda' },
+    tagline: { en: 'Swift Steed', 'zh-TW': '健壯駿馬・行旅坐騎', 'zh-CN': '健壮骏马・行旅坐骑', ja: '健脚の駿馬', ko: '튼튼한 준마', es: 'Corcel Robusto', 'pt-BR': 'Corcel Vigoroso', fr: 'Coursier Robuste', de: 'Kräftiges Ross', ru: 'Выносливый конь', id: 'Kuda Tangguh' },
+    visibleTraits: {
+      en: 'A sturdy riding or draft horse with a glossy mane, reacting with snorts and hoofbeats.',
+      'zh-TW': '繫於馬廄或驛道的乘騎與挽馬，性情或溫馴或烈性，以嘶鳴與踏蹄表達警覺。',
+      'zh-CN': '系于马厩或驿道的乘骑与挽马，性情或温驯或烈性，以嘶鸣与踏蹄表达警觉。',
+      ja: '厩舎や街道に繋がれた乗用・荷役馬。いななきや蹄の音で気配に応えます。',
+      ko: '마구간이나 역참에 매인 말로, 울음소리와 발굽질로 경계를 표현합니다.',
+      es: 'Un caballo robusto que reacciona con relinchos y cascos.',
+      'pt-BR': 'Um cavalo vigoroso que reage com relinchos e cascos.',
+      fr: 'Un cheval robuste réagissant par des hennissements.',
+      de: 'Ein kräftiges Pferd, das mit Wiehern und Scharren reagiert.',
+      ru: 'Выносливый конь, отзывающийся ржанием и топотом копыт.',
+      id: 'Kuda tangguh yang merespons dengan ringkikan dan derap kaki.',
+    },
+    loreHint: {
+      en: 'Non-speaking mount reacting through instinct and equine cues.',
+      'zh-TW': '不通人語的乘騎動物，依天氣、氣味與旅人動作自然反應。',
+      'zh-CN': '不通人语的乘骑动物，依天气、气味与旅人动作自然反应。',
+      ja: '人の言葉は話さず、気配や動きに本能で応える馬です。',
+      ko: '사람의 말을 하지 않으며 기척에 반응하는 말입니다.',
+      es: 'Montura animal que reacciona sin habla humana.',
+      'pt-BR': 'Montaria animal que reage sem fala humana.',
+      fr: 'Monture animale réagissant sans parole.',
+      de: 'Reittier ohne menschliche Sprache.',
+      ru: 'Верховое животное без человеческой речи.',
+      id: 'Hewan tunggangan yang bereaksi tanpa bahasa manusia.',
+    },
+  },
+  野獸: {
+    name: { en: 'Beast', 'zh-TW': '野獸', 'zh-CN': '野兽', ja: '獣', ko: '야수', es: 'Bestia', 'pt-BR': 'Fera', fr: 'Bête', de: 'Wildtier', ru: 'Зверь', id: 'Satwa Liar' },
+    tagline: { en: 'Untamed Wild Creature', 'zh-TW': '荒野棲息・野性生物', 'zh-CN': '荒野栖息・野性生物', ja: '荒野の獣', ko: '황야의 야수', es: 'Criatura Salvaje', 'pt-BR': 'Criatura Selvagem', fr: 'Créature Sauvage', de: 'Wildes Tier', ru: 'Дикий зверь', id: 'Makhluk Liar' },
+    visibleTraits: {
+      en: 'An untamed wild animal guided by keen senses and survival instinct.',
+      'zh-TW': '棲息於荒野或城鎮邊緣的非智慧動物與野獸，能依本能反應與互動，但不通人語。',
+      'zh-CN': '栖息于荒野或城镇边缘的非智慧动物与野兽，能依本能反应与互动，但不通人语。',
+      ja: '荒野や街外れに棲む野生の獣。鋭い感覚と本能で動きます。',
+      ko: '황야나 마을 외곽에 서식하는 야생 동물로 본능에 따라 반응합니다.',
+      es: 'Un animal salvaje guiado por sus sentidos e instinto.',
+      'pt-BR': 'Um animal selvagem guiado pelos sentidos e instinto.',
+      fr: 'Une bête sauvage guidée par ses sens et son instinct.',
+      de: 'Ein wildes Tier, geleitet von Instinkt und scharfen Sinnen.',
+      ru: 'Дикий зверь, ведомый инстинктом и острыми чувствами.',
+      id: 'Satwa liar yang bergerak berdasarkan naluri dan indra tajam.',
+    },
+    loreHint: {
+      en: 'Non-speaking wild creature interacting purely through body language.',
+      'zh-TW': '不通人語的非智慧野獸，僅能透過警戒、威嚇、逃竄或親近等肢體反應互動。',
+      'zh-CN': '不通人语的非智慧野兽，仅能通过警戒、威吓、逃窜或亲近等肢体反应互动。',
+      ja: '人の言葉を話さず、警戒や威嚇など動物の仕草のみで反応します。',
+      ko: '사람의 말을 하지 않으며 경계나 위협 같은 몸짓으로만 반응합니다.',
+      es: 'Criatura salvaje sin habla que interactúa físicamente.',
+      'pt-BR': 'Criatura selvagem sem fala que interage fisicamente.',
+      fr: 'Créature sauvage sans parole interagissant physiquement.',
+      de: 'Wildtier ohne Sprache, das körperlich reagiert.',
+      ru: 'Дикое животное без речи, реагирующее лишь действиями.',
+      id: 'Makhluk liar tanpa bahasa yang berinteraksi secara fisik.',
+    },
+  },
 }
 
 const PRESET_LOCATIONS: TermTable = {
@@ -721,9 +811,10 @@ export function translateNpcInfo(
     bio: string
   },
   locale: SupportedLocale,
+  worldRaces?: Array<{ key: string; label: string; translations?: Record<string, string>; public_description?: string }>,
 ): { name: string; race: string; bio: string } {
   const entry = NPCS_LOCALIZED[id]
-  const localizedRace = translateRaceInfo(fallback.race, locale).name
+  const localizedRace = translateRaceInfo(fallback.race, locale, worldRaces).name
   const fromBackend = fallback.translations?.[locale]?.trim()
   const canonicalFallback = locale === 'en' ? fallback.canonicalName?.trim() : undefined
   const resolvedName = fromBackend || canonicalFallback || entry?.name[locale] || fallback.name

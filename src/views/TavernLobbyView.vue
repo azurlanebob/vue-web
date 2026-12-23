@@ -332,7 +332,7 @@ const visibleSceneObjects = computed(() =>
 )
 
 function localizedNpc(npc: NpcProfile) {
-  return translateNpcInfo(npc.id, npc, locale.value)
+  return translateNpcInfo(npc.id, npc, locale.value, worldRaces.value)
 }
 
 const adventurerName = computed(() => translateCharacterName(activeCharacter.value?.name, locale.value))
@@ -954,7 +954,12 @@ function handleWsEvent(evt: WSEventPayload): void {
       target.original_content = evt.original_content ?? target.original_content
       target.canonical_content = evt.canonical_content ?? target.canonical_content
       target.locale = evt.locale ?? target.locale
-      target.is_translated = evt.is_translated ?? target.is_translated
+      if (evt.is_translated !== undefined) {
+        target.is_translated = evt.is_translated
+      } else if (evt.locale === 'en' && locale.value !== 'en') {
+        target.is_translated = false
+        target.translation_pending = true
+      }
       target.created_at = evt.created_at ?? target.created_at
       target.streaming = false
       if (evt.llm_provider) {
