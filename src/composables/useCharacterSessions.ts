@@ -38,12 +38,13 @@ export interface CharacterChatSession {
   unreadCount: number
 }
 
-function createDefaultScene(initialStarTime?: StarTime): SceneSnapshot {
+function createDefaultScene(initialStarTime?: StarTime, initialLocation?: string | null): SceneSnapshot {
+  const loc = initialLocation?.trim() || '港邊酒館'
   return {
-    location: '港邊酒館',
+    location: loc,
     weather: '晴朗微風',
     time_of_day: '黃昏',
-    atmosphere: '溫暖熱鬧',
+    atmosphere: loc === '港邊酒館' ? '溫暖熱鬧' : '靜謐微涼',
     star_time: initialStarTime ? { ...initialStarTime } : { ...DEFAULT_STAR_TIME },
     season: '冬',
     calendar_id: 'orion',
@@ -52,7 +53,13 @@ function createDefaultScene(initialStarTime?: StarTime): SceneSnapshot {
   }
 }
 
-export function createCharacterSession(characterId: string, initialStarTime?: StarTime): CharacterChatSession {
+export function createCharacterSession(
+  characterId: string,
+  initialStarTime?: StarTime,
+  initialLocation?: string | null,
+): CharacterChatSession {
+  const loc = initialLocation?.trim() || '港邊酒館'
+  const isDefaultTavern = loc === '港邊酒館'
   return {
     characterId,
     messages: [],
@@ -61,13 +68,13 @@ export function createCharacterSession(characterId: string, initialStarTime?: St
     loadingMoreHistory: false,
     nextCursor: null,
     hasMore: false,
-    scene: createDefaultScene(initialStarTime),
-    npcs: TAVERN_NPCS.map((n) => ({ ...n })),
+    scene: createDefaultScene(initialStarTime, loc),
+    npcs: isDefaultTavern ? TAVERN_NPCS.map((n) => ({ ...n })) : [],
     npcAvatarTimelineById: {
       'npc-innkeeper': TAVERN_NPCS[0]?.avatars ?? [],
       'npc-knight': TAVERN_NPCS[1]?.avatars ?? [],
     },
-    locationHistory: ['港邊酒館'],
+    locationHistory: [loc],
     chapterNotice: null,
     pendingTimeConfirmation: null,
     draftText: '',
@@ -111,13 +118,17 @@ export function useCharacterSessions() {
     return sessions.value[key]!
   })
 
-  function getOrCreateSession(charId: string, initialStarTime?: StarTime): CharacterChatSession {
+  function getOrCreateSession(
+    charId: string,
+    initialStarTime?: StarTime,
+    initialLocation?: string | null,
+  ): CharacterChatSession {
     const key = charId || DEFAULT_SESSION_KEY
     const existing = sessions.value[key]
     if (existing) {
       return existing
     }
-    const created = createCharacterSession(key, initialStarTime)
+    const created = createCharacterSession(key, initialStarTime, initialLocation)
     sessions.value = {
       ...sessions.value,
       [key]: created,
@@ -134,11 +145,15 @@ export function useCharacterSessions() {
     mountedTabIds.value = filtered
   }
 
-  function openAndActivateTab(charId: string, initialStarTime?: StarTime): CharacterChatSession {
+  function openAndActivateTab(
+    charId: string,
+    initialStarTime?: StarTime,
+    initialLocation?: string | null,
+  ): CharacterChatSession {
     if (!charId) {
-      return getOrCreateSession(DEFAULT_SESSION_KEY, initialStarTime)
+      return getOrCreateSession(DEFAULT_SESSION_KEY, initialStarTime, initialLocation)
     }
-    const session = getOrCreateSession(charId, initialStarTime)
+    const session = getOrCreateSession(charId, initialStarTime, initialLocation)
     if (!openTabIds.value.includes(charId)) {
       openTabIds.value = [...openTabIds.value, charId]
     }

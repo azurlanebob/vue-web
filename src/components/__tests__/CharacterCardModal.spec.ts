@@ -319,4 +319,35 @@ describe('CharacterCardModal', () => {
     expect(createEmitted![0][0].preview_token).toBe('prev_01jtest')
     expect(createEmitted![0][0].age).toBe(20)
   })
+
+  it('supports optional starting location selection (preset and custom) with tavern fallback', async () => {
+    const wrapper = mount(CharacterCardModal, {
+      props: {
+        open: true,
+        mode: 'create',
+        character: null,
+        saving: false,
+      },
+    })
+
+    // 1. Selecting a preset location emits starting_location
+    await wrapper.find('#char-starting-location').setValue('迷霧森林')
+    await wrapper.find('form').trigger('submit')
+    let emitted = wrapper.emitted('create')
+    expect(emitted).toBeTruthy()
+    expect(emitted![0][0].starting_location).toBe('迷霧森林')
+
+    // 2. Selecting custom location shows text input and emits custom value
+    await wrapper.find('#char-starting-location').setValue('__custom__')
+    await wrapper.find('#char-starting-location-custom').setValue('森林部落帳篷')
+    await wrapper.find('form').trigger('submit')
+    emitted = wrapper.emitted('create')
+    expect(emitted![1][0].starting_location).toBe('森林部落帳篷')
+
+    // 3. Resetting to default hub omits starting_location (backend defaults to 港邊酒館)
+    await wrapper.find('#char-starting-location').setValue('')
+    await wrapper.find('form').trigger('submit')
+    emitted = wrapper.emitted('create')
+    expect(emitted![2][0].starting_location).toBeUndefined()
+  })
 })

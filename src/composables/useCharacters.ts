@@ -9,6 +9,7 @@ import {
   type RegionConfig,
   type StarTime,
   type VisibilityProfile,
+  type WorldLocationOption,
   type WorldPublicConfig,
   type WorldRaceConfig,
   type WSEventPayload,
@@ -41,6 +42,7 @@ const npcKnowledge = computed<NpcCharacterKnowledge[]>({
 const calendars = ref<CalendarConfig[]>(DEFAULT_CALENDARS)
 const regions = ref<RegionConfig[]>([])
 const worldRaces = ref<WorldRaceConfig[]>([])
+const worldLocations = ref<WorldLocationOption[]>([])
 const loadingCharacters = ref(false)
 const savingCharacter = ref(false)
 const previewingCharacter = ref(false)
@@ -170,6 +172,21 @@ export function useCharacters() {
     }
   }
 
+  async function loadWorldLocations(worldId = 'world_medieval'): Promise<void> {
+    try {
+      const res = await fetch(`${apiBaseUrl}/v1/worlds/${encodeURIComponent(worldId)}/locations`, {
+        headers: { Accept: 'application/json' },
+      })
+      if (!res.ok) return
+      const json = (await res.json()) as { data?: WorldLocationOption[] }
+      if (Array.isArray(json.data)) {
+        worldLocations.value = json.data
+      }
+    } catch {
+      // keep fallback locations
+    }
+  }
+
   async function loadCharacters(): Promise<void> {
     const current = user.value
     if (!current) return
@@ -178,6 +195,7 @@ export function useCharacters() {
     characterError.value = null
     void loadCalendars()
     void loadWorldRaces()
+    void loadWorldLocations()
     try {
       const res = await fetch(`${apiBaseUrl}/v1/characters`, {
         headers: authHeaders(),
@@ -261,6 +279,7 @@ export function useCharacters() {
     age: number
     time_period?: 'morning' | 'noon' | 'afternoon' | 'evening'
     starting_star_time: StarTime
+    starting_location?: string
     visibility_profile?: VisibilityProfile
     preview_token?: string
     activate?: boolean
@@ -271,11 +290,13 @@ export function useCharacters() {
     savingCharacter.value = true
     characterError.value = null
     try {
+      const trimmedStartLoc = payload.starting_location?.trim() || ''
       const bodyPayload = payload.preview_token
         ? {
             activate: payload.activate ?? true,
             age: payload.age,
             ...(payload.time_period ? { time_period: payload.time_period } : {}),
+            ...(trimmedStartLoc ? { starting_location: trimmedStartLoc } : {}),
             starting_star_time: payload.starting_star_time,
             preview_token: payload.preview_token,
           }
@@ -283,6 +304,7 @@ export function useCharacters() {
             activate: payload.activate ?? true,
             age: payload.age,
             ...(payload.time_period ? { time_period: payload.time_period } : {}),
+            ...(trimmedStartLoc ? { starting_location: trimmedStartLoc } : {}),
             starting_star_time: payload.starting_star_time,
             visibility_profile: {
               ...payload.visibility_profile,
@@ -527,12 +549,14 @@ export function useCharacters() {
     calendars,
     regions,
     worldRaces,
+    worldLocations,
     loadingCharacters,
     savingCharacter,
     previewingCharacter,
     apiSynced,
     characterError,
     loadWorldRaces,
+    loadWorldLocations,
     loadCharacters,
     previewAdvancedCharacter,
     createCharacter,

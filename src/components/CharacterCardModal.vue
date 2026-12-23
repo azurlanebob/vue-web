@@ -10,6 +10,7 @@ import {
   translateCreationPeriod,
   translateEquipment,
   translateGender,
+  translateLocationDisplay,
   translateOrigin,
   translateRaceInfo,
   translateSeason,
@@ -26,6 +27,7 @@ import {
   type PlayerCharacter,
   type StarTime,
   type VisibilityProfile,
+  type WorldLocationOption,
   type WorldRaceConfig,
 } from '@/types/rpg'
 import {
@@ -52,6 +54,7 @@ const props = defineProps<{
   character: PlayerCharacter | null
   saving: boolean
   worldRaces?: WorldRaceConfig[]
+  worldLocations?: WorldLocationOption[]
   previewing?: boolean
   previewError?: string | null
   previewResult?: AdvancedCreationPreview | null
@@ -80,6 +83,7 @@ const emit = defineEmits<{
       age: number
       time_period: CreationTimePeriod
       starting_star_time: StarTime
+      starting_location?: string
       visibility_profile?: VisibilityProfile
       preview_token?: string
     },
@@ -99,6 +103,35 @@ const formStartTime = reactive<StarTime>({
   hour: 8,
   minute: 0,
 })
+const formStartingLocationChoice = ref<string>('')
+const formCustomStartingLocation = ref<string>('')
+const CUSTOM_LOCATION_SENTINEL = '__custom__'
+
+const presetLocationChoices = computed<WorldLocationOption[]>(() => {
+  const incoming = (props.worldLocations ?? []).filter((loc) => !loc.is_dynamic && loc.name)
+  if (incoming.length > 0) return incoming
+  return [
+    { id: 'loc-harbor-tavern', name: '港邊酒館', canonical_name: 'Harbor Tavern' },
+    { id: 'loc-misty-forest', name: '迷霧森林', canonical_name: 'Misty Forest' },
+    { id: 'loc-misty-elven-woods', name: '迷霧精靈林', canonical_name: 'Misty Elven Woods' },
+    { id: 'loc-royal-magic-tower', name: '王都魔法塔', canonical_name: 'Royal Magic Tower' },
+    { id: 'loc-new-farmstead', name: '新農場', canonical_name: 'New Farmstead' },
+    { id: 'loc-blacksmith', name: '鐵匠鋪', canonical_name: 'Blacksmith' },
+  ]
+})
+
+function formatLocationChoiceLabel(loc: WorldLocationOption): string {
+  return translateLocationDisplay(loc.name, locale.value, loc.translations)
+}
+
+function resolvedStartingLocationInput(): string | undefined {
+  if (formStartingLocationChoice.value === CUSTOM_LOCATION_SENTINEL) {
+    const custom = formCustomStartingLocation.value.trim()
+    return custom || undefined
+  }
+  const picked = formStartingLocationChoice.value.trim()
+  return picked || undefined
+}
 const formVisibility = reactive<{
   race: string
   gender: string
@@ -196,6 +229,8 @@ function syncFromProps(): void {
   if (props.mode === 'create') {
     formAge.value = 20
     formStartPeriod.value = 'morning'
+    formStartingLocationChoice.value = ''
+    formCustomStartingLocation.value = ''
     Object.assign(formStartTime, {
       ...DEFAULT_STAR_TIME,
       hour: 8,
@@ -320,12 +355,14 @@ function handleSubmit(): void {
     minute: periodOpt.minute,
   })
   const safeAge = Math.max(1, Math.floor(Number(formAge.value) || 1))
+  const startingLocation = resolvedStartingLocationInput()
 
   if (props.previewResult?.preview_token) {
     emit('create', {
       age: safeAge,
       time_period: formStartPeriod.value,
       starting_star_time: normalized,
+      ...(startingLocation ? { starting_location: startingLocation } : {}),
       preview_token: props.previewResult.preview_token,
     })
     return
@@ -342,6 +379,7 @@ function handleSubmit(): void {
     age: safeAge,
     time_period: formStartPeriod.value,
     starting_star_time: normalized,
+    ...(startingLocation ? { starting_location: startingLocation } : {}),
     visibility_profile: {
       race: formVisibility.race,
       gender: formVisibility.gender || '未指定',
@@ -514,6 +552,38 @@ onBeforeUnmount(() => {
           <div class="timeline-preview">
             <span>{{ tm.startMomentPrefix }}<strong>{{ previewStartBanner }}</strong> ({{ translateCreationPeriod(selectedPeriodOption.key, locale) }} · {{ translateSeason(getSeason(formStartTime.month), locale) }})</span>
             <span>{{ tm.birthStarPrefix }}<strong>{{ formatStarYear(previewBirthYear, locale) }}</strong>{{ tm.birthStarHiddenNote }}</span>
+          </div>
+
+          <div class="starting-location-block">
+            <div class="field-group">
+              <label for="char-starting-location">{{ tm.startingLocationLabel }}</label>
+              <select
+                id="char-starting-location"
+                v-model="formStartingLocationChoice"
+                class="field-input"
+              >
+                <option value="">{{ tm.startingLocationDefaultOption }}</option>
+                <option
+                  v-for="loc in presetLocationChoices"
+                  :key="loc.id"
+                  :value="loc.name"
+                >
+                  {{ formatLocationChoiceLabel(loc) }}
+                </option>
+                <option :value="CUSTOM_LOCATION_SENTINEL">{{ tm.startingLocationCustomOption }}</option>
+              </select>
+            </div>
+            <div v-if="formStartingLocationChoice === CUSTOM_LOCATION_SENTINEL" class="field-group">
+              <input
+                id="char-starting-location-custom"
+                v-model="formCustomStartingLocation"
+                type="text"
+                maxlength="120"
+                class="field-input"
+                :placeholder="tm.startingLocationCustomPlaceholder"
+              />
+            </div>
+            <p class="field-hint">{{ tm.startingLocationHint }}</p>
           </div>
         </fieldset>
 
@@ -815,6 +885,10 @@ onBeforeUnmount(() => {
             <div class="ro-stat">
               <span class="ro-stat-label">{{ tm.ageAndBirthLabel }}</span>
               <strong>{{ sm.yearsOld.replace('{age}', String(character.age ?? 20)) }} ({{ formatStarYear(character.birth_star_year ?? 1080, locale) }} {{ tm.bornSuffix }})</strong>
+            </div>
+            <div v-if="character.starting_location" class="ro-stat">
+              <span class="ro-stat-label">{{ tm.startingLocationLabel }}</span>
+              <strong>{{ translateLocationDisplay(character.starting_location, locale) }}</strong>
             </div>
           </div>
         </section>
@@ -1139,6 +1213,19 @@ onBeforeUnmount(() => {
   border: 1px dashed rgba(214, 168, 86, 0.35);
   font-size: 0.8rem;
   color: var(--text-parchment);
+}
+
+.starting-location-block {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin-top: 0.25rem;
+}
+
+.starting-location-block .field-hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
 }
 
 .two-col,

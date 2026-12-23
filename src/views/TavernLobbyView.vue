@@ -77,6 +77,7 @@ const {
   npcKnowledge,
   calendars,
   worldRaces,
+  worldLocations,
   loadingCharacters,
   savingCharacter,
   previewingCharacter,
@@ -185,6 +186,21 @@ function clearTurnBusyFor(charId: string): void {
   session.turnPhase = 'idle'
   session.turnWaitingLong = false
   session.hasStreamedInTurn = false
+  session.activeSpeakerId = null
+  if (session.messages.some((mItem) => mItem.streaming)) {
+    session.messages = session.messages.reduce<typeof session.messages>((acc, mItem) => {
+      if (mItem.streaming) {
+        if (mItem.content.trim() === '') {
+          // Drop orphaned empty streaming placeholder (e.g. narrator stuck after WS drop/error)
+          return acc
+        }
+        acc.push({ ...mItem, streaming: false })
+        return acc
+      }
+      acc.push(mItem)
+      return acc
+    }, [])
+  }
 }
 
 function clearAllTurnBusy(): void {
@@ -439,6 +455,7 @@ async function handleCreateCard(payload: {
   age: number
   time_period?: CreationTimePeriod
   starting_star_time: StarTime
+  starting_location?: string
   visibility_profile?: VisibilityProfile
   preview_token?: string
 }): Promise<void> {
@@ -447,7 +464,7 @@ async function handleCreateCard(payload: {
     cardModalOpen.value = false
     advancedPreview.value = null
     advancedPreviewError.value = null
-    openAndActivateTab(created.id, created.current_star_time)
+    openAndActivateTab(created.id, created.current_star_time, created.starting_location)
     syncCharacterToSocket(created.id)
     void ensureInitialHistoryLoaded(created.id)
     showCardNotice(m.value.sidebar.newTravelerCreatedNotice)
@@ -467,7 +484,7 @@ function showCardNotice(message: string): void {
 function switchToCharacter(characterId: string): void {
   if (!characterId) return
   const targetChar = characters.value.find((c) => c.id === characterId)
-  openAndActivateTab(characterId, targetChar?.current_star_time)
+  openAndActivateTab(characterId, targetChar?.current_star_time, targetChar?.starting_location)
   characterDrawerOpen.value = false
   void activateCharacter(characterId)
   syncCharacterToSocket(characterId)
@@ -1929,6 +1946,7 @@ onBeforeUnmount(() => {
       :character="activeCharacter"
       :saving="savingCharacter"
       :world-races="worldRaces"
+      :world-locations="worldLocations"
       :previewing="previewingCharacter"
       :preview-error="advancedPreviewError"
       :preview-result="advancedPreview"

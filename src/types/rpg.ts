@@ -195,10 +195,20 @@ export interface CharacterAssetsPayload {
   inventories: InventoryItem[]
 }
 
+export interface WorldLocationOption {
+  id: string
+  world_id?: string
+  name: string
+  canonical_name?: string
+  translations?: Record<string, string>
+  is_dynamic?: boolean
+}
+
 export interface PlayerCharacter {
   id: string
   user_sub: string
   world_id?: string
+  starting_location?: string | null
   name: string
   is_active: boolean
   appearance_template?: string
@@ -703,7 +713,7 @@ export const TAVERN_NPCS: NpcProfile[] = [
     badgeColor: '#4cc9f0',
     bio: '身披深藍旅袍、腰佩微光符文長劍的半精靈劍士。',
     appearanceSummary: '身披深藍旅袍、腰佩微光符文長劍的半精靈劍士。',
-    mobility: 'companion',
+    mobility: 'anchored',
     homeLocation: '港邊酒館',
     isActive: true,
     isEngaged: true,
