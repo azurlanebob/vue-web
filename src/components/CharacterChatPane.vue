@@ -20,9 +20,11 @@ const props = defineProps<{
   wsStatus: 'connecting' | 'connected' | 'disconnected'
   adventurerName: string
   userSub?: string
+  userAvatarUrl?: string | null
   showOriginalById: Record<string, boolean>
   messagesCopy: TavernMessages['chat']
   getNpcAvatar: (session: CharacterChatSession, senderId: string, msg?: ChatMessageItem) => string | null
+  getCharacterAvatar?: (session: CharacterChatSession, characterId: string, msg?: ChatMessageItem) => string | null
 }>()
 
 const emit = defineEmits<{
@@ -31,6 +33,7 @@ const emit = defineEmits<{
   (e: 'toggle-original', messageId: string): void
   (e: 'avatar-broken', url: string): void
   (e: 'inspect-npc', payload: { npcId: string; imageUrl: string; displayName: string }): void
+  (e: 'inspect-character', payload: { characterId: string; imageUrl: string; displayName: string; isSelf: boolean }): void
 }>()
 
 const feedRef = ref<HTMLElement | null>(null)
@@ -69,6 +72,36 @@ function displayNpcSenderName(msg: ChatMessageItem): string {
     },
     props.locale,
   ).name
+}
+
+function displayPeerSenderName(msg: ChatMessageItem): string {
+  const raw = msg.sender_name?.trim() || ''
+  if (!raw || raw === '無名旅人') {
+    return translateCharacterName(raw || '無名旅人', props.locale)
+  }
+  return raw
+}
+
+function isOwnUserMessage(msg: ChatMessageItem): boolean {
+  if (!msg.sender_id.startsWith('char:')) return true
+  return msg.sender_id === `char:${props.session.characterId}`
+}
+
+function peerCharacterId(msg: ChatMessageItem): string {
+  return msg.sender_id.startsWith('char:') ? msg.sender_id.slice(5) : msg.sender_id
+}
+
+function resolveMessageCharacterAvatar(msg: ChatMessageItem): string | null {
+  if (isOwnUserMessage(msg)) {
+    const resolved = props.getCharacterAvatar?.(props.session, props.session.characterId, msg)
+    if (resolved) return resolved
+    if (msg.sender_avatar_url) return msg.sender_avatar_url
+    return props.userAvatarUrl ?? null
+  }
+  const peerId = peerCharacterId(msg)
+  const resolved = props.getCharacterAvatar?.(props.session, peerId, msg)
+  if (resolved) return resolved
+  return msg.sender_avatar_url || null
 }
 
 function formatMessageStarTime(msg: ChatMessageItem): string {
@@ -216,23 +249,91 @@ defineExpose({
         </p>
       </article>
 
-      <!-- Player Bubble -->
-      <article v-else-if="msg.sender_type === 'user'" class="msg-row is-user">
-        <div class="bubble user-bubble">
-          <div class="bubble-header">
-            <span>{{ msg.sender_id === userSub ? adventurerName : translateCharacterName(msg.sender_name, locale) }}</span>
-            <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
-            <button
-              v-if="canToggleOriginal(msg)"
-              type="button"
-              class="btn-toggle-original"
-              @click="emit('toggle-original', msg.id)"
-            >
-              {{ showOriginalById[msg.id] ? messagesCopy.showTranslated : messagesCopy.showOriginal }}
-            </button>
+      <!-- Player & Peer Traveler Bubbles -->
+      <article
+        v-else-if="msg.sender_type === 'user'"
+        class="msg-row"
+        :class="isOwnUserMessage(msg) ? 'is-user' : 'is-peer-traveler'"
+      >
+        <template v-if="!isOwnUserMessage(msg)">
+          <button
+            v-if="resolveMessageCharacterAvatar(msg)"
+            type="button"
+            class="msg-avatar-btn"
+            :title="locale.startsWith('zh') ? '點擊展開全身立繪' : 'Expand full-body portrait'"
+            @click="
+              emit('inspect-character', {
+                characterId: peerCharacterId(msg),
+                imageUrl: resolveMessageCharacterAvatar(msg)!,
+                displayName: displayPeerSenderName(msg),
+                isSelf: false,
+              })
+            "
+          >
+            <img
+              :src="resolveMessageCharacterAvatar(msg)!"
+              :alt="displayPeerSenderName(msg)"
+              class="msg-avatar"
+              @error="emit('avatar-broken', resolveMessageCharacterAvatar(msg)!)"
+            />
+          </button>
+          <div v-else class="msg-avatar npc-avatar-monogram peer-avatar-monogram">
+            {{ displayPeerSenderName(msg).slice(0, 1) }}
           </div>
-          <p class="bubble-body">{{ displayedMessageContent(msg) }}</p>
-        </div>
+          <div class="bubble peer-bubble">
+            <div class="bubble-header">
+              <span>{{ displayPeerSenderName(msg) }}</span>
+              <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
+              <button
+                v-if="canToggleOriginal(msg)"
+                type="button"
+                class="btn-toggle-original"
+                @click="emit('toggle-original', msg.id)"
+              >
+                {{ showOriginalById[msg.id] ? messagesCopy.showTranslated : messagesCopy.showOriginal }}
+              </button>
+            </div>
+            <p class="bubble-body">{{ displayedMessageContent(msg) }}</p>
+          </div>
+        </template>
+        <template v-else>
+          <div class="bubble user-bubble">
+            <div class="bubble-header">
+              <span>{{ msg.sender_id === userSub || isOwnUserMessage(msg) ? adventurerName : translateCharacterName(msg.sender_name, locale) }}</span>
+              <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
+              <button
+                v-if="canToggleOriginal(msg)"
+                type="button"
+                class="btn-toggle-original"
+                @click="emit('toggle-original', msg.id)"
+              >
+                {{ showOriginalById[msg.id] ? messagesCopy.showTranslated : messagesCopy.showOriginal }}
+              </button>
+            </div>
+            <p class="bubble-body">{{ displayedMessageContent(msg) }}</p>
+          </div>
+          <button
+            v-if="resolveMessageCharacterAvatar(msg)"
+            type="button"
+            class="msg-avatar-btn"
+            :title="locale.startsWith('zh') ? '點擊展開全身立繪' : 'Expand full-body portrait'"
+            @click="
+              emit('inspect-character', {
+                characterId: session.characterId,
+                imageUrl: resolveMessageCharacterAvatar(msg)!,
+                displayName: adventurerName,
+                isSelf: true,
+              })
+            "
+          >
+            <img
+              :src="resolveMessageCharacterAvatar(msg)!"
+              :alt="adventurerName"
+              class="msg-avatar"
+              @error="emit('avatar-broken', resolveMessageCharacterAvatar(msg)!)"
+            />
+          </button>
+        </template>
       </article>
 
       <!-- NPC Character Card -->
@@ -533,6 +634,17 @@ defineExpose({
 .user-bubble {
   background: linear-gradient(135deg, rgba(164, 112, 42, 0.34), rgba(114, 72, 30, 0.44));
   border: 1px solid rgba(240, 201, 122, 0.48);
+}
+
+.peer-bubble {
+  background: linear-gradient(135deg, rgba(31, 61, 68, 0.72), rgba(22, 40, 52, 0.85));
+  border: 1px solid rgba(94, 212, 198, 0.38);
+}
+
+.peer-avatar-monogram {
+  background: radial-gradient(circle at 30% 30%, rgba(94, 212, 198, 0.25), rgba(18, 30, 38, 0.92));
+  color: #ccf6ee;
+  border-color: rgba(94, 212, 198, 0.45);
 }
 
 .bubble-header {

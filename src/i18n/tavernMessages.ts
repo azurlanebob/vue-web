@@ -58,6 +58,19 @@ export interface TavernMessages {
     presentNpcsLoadingHeading: string
     noNpcsPresentHint: string
     noCharacterChapterHint: string
+    expandPortraitHint: string
+    portraitPreparingHint: string
+    presentTravelersHeading: string
+    noTravelersPresentHint: string
+    travelerKnockBtn: string
+    travelerKnockingYouBadge: string
+    travelerOutgoingKnockBadge: string
+    travelerInYourCircleBadge: string
+    travelerInOtherCircleBadge: string
+    travelerAcceptBtn: string
+    travelerDeclineBtn: string
+    travelerCancelKnockBtn: string
+    travelerLeaveCircleBtn: string
   }
   chat: {
     loadOlderChronicleBtn: string
@@ -92,6 +105,11 @@ export interface TavernMessages {
     noTravelerStageTitle: string
     noTravelerStageBody: string
     createFirstTravelerBtn: string
+    circleActiveBanner: string
+    circleKnockSentBanner: string
+    circleKnockNotePlaceholder: string
+    circleKnockNoteBtn: string
+    circleLeaveBtn: string
   }
   director: {
     weatherHeading: string
@@ -272,6 +290,19 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       presentNpcsLoadingHeading: '🧙 NPCs Present',
       noNpcsPresentHint: 'No other travelers or locals are nearby at the moment.',
       noCharacterChapterHint: 'Create your first traveler ledger to step into the world.',
+      expandPortraitHint: 'Expand full-body portrait',
+      portraitPreparingHint: 'Inscribing traveler portrait…',
+      presentTravelersHeading: '🧳 Travelers Nearby ({n})',
+      noTravelersPresentHint: 'No other travelers are gathered here right now.',
+      travelerKnockBtn: 'Greet',
+      travelerKnockingYouBadge: 'Knocking',
+      travelerOutgoingKnockBadge: 'Knocking…',
+      travelerInYourCircleBadge: 'Together',
+      travelerInOtherCircleBadge: 'Talking nearby',
+      travelerAcceptBtn: 'Welcome',
+      travelerDeclineBtn: 'Decline',
+      travelerCancelKnockBtn: 'Withdraw',
+      travelerLeaveCircleBtn: 'Step away',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Read Earlier Chronicles',
@@ -306,6 +337,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       noTravelerStageTitle: '✦ No Traveler in Your Ledger Yet ✦',
       noTravelerStageBody: 'Shape your first traveler’s starting Star Date, age, appearance, and starting scene to begin weaving your chronicle.',
       createFirstTravelerBtn: '＋ Create Traveler Ledger',
+      circleActiveBanner: 'Conversing with {names}',
+      circleKnockSentBanner: 'Waiting for {target} to welcome you into conversation',
+      circleKnockNotePlaceholder: 'Send a brief greeting while knocking…',
+      circleKnockNoteBtn: 'Send note',
+      circleLeaveBtn: 'Step away',
     },
     director: {
       weatherHeading: '🌩️ Weather Shift',
@@ -484,6 +520,19 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       presentNpcsLoadingHeading: '🧙 在場 NPC',
       noNpcsPresentHint: '周遭暫無其他旅人或駐足者。',
       noCharacterChapterHint: '建立首位旅人身份卡後，即可踏入世界展開冒險。',
+      expandPortraitHint: '點擊展開全身立繪',
+      portraitPreparingHint: '正在繪製旅人全身肖像…',
+      presentTravelersHeading: '🧳 在場旅人（{n}）',
+      noTravelersPresentHint: '此刻附近暫無其他旅人駐足。',
+      travelerKnockBtn: '敲門搭話',
+      travelerKnockingYouBadge: '前來敲門',
+      travelerOutgoingKnockBadge: '敲門等待中',
+      travelerInYourCircleBadge: '同席對話中',
+      travelerInOtherCircleBadge: '與他人交談中',
+      travelerAcceptBtn: '同意同行',
+      travelerDeclineBtn: '婉拒',
+      travelerCancelKnockBtn: '收回敲門',
+      travelerLeaveCircleBtn: '離開對話',
     },
     chat: {
       loadOlderChronicleBtn: '📜 翻閱更早的冒險紀事',
@@ -518,6 +567,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       noTravelerStageTitle: '✦ 尚未建立旅人身份卡 ✦',
       noTravelerStageBody: '選擇起始星歷、年紀、公開外觀與踏足之地，建立你的首位旅人身份卡並展開冒險篇章。',
       createFirstTravelerBtn: '＋ 建立旅人身份卡',
+      circleActiveBanner: '正與 {names} 同席交談',
+      circleKnockSentBanner: '已向 {target} 敲門，等待對方同意同行後才會對齊時間與開啟對話',
+      circleKnockNotePlaceholder: '補上一句見面問候…',
+      circleKnockNoteBtn: '送出問候',
+      circleLeaveBtn: '離開對話',
     },
     director: {
       weatherHeading: '🌩️ 觸發天氣變化',
@@ -696,6 +750,19 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       presentNpcsLoadingHeading: '🧙 在场 NPC',
       noNpcsPresentHint: '周遭暂无其他旅人或驻足者。',
       noCharacterChapterHint: '建立首位旅人身份卡后，即可踏入世界展开冒险。',
+      expandPortraitHint: '点击展开全身立绘',
+      portraitPreparingHint: '正在绘制旅人全身肖像…',
+      presentTravelersHeading: '🧳 在场旅人（{n}）',
+      noTravelersPresentHint: '此刻附近暂无其他旅人驻足。',
+      travelerKnockBtn: '敲门搭话',
+      travelerKnockingYouBadge: '前来敲门',
+      travelerOutgoingKnockBadge: '敲门等待中',
+      travelerInYourCircleBadge: '同席对话中',
+      travelerInOtherCircleBadge: '与他人交谈中',
+      travelerAcceptBtn: '同意同行',
+      travelerDeclineBtn: '婉拒',
+      travelerCancelKnockBtn: '收回敲门',
+      travelerLeaveCircleBtn: '离开对话',
     },
     chat: {
       loadOlderChronicleBtn: '📜 翻阅更早的冒险纪事',
@@ -730,6 +797,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       noTravelerStageTitle: '✦ 尚未建立旅人身份卡 ✦',
       noTravelerStageBody: '选择起始星历、年纪、公开外观与踏足之地，建立你的首位旅人身份卡并展开冒险篇章。',
       createFirstTravelerBtn: '＋ 建立旅人身份卡',
+      circleActiveBanner: '正与 {names} 同席交谈',
+      circleKnockSentBanner: '已向 {target} 敲门，等待对方同意同行后才会对齐时间并开启对话',
+      circleKnockNotePlaceholder: '附上一句见面问候…',
+      circleKnockNoteBtn: '送出问候',
+      circleLeaveBtn: '离开对话',
     },
     director: {
       weatherHeading: '🌩️ 触发天气变化',
@@ -908,6 +980,19 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       presentNpcsLoadingHeading: '🧙 その場のNPC',
       noNpcsPresentHint: '今は周囲に他の旅人や滞在者はいません。',
       noCharacterChapterHint: '最初の旅人台帳を作成して、世界への旅を始めましょう。',
+      expandPortraitHint: '全身の肖像を拡大する',
+      portraitPreparingHint: '旅人の全身肖像を描写しています…',
+      presentTravelersHeading: '🧳 この場の旅人（{n}）',
+      noTravelersPresentHint: '今はこの近くに他の旅人はいません。',
+      travelerKnockBtn: '声をかける',
+      travelerKnockingYouBadge: '会話の申し出',
+      travelerOutgoingKnockBadge: '返答待ち',
+      travelerInYourCircleBadge: '同席中',
+      travelerInOtherCircleBadge: '別の輪で会話中',
+      travelerAcceptBtn: '迎え入れる',
+      travelerDeclineBtn: '見送る',
+      travelerCancelKnockBtn: '取り下げる',
+      travelerLeaveCircleBtn: '輪を離れる',
     },
     chat: {
       loadOlderChronicleBtn: '📜 過去の冒険記を遡る',
@@ -942,6 +1027,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       noTravelerStageTitle: '✦ まだ旅人が登録されていません ✦',
       noTravelerStageBody: '開始星暦・年齢・外見・出発地を選び、最初の旅人台帳を作成して物語を始めましょう。',
       createFirstTravelerBtn: '＋ 旅人台帳を作成する',
+      circleActiveBanner: '{names} と会話中',
+      circleKnockSentBanner: '{target} の承諾を待っています（承諾後に時間が揃います）',
+      circleKnockNotePlaceholder: '最初の一言を添える…',
+      circleKnockNoteBtn: '一言送る',
+      circleLeaveBtn: '輪を離れる',
     },
     director: {
       weatherHeading: '🌩️ 天候の変化',
@@ -1120,6 +1210,19 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       presentNpcsLoadingHeading: '🧙 주변 NPC',
       noNpcsPresentHint: '지금은 주변에 다른 여행자나 주민이 없습니다.',
       noCharacterChapterHint: '첫 여행자 신분증을 만들어 세계로의 모험을 시작하세요.',
+      expandPortraitHint: '전신 초상화 크게 보기',
+      portraitPreparingHint: '여행자의 전신 초상을 그리는 중…',
+      presentTravelersHeading: '🧳 이 자리의 여행자 ({n})',
+      noTravelersPresentHint: '지금은 주변에 다른 여행자가 보이지 않습니다.',
+      travelerKnockBtn: '말 걸기',
+      travelerKnockingYouBadge: '합류 요청',
+      travelerOutgoingKnockBadge: '응답 대기 중',
+      travelerInYourCircleBadge: '함께 대화 중',
+      travelerInOtherCircleBadge: '다른 일행과 대화 중',
+      travelerAcceptBtn: '수락',
+      travelerDeclineBtn: '거절',
+      travelerCancelKnockBtn: '취소',
+      travelerLeaveCircleBtn: '대화 나가기',
     },
     chat: {
       loadOlderChronicleBtn: '📜 이전 모험 기록 펼치기',
@@ -1154,6 +1257,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       noTravelerStageTitle: '✦ 아직 등록된 여행자가 없습니다 ✦',
       noTravelerStageBody: '시작 성력, 나이, 겉모습, 출발 장소를 정해 첫 여행자를 만들고 모험을 시작하세요.',
       createFirstTravelerBtn: '＋ 여행자 신분증 만들기',
+      circleActiveBanner: '{names} 님과 대화 중',
+      circleKnockSentBanner: '{target} 님의 수락을 기다리는 중입니다',
+      circleKnockNotePlaceholder: '인사말을 함께 남기기…',
+      circleKnockNoteBtn: '인사 보내기',
+      circleLeaveBtn: '대화 나가기',
     },
     director: {
       weatherHeading: '🌩️ 날씨 변화',
@@ -1332,6 +1440,19 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       presentNpcsLoadingHeading: '🧙 PNJ presentes',
       noNpcsPresentHint: 'No hay otros viajeros ni lugareños cerca en este momento.',
       noCharacterChapterHint: 'Crea tu primera ficha de viajero para adentrarte en el mundo.',
+      expandPortraitHint: 'Ampliar retrato completo',
+      portraitPreparingHint: 'Trazando retrato del viajero…',
+      presentTravelersHeading: '🧳 Viajeros cercanos ({n})',
+      noTravelersPresentHint: 'No hay otros viajeros cerca en este momento.',
+      travelerKnockBtn: 'Saludar',
+      travelerKnockingYouBadge: 'Llama',
+      travelerOutgoingKnockBadge: 'Esperando…',
+      travelerInYourCircleBadge: 'Contigo',
+      travelerInOtherCircleBadge: 'En otro grupo',
+      travelerAcceptBtn: 'Acoger',
+      travelerDeclineBtn: 'Rechazar',
+      travelerCancelKnockBtn: 'Retirar',
+      travelerLeaveCircleBtn: 'Apartarse',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Leer Crónicas Anteriores',
@@ -1366,6 +1487,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       noTravelerStageTitle: '✦ Aún no tienes ningún viajero ✦',
       noTravelerStageBody: 'Elige tu fecha estelar inicial, edad, aspecto y lugar de partida para crear a tu primer viajero y comenzar tu crónica.',
       createFirstTravelerBtn: '＋ Crear ficha de viajero',
+      circleActiveBanner: 'Conversando con {names}',
+      circleKnockSentBanner: 'Esperando a que {target} acepte conversar contigo',
+      circleKnockNotePlaceholder: 'Añade un breve saludo al llamar…',
+      circleKnockNoteBtn: 'Enviar saludo',
+      circleLeaveBtn: 'Apartarse',
     },
     director: {
       weatherHeading: '🌩️ Cambio Climático',
@@ -1544,6 +1670,19 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       presentNpcsLoadingHeading: '🧙 NPCs presentes',
       noNpcsPresentHint: 'Não há outros viajantes ou moradores por perto no momento.',
       noCharacterChapterHint: 'Crie sua primeira ficha de viajante para entrar no mundo.',
+      expandPortraitHint: 'Ampliar retrato completo',
+      portraitPreparingHint: 'Desenhando retrato do viajante…',
+      presentTravelersHeading: '🧳 Viajantes próximos ({n})',
+      noTravelersPresentHint: 'Não há outros viajantes por perto agora.',
+      travelerKnockBtn: 'Cumprimentar',
+      travelerKnockingYouBadge: 'Bateu',
+      travelerOutgoingKnockBadge: 'Aguardando…',
+      travelerInYourCircleBadge: 'Com você',
+      travelerInOtherCircleBadge: 'Em outro grupo',
+      travelerAcceptBtn: 'Aceitar',
+      travelerDeclineBtn: 'Recusar',
+      travelerCancelKnockBtn: 'Cancelar',
+      travelerLeaveCircleBtn: 'Sair da roda',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Ler Crônicas Anteriores',
@@ -1578,6 +1717,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       noTravelerStageTitle: '✦ Nenhum viajante registrado ainda ✦',
       noTravelerStageBody: 'Escolha a data estelar inicial, idade, aparência e local de partida para criar seu primeiro viajante e iniciar sua crônica.',
       createFirstTravelerBtn: '＋ Criar ficha de viajante',
+      circleActiveBanner: 'Conversando com {names}',
+      circleKnockSentBanner: 'Aguardando {target} aceitar conversar com você',
+      circleKnockNotePlaceholder: 'Envie uma saudação breve ao chamar…',
+      circleKnockNoteBtn: 'Enviar',
+      circleLeaveBtn: 'Sair da roda',
     },
     director: {
       weatherHeading: '🌩️ Mudança Climática',
@@ -1756,6 +1900,19 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       presentNpcsLoadingHeading: '🧙 PNJ présents',
       noNpcsPresentHint: 'Aucun autre voyageur ni habitant ne se trouve à proximité pour le moment.',
       noCharacterChapterHint: 'Créez votre première fiche de voyageur pour entrer dans le monde.',
+      expandPortraitHint: 'Agrandir le portrait complet',
+      portraitPreparingHint: 'Esquisse du portrait du voyageur…',
+      presentTravelersHeading: '🧳 Voyageurs présents ({n})',
+      noTravelersPresentHint: 'Aucun autre voyageur ne se trouve à proximité.',
+      travelerKnockBtn: 'Saluer',
+      travelerKnockingYouBadge: 'Frappe',
+      travelerOutgoingKnockBadge: 'En attente…',
+      travelerInYourCircleBadge: 'Avec vous',
+      travelerInOtherCircleBadge: 'Dans un autre cercle',
+      travelerAcceptBtn: 'Accueillir',
+      travelerDeclineBtn: 'Décliner',
+      travelerCancelKnockBtn: 'Retirer',
+      travelerLeaveCircleBtn: 'Quitter le cercle',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Lire les Chroniques Précédentes',
@@ -1790,6 +1947,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       noTravelerStageTitle: '✦ Aucun voyageur dans votre registre ✦',
       noTravelerStageBody: 'Choisissez la date stellaire de départ, l’âge, l’apparence et le lieu initial pour créer votre premier voyageur et commencer votre chronique.',
       createFirstTravelerBtn: '＋ Créer une fiche de voyageur',
+      circleActiveBanner: 'En conversation avec {names}',
+      circleKnockSentBanner: 'En attente de l’accord de {target}',
+      circleKnockNotePlaceholder: 'Joindre un bref salut…',
+      circleKnockNoteBtn: 'Envoyer',
+      circleLeaveBtn: 'Quitter le cercle',
     },
     director: {
       weatherHeading: '🌩️ Changement Météo',
@@ -1968,6 +2130,19 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       presentNpcsLoadingHeading: '🧙 Anwesende NSCs',
       noNpcsPresentHint: 'Derzeit befinden sich keine weiteren Reisenden oder Bewohner in der Nähe.',
       noCharacterChapterHint: 'Erstelle deinen ersten Reisenden-Steckbrief, um die Welt zu betreten.',
+      expandPortraitHint: 'Ganzkörperporträt vergrößern',
+      portraitPreparingHint: 'Reisendenporträt wird angefertigt…',
+      presentTravelersHeading: '🧳 Reisende in der Nähe ({n})',
+      noTravelersPresentHint: 'Gerade sind keine weiteren Reisenden in der Nähe.',
+      travelerKnockBtn: 'Grüßen',
+      travelerKnockingYouBadge: 'Klopft an',
+      travelerOutgoingKnockBadge: 'Wartet…',
+      travelerInYourCircleBadge: 'Im Gespräch',
+      travelerInOtherCircleBadge: 'In anderer Runde',
+      travelerAcceptBtn: 'Einladen',
+      travelerDeclineBtn: 'Ablehnen',
+      travelerCancelKnockBtn: 'Zurückziehen',
+      travelerLeaveCircleBtn: 'Runde verlassen',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Frühere Chroniken lesen',
@@ -2002,6 +2177,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       noTravelerStageTitle: '✦ Noch kein Reisender im Verzeichnis ✦',
       noTravelerStageBody: 'Wähle Sternendatum, Alter, Aussehen und Startort, um deinen ersten Reisenden zu erschaffen und deine Chronik zu beginnen.',
       createFirstTravelerBtn: '＋ Reisenden-Steckbrief erstellen',
+      circleActiveBanner: 'Im Gespräch mit {names}',
+      circleKnockSentBanner: 'Warte auf Zustimmung von {target}',
+      circleKnockNotePlaceholder: 'Kurzen Gruß beifügen…',
+      circleKnockNoteBtn: 'Gruß senden',
+      circleLeaveBtn: 'Runde verlassen',
     },
     director: {
       weatherHeading: '🌩️ Wetterumschwung',
@@ -2180,6 +2360,19 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       presentNpcsLoadingHeading: '🧙 Присутствующие НИП',
       noNpcsPresentHint: 'Поблизости сейчас нет других путников или местных жителей.',
       noCharacterChapterHint: 'Создайте первую карточку путника, чтобы отправиться в мир.',
+      expandPortraitHint: 'Открыть портрет в полный рост',
+      portraitPreparingHint: 'Пишется портрет путника…',
+      presentTravelersHeading: '🧳 Путники рядом ({n})',
+      noTravelersPresentHint: 'Поблизости сейчас нет других путников.',
+      travelerKnockBtn: 'Поздороваться',
+      travelerKnockingYouBadge: 'Стучится',
+      travelerOutgoingKnockBadge: 'Ожидание…',
+      travelerInYourCircleBadge: 'В беседе',
+      travelerInOtherCircleBadge: 'В другой компании',
+      travelerAcceptBtn: 'Пригласить',
+      travelerDeclineBtn: 'Отклонить',
+      travelerCancelKnockBtn: 'Отозвать',
+      travelerLeaveCircleBtn: 'Покинуть беседу',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Открыть ранние главы',
@@ -2214,6 +2407,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       noTravelerStageTitle: '✦ У вас пока нет карточки путника ✦',
       noTravelerStageBody: 'Выберите начальную звёздную дату, возраст, внешность и место старта, чтобы создать первого путника и начать хронику.',
       createFirstTravelerBtn: '＋ Создать карточку путника',
+      circleActiveBanner: 'В беседе с: {names}',
+      circleKnockSentBanner: 'Ожидание согласия от {target}',
+      circleKnockNotePlaceholder: 'Добавить краткое приветствие…',
+      circleKnockNoteBtn: 'Отправить',
+      circleLeaveBtn: 'Покинуть беседу',
     },
     director: {
       weatherHeading: '🌩️ Смена погоды',
@@ -2392,6 +2590,19 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       presentNpcsLoadingHeading: '🧙 NPC di Sekitar',
       noNpcsPresentHint: 'Belum ada pengelana atau warga lain di sekitar saat ini.',
       noCharacterChapterHint: 'Buat kartu pengelana pertamamu untuk melangkah ke dunia ini.',
+      expandPortraitHint: 'Perbesar potret penuh',
+      portraitPreparingHint: 'Melukis potret pengelana…',
+      presentTravelersHeading: '🧳 Pengelana di Sekitar ({n})',
+      noTravelersPresentHint: 'Saat ini tidak ada pengelana lain di sekitar.',
+      travelerKnockBtn: 'Sapa',
+      travelerKnockingYouBadge: 'Mengetuk',
+      travelerOutgoingKnockBadge: 'Menunggu…',
+      travelerInYourCircleBadge: 'Berbincang',
+      travelerInOtherCircleBadge: 'Di kelompok lain',
+      travelerAcceptBtn: 'Terima',
+      travelerDeclineBtn: 'Tolak',
+      travelerCancelKnockBtn: 'Tarik',
+      travelerLeaveCircleBtn: 'Tinggalkan percakapan',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Baca Kisah Sebelumnya',
@@ -2426,6 +2637,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       noTravelerStageTitle: '✦ Belum Ada Pengelana di Catatan ✦',
       noTravelerStageBody: 'Pilih tanggal bintang awal, usia, penampilan, dan lokasi awal untuk membuat pengelana pertamamu dan memulai kisah.',
       createFirstTravelerBtn: '＋ Buat Kartu Pengelana',
+      circleActiveBanner: 'Berbincang dengan {names}',
+      circleKnockSentBanner: 'Menunggu persetujuan {target}',
+      circleKnockNotePlaceholder: 'Tambahkan sapaan singkat…',
+      circleKnockNoteBtn: 'Kirim',
+      circleLeaveBtn: 'Tinggalkan percakapan',
     },
     director: {
       weatherHeading: '🌩️ Ubah Cuaca',

@@ -2,6 +2,8 @@ import { computed, ref } from 'vue'
 import {
   normalizeCardEntries,
   normalizePlayerCharacter,
+  resolveActorAvatarAtTimestamp,
+  type ActorAvatar,
   type AdvancedCreationPreview,
   type CalendarConfig,
   type NpcCharacterKnowledge,
@@ -541,6 +543,37 @@ export function useCharacters() {
     return tavernMessages.value.sidebar.assetsUpdatedToast
   }
 
+  function applyCharacterAvatarUpdated(
+    characterId: string,
+    entry: ActorAvatar,
+    fallbackUrl?: string | null,
+  ): void {
+    const target = characters.value.find((c) => c.id === characterId)
+    if (!target) return
+    const prevList = Array.isArray(target.avatars) ? target.avatars : []
+    const merged = prevList.some((item) => item.id === entry.id)
+      ? prevList
+      : [...prevList, entry].sort(
+          (a, b) => a.effective_star_timestamp - b.effective_star_timestamp || a.id.localeCompare(b.id),
+        )
+    const viewerTs = target.current_star_timestamp
+    const nextUrl =
+      resolveActorAvatarAtTimestamp(merged, viewerTs, fallbackUrl ?? target.avatar_url) ??
+      (viewerTs === undefined || entry.effective_star_timestamp <= viewerTs
+        ? (fallbackUrl ?? target.avatar_url ?? null)
+        : (target.avatar_url ?? null))
+
+    const updated: PlayerCharacter = normalizePlayerCharacter({
+      ...target,
+      avatar_url: nextUrl,
+      avatars: merged,
+    })
+    characters.value = characters.value.map((c) => (c.id === updated.id ? updated : c))
+    if (user.value) {
+      saveLocalCache(user.value.sub, characters.value)
+    }
+  }
+
   return {
     characters,
     activeCharacter,
@@ -566,6 +599,7 @@ export function useCharacters() {
     loadNpcKnowledge,
     knowledgeForCharacter,
     applyCharacterCardUpdated,
+    applyCharacterAvatarUpdated,
     applyAssetsUpdated,
   }
 }
