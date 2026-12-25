@@ -130,6 +130,7 @@ export interface TavernMessages {
     writingGuideCommandsTitle: string
     writingGuideExampleTitle: string
     writingGuideFillBtn: string
+    writingGuideDismissReminder: string
     writingGuideExampleText: string
     cmdNarratorDesc: string
     cmdActionDesc: string
@@ -396,6 +397,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideCommandsTitle: 'Commands & Scene Controls',
       writingGuideExampleTitle: 'Mixed Multi-Line Example',
       writingGuideFillBtn: 'Fill example into composer',
+      writingGuideDismissReminder: "Don't remind me again (turn off glow highlight)",
       writingGuideExampleText: '/narrator Raindrops tap against the leaded tavern window as the hearth settles to a low ember glow.\n/action Pushes back the damp cloak and sets a coin pouch on the oak counter.\nIs there still a warm stew left tonight?\n/gm Let the innkeeper seem slightly weary tonight, and avoid revealing the secret letter.',
       cmdNarratorDesc: 'Write scene narration or transition',
       cmdActionDesc: 'Write protagonist physical action only',
@@ -660,6 +662,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideCommandsTitle: '指令一覽與用法',
       writingGuideExampleTitle: '多段混合書寫範例',
       writingGuideFillBtn: '一鍵帶入範例試寫',
+      writingGuideDismissReminder: '不要再提醒（關閉閃爍光暈提示）',
       writingGuideExampleText: '/narrator 細雨敲打著酒館的鉛框木窗，爐火只餘下柔和的餘燼微光。\n/action 推開沾著水氣的兜帽，將一袋銀幣輕放在橡木吧台上。\n請問今晚還有熱騰騰的燉肉嗎？\n/gm 讓老闆娘略顯疲憊，暫時別主動提起那封密信。',
       cmdNarratorDesc: '書寫場景環境描寫與旁白過場',
       cmdActionDesc: '僅描寫主角的肢體舉動',
@@ -924,6 +927,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideCommandsTitle: '指令与用法说明',
       writingGuideExampleTitle: '多段混写示例',
       writingGuideFillBtn: '一键填入示例',
+      writingGuideDismissReminder: '不再提醒（关闭闪烁光晕提示）',
       writingGuideExampleText: '/narrator 细雨敲打着酒馆木窗，壁炉只余柔和微光。\n/action 推开沾湿的兜帽，将钱袋轻放上吧台。\n今晚还有热腾腾的炖菜吗？\n/gm 让老板娘显露几分疲惫，暂不提起那封密信。',
       cmdNarratorDesc: '书写场景环境描写与旁白',
       cmdActionDesc: '仅描写主角肢体动作',
@@ -1188,6 +1192,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideCommandsTitle: 'コマンド一覧と例',
       writingGuideExampleTitle: '複数段落の書き方例',
       writingGuideFillBtn: 'この例を入力欄に試す',
+      writingGuideDismissReminder: '今後表示しない（光彩ハイライトをオフにする）',
       writingGuideExampleText: '/narrator 霧雨が窓を叩き、暖炉の残り火が静かに揺れている。\n/action 濡れた外套のフードを払い、革袋をカウンターに置く。\n今夜も温かいシチューは残っていますか？\n/gm 宿屋の女将は少し疲れた様子にし、密書の話題はまだ出さないでください。',
       cmdNarratorDesc: '情景やナレーションを書く',
       cmdActionDesc: '主人公の動作のみを書く',
@@ -1452,6 +1457,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideCommandsTitle: '명령어 및 예시',
       writingGuideExampleTitle: '혼합 문단 작성 예시',
       writingGuideFillBtn: '예시를 입력창에 채우기',
+      writingGuideDismissReminder: '다시 알리지 않기 (반짝임 강조 끄기)',
       writingGuideExampleText: '/narrator 가랑비가 창문을 두드리고, 난로의 불씨가 조용히 빛난다.\n/action 젖은 두건을 벗고 참나무 탁자 위에 동전 주머니를 올려둔다.\n오늘 밤 따뜻한 스튜가 남아 있나요?\n/gm 여주인은 조금 지친 기색을 보이고, 비밀 편지 이야기는 아직 꺼내지 않게 해 주세요.',
       cmdNarratorDesc: '장면 묘사 및 내레이션 작성',
       cmdActionDesc: '주인공의 행동만 작성',
@@ -1716,6 +1722,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideCommandsTitle: 'Comandos y ejemplos',
       writingGuideExampleTitle: 'Ejemplo mixto en varias líneas',
       writingGuideFillBtn: 'Probar este ejemplo',
+      writingGuideDismissReminder: 'No volver a recordar (desactivar el brillo)',
       writingGuideExampleText: '/narrator La llovizna golpea la ventana de la posada mientras las brasas brillan con calma.\n/action Se retira la capucha húmeda y deja una bolsa de monedas sobre la barra.\n¿Queda algo de estofado caliente esta noche?\n/gm Que la posadera luzca cansada y evite mencionar la carta secreta por ahora.',
       cmdNarratorDesc: 'Escribir narración de escena',
       cmdActionDesc: 'Escribir solo acción del protagonista',
@@ -1980,6 +1987,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideCommandsTitle: 'Comandos e exemplos',
       writingGuideExampleTitle: 'Exemplo misto em várias linhas',
       writingGuideFillBtn: 'Preencher exemplo no editor',
+      writingGuideDismissReminder: 'Não lembrar novamente (desativar brilho)',
       writingGuideExampleText: '/narrator A garoa tamborila na janela da taverna enquanto a lareira reduz às brasas.\n/action Abaixa o capuz úmido e pousa uma bolsa de moedas no balcão.\nAinda há ensopado quente esta noite?\n/gm Deixe a estalajadeira parecer um pouco cansada e sem citar a carta secreta ainda.',
       cmdNarratorDesc: 'Escrever narração de cena',
       cmdActionDesc: 'Escrever apenas ação do protagonista',
@@ -2244,6 +2252,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideCommandsTitle: 'Commandes et exemples',
       writingGuideExampleTitle: 'Exemple multi-lignes mixte',
       writingGuideFillBtn: 'Insérer l’exemple',
+      writingGuideDismissReminder: 'Ne plus me le rappeler (désactiver le halo)',
       writingGuideExampleText: '/narrator Une pluie fine bat la fenêtre plombée tandis que l’âtre rougeoie doucement.\n/action Rabaisse sa capuche humide et pose une bourse sur le comptoir.\nReste-t-il un ragoût chaud ce soir ?\n/gm Faites paraître l’aubergiste un peu lasse et évitez d’évoquer la lettre secrète.',
       cmdNarratorDesc: 'Rédiger la narration de la scène',
       cmdActionDesc: 'Rédiger uniquement une action du protagoniste',
@@ -2508,6 +2517,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideCommandsTitle: 'Befehle & Beispiele',
       writingGuideExampleTitle: 'Gemischtes Mehrzeilen-Beispiel',
       writingGuideFillBtn: 'Beispiel übernehmen',
+      writingGuideDismissReminder: 'Nicht mehr erinnern (Leuchten ausschalten)',
       writingGuideExampleText: '/narrator Nieselregen klopft ans Bleiglasfenster, während die Glut im Kamin leise knistert.\n/action Streift die feuchte Kapuze zurück und legt einen Münzbeutel auf den Tresen.\nGibt es heute Abend noch einen warmen Eintopf?\n/gm Die Wirtin soll etwas müde wirken und den geheimen Brief noch nicht erwähnen.',
       cmdNarratorDesc: 'Szenenerzählung schreiben',
       cmdActionDesc: 'Nur Handlung des Protagonisten schreiben',
@@ -2772,6 +2782,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideCommandsTitle: 'Команды и примеры',
       writingGuideExampleTitle: 'Пример из нескольких строк',
       writingGuideFillBtn: 'Вставить пример',
+      writingGuideDismissReminder: 'Больше не напоминать (отключить свечение)',
       writingGuideExampleText: '/narrator Мелкий дождь стучит по оконному стеклу, пока в очаге тихо тлеют угли.\n/action Откидывает влажный капюшон и кладёт кошель на дубовую стойку.\nОсталось ли ещё горячее рагу на ужин?\n/gm Пусть трактирщица выглядит уставшей и пока не упоминает тайное письмо.',
       cmdNarratorDesc: 'Описать обстановку и повествование',
       cmdActionDesc: 'Описать только действие героя',
@@ -3036,6 +3047,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideCommandsTitle: 'Perintah & Contoh',
       writingGuideExampleTitle: 'Contoh Campuran Multi-Baris',
       writingGuideFillBtn: 'Isikan contoh ke kotak tulis',
+      writingGuideDismissReminder: 'Jangan ingatkan lagi (matikan sorotan cahaya)',
       writingGuideExampleText: '/narrator Gerimis mengetuk jendela kedai sementara bara perapian menyala lembut.\n/action Menyingkap tudung lembap lalu menaruh kantong koin di meja ek.\nApakah masih ada sup hangat malam ini?\n/gm Buat pemilik kedai tampak sedikit lelah dan belum menyinggung surat rahasia itu.',
       cmdNarratorDesc: 'Menulis narasi dan suasana adegan',
       cmdActionDesc: 'Menulis tindakan tokoh utama saja',

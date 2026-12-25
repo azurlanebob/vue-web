@@ -147,8 +147,40 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const composerPerspective = ref<string>('me')
 const silentMode = ref<boolean>(false)
 const enterToSend = ref<boolean>(true)
+const WRITING_GUIDE_DISMISSED_KEY = 'storing_writing_guide_dismissed'
+
+function loadWritingGuideDismissed(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false
+    return localStorage.getItem(WRITING_GUIDE_DISMISSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function saveWritingGuideDismissed(dismissed: boolean): void {
+  try {
+    if (typeof localStorage === 'undefined') return
+    if (dismissed) {
+      localStorage.setItem(WRITING_GUIDE_DISMISSED_KEY, '1')
+    } else {
+      localStorage.removeItem(WRITING_GUIDE_DISMISSED_KEY)
+    }
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
 const sceneDrawerOpen = ref<boolean>(false)
 const writingGuideOpen = ref<boolean>(false)
+const writingGuideDismissed = ref<boolean>(loadWritingGuideDismissed())
+watch(
+  writingGuideDismissed,
+  (dismissed) => {
+    saveWritingGuideDismissed(dismissed)
+  },
+  { flush: 'sync' },
+)
 const gmReceiptNotice = ref<string>('')
 let gmReceiptTimer: number | null = null
 const slashSubCmd = ref<SlashCommandName | null>(null)
@@ -3470,6 +3502,17 @@ onBeforeUnmount(() => {
                 </button>
               </div>
             </div>
+            <div class="writing-guide-footer">
+              <label for="writing-guide-dismiss-checkbox" class="writing-guide-dismiss-label">
+                <input
+                  id="writing-guide-dismiss-checkbox"
+                  v-model="writingGuideDismissed"
+                  type="checkbox"
+                  class="writing-guide-dismiss-checkbox"
+                />
+                <span>{{ m.chat.writingGuideDismissReminder }}</span>
+              </label>
+            </div>
           </div>
 
           <!-- Composer Top Bar: Perspective Pills + Scene/Guide Triggers + Toggles -->
@@ -3518,7 +3561,8 @@ onBeforeUnmount(() => {
               <button
                 type="button"
                 class="composer-tool-btn btn-writing-guide"
-                :class="{ active: writingGuideOpen }"
+                :class="{ active: writingGuideOpen, 'is-highlighted': !writingGuideDismissed && !writingGuideOpen }"
+                :aria-expanded="writingGuideOpen"
                 :aria-label="m.chat.writingGuideBtn"
                 :title="m.chat.writingGuideBtn"
                 @click="writingGuideOpen = !writingGuideOpen; sceneDrawerOpen = false"
@@ -6068,11 +6112,45 @@ onBeforeUnmount(() => {
 }
 
 .btn-writing-guide {
-  width: 1.55rem;
-  height: 1.55rem;
+  position: relative;
+  min-width: 1.65rem;
+  min-height: 1.65rem;
   padding: 0;
   border-radius: 999px;
   font-weight: 700;
+}
+
+.btn-writing-guide:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
+}
+
+.btn-writing-guide.is-highlighted {
+  border-color: rgba(244, 196, 105, 0.92);
+  background: rgba(214, 168, 86, 0.24);
+  color: #fff6d6;
+  box-shadow: 0 0 10px rgba(244, 196, 105, 0.45), 0 0 20px rgba(244, 196, 105, 0.22);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .btn-writing-guide.is-highlighted::before,
+  .btn-writing-guide.is-highlighted::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: 999px;
+    pointer-events: none;
+  }
+
+  .btn-writing-guide.is-highlighted::before {
+    box-shadow: 0 0 14px 3px rgba(244, 196, 105, 0.68);
+    animation: writing-guide-glow 2.2s ease-in-out infinite;
+  }
+
+  .btn-writing-guide.is-highlighted::after {
+    border: 2px solid rgba(244, 196, 105, 0.85);
+    animation: writing-guide-halo 2.2s ease-out infinite;
+  }
 }
 
 .composer-preview-strip {
@@ -6304,6 +6382,33 @@ onBeforeUnmount(() => {
   background: rgba(214, 168, 86, 0.34);
 }
 
+.writing-guide-footer {
+  margin-top: 0.75rem;
+  padding-top: 0.6rem;
+  border-top: 1px solid rgba(214, 168, 86, 0.22);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.writing-guide-dismiss-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 1.5rem;
+  font-size: 0.76rem;
+  color: #e6d7b8;
+  cursor: pointer;
+  user-select: none;
+}
+
+.writing-guide-dismiss-checkbox {
+  width: 0.95rem;
+  height: 0.95rem;
+  accent-color: var(--accent-gold);
+  cursor: pointer;
+}
+
 .director-btn:disabled,
 .btn-secondary:disabled,
 .time-confirm-btn:disabled {
@@ -6327,6 +6432,30 @@ onBeforeUnmount(() => {
   40% {
     opacity: 1;
     transform: scale(1.1);
+  }
+}
+
+@keyframes writing-guide-glow {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes writing-guide-halo {
+  0% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
   }
 }
 </style>
