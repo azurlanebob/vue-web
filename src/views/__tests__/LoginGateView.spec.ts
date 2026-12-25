@@ -60,12 +60,16 @@ describe('LoginGateView hero lockup, 11-locale detection, and immersive copy', (
     expect(heroImg.attributes('alt')).toBe('STORING')
 
     expect(wrapper.find('.realm-subtitle').text()).toBe('劍與魔法之境')
-    expect(wrapper.find('#guild-title').text()).toBe('冒險者公會')
-    expect(wrapper.text()).toContain('不滅故事履歷')
-    expect(wrapper.text()).toContain('NPC 獨立認知')
-    expect(wrapper.text()).toContain('星歷動態酒館')
+    expect(wrapper.find('#portal-title').text()).toBe('推開世界之門')
+    expect(wrapper.find('.feature-pills').exists()).toBe(false)
+    expect(wrapper.find('.storybook-entry-btn').text()).toBe('📖 冒險回憶錄')
+    expect(wrapper.find('footer.gate-footer #gate-locale-select').exists()).toBe(true)
 
-    // Must never contain legacy rule-breaking or out-of-world wording
+    // Must never contain legacy rule-breaking, guild, observer, or out-of-world wording
+    expect(wrapper.text()).not.toContain('冒險者公會')
+    expect(wrapper.text()).not.toContain('星歷動態酒館')
+    expect(wrapper.text()).not.toContain('觀察者')
+    expect(wrapper.text()).not.toContain('免登入可讀')
     expect(wrapper.text()).not.toContain('自由混搭身份卡')
     expect(wrapper.text()).not.toContain('AI 冒險夥伴')
     expect(wrapper.text()).not.toContain('即時串流')
@@ -96,7 +100,7 @@ describe('LoginGateView hero lockup, 11-locale detection, and immersive copy', (
 
     expect(document.documentElement.lang).toBe('ja')
     expect(wrapper.find('.realm-subtitle').text()).toBe('剣と魔法の境界')
-    expect(wrapper.find('#guild-title').text()).toBe('冒険者ギルド')
+    expect(wrapper.find('#portal-title').text()).toBe('世界の扉を開く')
     expect(renderButtonMock).toHaveBeenCalledWith(
       expect.any(HTMLElement),
       expect.objectContaining({ locale: 'ja' }),
@@ -112,7 +116,8 @@ describe('LoginGateView hero lockup, 11-locale detection, and immersive copy', (
 
     expect(document.documentElement.lang).toBe('en')
     expect(wrapper.find('.realm-subtitle').text()).toBe('Realm of Swords & Magic')
-    expect(wrapper.find('#guild-title').text()).toBe("Adventurers' Guild")
+    expect(wrapper.find('#portal-title').text()).toBe("Open the World's Door")
+    expect(wrapper.find('.storybook-entry-btn').text()).toBe('📖 Adventure Memoirs')
 
     const errorBanner = wrapper.find('[role="alert"]')
     expect(errorBanner.exists()).toBe(true)
@@ -136,14 +141,14 @@ describe('LoginGateView hero lockup, 11-locale detection, and immersive copy', (
     const wrapper = mount(LoginGateView)
     await flushPromises()
 
-    expect(wrapper.find('#guild-title').text()).toBe("Adventurers' Guild")
+    expect(wrapper.find('#portal-title').text()).toBe("Open the World's Door")
 
-    await wrapper.find('#gate-locale-select').setValue('ko')
+    await wrapper.find('footer.gate-footer #gate-locale-select').setValue('ko')
     await flushPromises()
 
     expect(document.documentElement.lang).toBe('ko')
     expect(localStorage.getItem('storing_locale')).toBe('ko')
-    expect(wrapper.find('#guild-title').text()).toBe('모험가 길드')
+    expect(wrapper.find('#portal-title').text()).toBe('세계의 문을 열다')
     expect(renderButtonMock).toHaveBeenLastCalledWith(
       expect.any(HTMLElement),
       expect.objectContaining({ locale: 'ko' }),

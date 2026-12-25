@@ -347,7 +347,6 @@ onBeforeUnmount(() => {
           ← {{ sb.backToLibrary }}
         </button>
         <div class="sb-title-wrap">
-          <span class="sb-observer-badge">{{ sb.observerBadge }}</span>
           <h1 class="sb-main-title">{{ isReaderMode && profile ? localizedBookName(profile) : sb.libraryTitle }}</h1>
         </div>
       </div>
@@ -376,7 +375,7 @@ onBeforeUnmount(() => {
     <main v-if="!isReaderMode" class="sb-library-main">
       <section class="sb-library-intro">
         <p class="sb-library-subtitle">{{ sb.librarySubtitle }}</p>
-        <p class="sb-observer-seal">{{ sb.observerNote }}</p>
+        <p class="sb-chronicle-seal">{{ sb.chronicleNote }}</p>
 
         <div class="sb-toolbar">
           <div class="sb-filter-tabs" role="tablist">
@@ -579,7 +578,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <p class="sb-observer-seal-inline">{{ sb.observerNote }}</p>
+        <p class="sb-chronicle-seal-inline">{{ sb.chronicleNote }}</p>
 
         <div v-if="loadingDetail" class="sb-state-banner">{{ sb.loadingLabel }}</div>
         <div v-else-if="error" class="sb-state-banner sb-error">{{ sb.loadError }}</div>
@@ -779,13 +778,6 @@ onBeforeUnmount(() => {
   flex-direction: column;
 }
 
-.sb-observer-badge {
-  font-size: 0.72rem;
-  letter-spacing: 0.14em;
-  color: var(--accent-gold);
-  text-transform: uppercase;
-}
-
 .sb-main-title {
   margin: 0;
   font-family: var(--font-serif);
@@ -835,8 +827,8 @@ onBeforeUnmount(() => {
   color: var(--text-parchment);
 }
 
-.sb-observer-seal,
-.sb-observer-seal-inline {
+.sb-chronicle-seal,
+.sb-chronicle-seal-inline {
   margin: 0 0 1rem;
   font-size: 0.84rem;
   color: var(--text-muted);

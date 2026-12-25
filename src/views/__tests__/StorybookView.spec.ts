@@ -22,7 +22,7 @@ function createFakeJwt(sub: string, name: string): string {
   return `${encode({ alg: 'RS256' })}.${encode({ sub, name, email: `${sub}@example.com`, exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`
 }
 
-describe('StorybookView observer library, novel formatting, dual reading modes & owner-only rename', () => {
+describe('StorybookView memoirs library, novel formatting, dual reading modes & owner-only rename', () => {
   beforeEach(() => {
     localStorage.clear()
     sessionStorage.clear()
@@ -248,6 +248,9 @@ describe('StorybookView observer library, novel formatting, dual reading modes &
     const wrapper = mount(StorybookView)
     await flushPromises()
 
+    expect(wrapper.find('.sb-main-title').text()).toBe('冒險回憶錄')
+    expect(wrapper.find('.sb-observer-badge').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('觀察者')
     expect(wrapper.text()).toContain('亞瑟・晨星')
     expect(wrapper.text()).toContain('老闆娘・艾琳')
     expect(wrapper.text()).toContain('登入並扮演角色寫故事')

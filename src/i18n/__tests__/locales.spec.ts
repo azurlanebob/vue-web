@@ -8,6 +8,7 @@ import {
   matchLocaleTag,
 } from '@/i18n/locales'
 import { TAVERN_MESSAGES } from '@/i18n/tavernMessages'
+import { STORYBOOK_MESSAGES } from '@/i18n/storybookMessages'
 import { translateNpcInfo, translateRaceInfo } from '@/i18n/gameTerms'
 import { DEFAULT_CALENDARS, formatLocalCalendarYear, formatStarYear } from '@/utils/starCalendar'
 
@@ -32,21 +33,20 @@ describe('11-locale dictionary and browser detection', () => {
       const msg = LOGIN_MESSAGES[locale]
       expect(msg.pageTitle).toBeTruthy()
       expect(msg.realmSubtitle).toBeTruthy()
-      expect(msg.guildTitle).toBeTruthy()
-      expect(msg.guildSubtitle).toBeTruthy()
-      expect(msg.featurePills).toHaveLength(3)
+      expect(msg.portalTitle).toBeTruthy()
+      expect(msg.portalSubtitle).toBeTruthy()
       expect(msg.dividerLabel).toBeTruthy()
       expect(msg.loadingGateHint).toBeTruthy()
       expect(msg.lockNotice).toBeTruthy()
       expect(GOOGLE_GIS_LOCALE_MAP[locale]).toBeTruthy()
 
-      // Enforce zero out-of-world engineering jargon or rule-breaking card edit claims
+      // Enforce zero out-of-world engineering jargon, guild wording, or rule-breaking card edit claims
       const combined = [
         msg.realmSubtitle,
-        msg.guildTitle,
-        msg.guildSubtitle,
-        ...msg.featurePills,
+        msg.portalTitle,
+        msg.portalSubtitle,
         msg.dividerLabel,
+        msg.googleButtonAriaLabel,
         msg.loadingGateHint,
         msg.lockNotice,
         msg.missingClientIdError,
@@ -54,9 +54,20 @@ describe('11-locale dictionary and browser detection', () => {
         msg.sdkLoadError,
       ].join(' ')
       expect(combined).not.toMatch(/offset|append-only|scene\.update|WebSocket|WSS|JSON|VITE_/i)
+      expect(combined).not.toMatch(/公會|公会|ギルド|길드|guild|gremio|guilda|guilde|gilde|гильд|serikat/i)
+      expect(combined).not.toContain('星歷動態酒館')
       expect(combined).not.toContain('自由混搭身份卡')
       expect(combined).not.toContain('AI 冒險夥伴')
       expect(combined).not.toContain('即時串流')
+
+      const sb = STORYBOOK_MESSAGES[locale]
+      expect(sb.libraryTitle).toBeTruthy()
+      expect(sb.enterLibraryBtn).toBeTruthy()
+      expect(sb.chronicleNote).toBeTruthy()
+      const sbCombined = JSON.stringify(sb)
+      expect(sbCombined).not.toMatch(
+        /觀察者|观察者|観察者|관찰자|observer|observador|observateur|beobachter|наблюдател|pengamat|免登入|免登录|ログイン不要|로그인 불필요|Guest Readable|Lectura libre|Leitura livre|Accès libre|Ohne Anmeldung|чтение без входа|Baca Tanpa Masuk/i,
+      )
     }
   })
 
@@ -114,6 +125,7 @@ describe('11-locale dictionary and browser detection', () => {
 
       const combined = JSON.stringify(tm)
       expect(combined).not.toMatch(/offset|append-only|scene\.update|WebSocket|WSS|JSON|HTTP|\bEnum\b|VITE_|鎖定創角|Ollama|VRAM|Redis|go-chat|Laravel Swoole|cache_hit|熱點歷史引擎/i)
+      expect(tm.header.signOut).not.toMatch(/公會|公会|ギルド|길드|guild|gremio|guilda|guilde|gilde|гильд|serikat/i)
 
       const preStar = formatStarYear(-400, locale)
       const preOrion = formatLocalCalendarYear(900, orion, locale)
