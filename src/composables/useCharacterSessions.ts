@@ -22,6 +22,12 @@ export type StagedTimeAdvanceKey = 'plus1h' | 'nextMorning' | 'plus1d' | 'plus1m
 export interface PendingScenePatch {
   weather?: string
   timeAdvanceKey?: StagedTimeAdvanceKey
+  customTimeDelta?: {
+    hours?: number
+    days?: number
+    months?: number
+    label: string
+  }
   timeOfDay?: string
   location?: string
 }

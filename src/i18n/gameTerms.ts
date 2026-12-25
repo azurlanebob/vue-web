@@ -140,7 +140,83 @@ const WEATHERS: TermTable = {
     ru: 'Снегопад',
     id: 'Salju Lebat',
   },
+  陰雲密佈: {
+    en: 'Overcast Skies',
+    'zh-TW': '陰雲密佈',
+    'zh-CN': '阴云密布',
+    ja: '曇り空',
+    ko: '짙은 구름',
+    es: 'Cielo nublado',
+    'pt-BR': 'Céu nublado',
+    fr: 'Ciel couvert',
+    de: 'Bedeckter Himmel',
+    ru: 'Пасмурно',
+    id: 'Mendung Tebal',
+  },
+  狂風呼嘯: {
+    en: 'Howling Gale',
+    'zh-TW': '狂風呼嘯',
+    'zh-CN': '狂风呼啸',
+    ja: '吹き荒れる強風',
+    ko: '거센 강풍',
+    es: 'Vendaval aullante',
+    'pt-BR': 'Vendaval uivante',
+    fr: 'Vent violent',
+    de: 'Heulender Sturmwind',
+    ru: 'Шквальный ветер',
+    id: 'Angin Kencang',
+  },
+  暴風驟雨: {
+    en: 'Fierce Squall',
+    'zh-TW': '暴風驟雨',
+    'zh-CN': '暴风骤雨',
+    ja: '暴風雨',
+    ko: '폭풍우',
+    es: 'Tempestad furiosa',
+    'pt-BR': 'Tempestade violenta',
+    fr: 'Tempête battante',
+    de: 'Heftiger Unwettersturm',
+    ru: 'Буря с ливнем',
+    id: 'Badai Angin Hujan',
+  },
+  狂風暴雪: {
+    en: 'Raging Blizzard',
+    'zh-TW': '狂風暴雪',
+    'zh-CN': '狂风暴雪',
+    ja: '猛吹雪',
+    ko: '거센 눈보라',
+    es: 'Ventisca feroz',
+    'pt-BR': 'Nevasca furiosa',
+    fr: 'Blizzard déchaîné',
+    de: 'Tobender Schneesturm',
+    ru: 'Свирепая метель',
+    id: 'Badai Salju',
+  },
 }
+
+export interface WeatherCatalogOption {
+  value: string
+  key: string
+  aliases: string[]
+}
+
+export const STANDARD_WEATHER_CATALOG: readonly WeatherCatalogOption[] = [
+  { value: '晴朗微風', key: 'clear_breeze', aliases: ['clear', 'sunny', 'breeze', '晴天', '放晴', '晴朗'] },
+  { value: '陰雲密佈', key: 'overcast', aliases: ['overcast', 'cloudy', '陰天', '烏雲', '陰雲'] },
+  { value: '微風轉涼', key: 'cool_breeze', aliases: ['chilly', 'cool', 'breeze', '涼風', '寒風'] },
+  { value: '狂風呼嘯', key: 'fierce_gale', aliases: ['gale', 'wind', 'windy', '狂風', '強風', '大風'] },
+  { value: '細雨綿綿', key: 'light_rain', aliases: ['drizzle', 'light rain', '細雨', '小雨'] },
+  { value: '傾盆大雨', key: 'heavy_rain', aliases: ['downpour', 'heavy rain', 'rain', '大雨', '豪雨'] },
+  { value: '雷鳴暴雨', key: 'thunderstorm', aliases: ['thunderstorm', 'lightning', 'storm', '雷雨', '暴雨'] },
+  { value: '暴風驟雨', key: 'squall_storm', aliases: ['squall', 'tempest', 'storm', '暴風雨', '驟雨'] },
+  { value: '薄霧瀰漫', key: 'light_mist', aliases: ['mist', 'light fog', '薄霧', '起霧'] },
+  { value: '濃霧瀰漫', key: 'dense_fog', aliases: ['dense fog', 'thick fog', 'fog', '濃霧', '大霧'] },
+  { value: '初雪飄落', key: 'light_snow', aliases: ['light snow', 'snowfall', 'snow', '初雪', '飄雪'] },
+  { value: '大雪紛飛', key: 'heavy_snow', aliases: ['heavy snow', 'snow', '大雪', '積雪'] },
+  { value: '狂風暴雪', key: 'blizzard', aliases: ['blizzard', 'snowstorm', '暴風雪', '暴雪'] },
+]
+
+export const STANDARD_WEATHERS: readonly string[] = STANDARD_WEATHER_CATALOG.map((item) => item.value)
 
 const TIMES_OF_DAY: TermTable = {
   清晨: {

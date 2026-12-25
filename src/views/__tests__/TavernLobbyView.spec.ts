@@ -1165,7 +1165,10 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       // Conflicting actions are disabled while turn is busy, while character switching remains unlocked (0ms multi-char)
       expect((wrapper.find('.btn-send').element as HTMLButtonElement).disabled).toBe(true)
       expect((wrapper.find('#character-select').element as HTMLSelectElement).disabled).toBe(false)
-      const directorBtns = wrapper.findAll('.right-panel .director-btn')
+      expect(wrapper.find('.right-panel').exists()).toBe(false)
+      await wrapper.find('.btn-scene-drawer').trigger('click')
+      await nextTick()
+      const directorBtns = wrapper.findAll('.scene-drawer .director-btn')
       expect(directorBtns.length).toBeGreaterThan(0)
       for (const btn of directorBtns) {
         expect((btn.element as HTMLButtonElement).disabled).toBe(true)
@@ -1215,19 +1218,21 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       await nextTick()
 
       // Unlocked after idle
-      expect((wrapper.findAll('.right-panel .director-btn')[0].element as HTMLButtonElement).disabled).toBe(false)
+      expect((wrapper.findAll('.scene-drawer .director-btn')[0].element as HTMLButtonElement).disabled).toBe(false)
 
       // Verify 200s failsafe unlock when backend never emits idle
       await textarea.setValue('再來一杯麥酒')
       await wrapper.find('form.composer').trigger('submit.prevent')
       await nextTick()
       expect(wrapper.find('.turn-waiting-card').exists()).toBe(true)
-      expect((wrapper.findAll('.right-panel .director-btn')[0].element as HTMLButtonElement).disabled).toBe(true)
+      await wrapper.find('.btn-scene-drawer').trigger('click')
+      await nextTick()
+      expect((wrapper.findAll('.scene-drawer .director-btn')[0].element as HTMLButtonElement).disabled).toBe(true)
 
       vi.advanceTimersByTime(200_000)
       await nextTick()
       expect(wrapper.find('.turn-waiting-card').exists()).toBe(false)
-      expect((wrapper.findAll('.right-panel .director-btn')[0].element as HTMLButtonElement).disabled).toBe(false)
+      expect((wrapper.findAll('.scene-drawer .director-btn')[0].element as HTMLButtonElement).disabled).toBe(false)
     } finally {
       vi.useRealTimers()
     }
@@ -2141,5 +2146,108 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     // Leave circle without consent gate
     await wrapper.find('.circle-status-banner .btn-traveler-action.is-leave').trigger('click')
     expect(ws.sent.some((msg) => msg.includes('"type":"circle.leave"') && msg.includes('char-default-1'))).toBe(true)
+  })
+
+  it('provides 2-column composite composer with @ mention <= T filtering, Writing Guide, /gm isolation, and seamless co-op NPC bubbles', async () => {
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+    const ws = MockWebSocket.instances[0]!
+    await nextTick()
+
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      character_id: 'char-default-1',
+      scene: {
+        world_id: 'world-orion',
+        location: '港邊酒館',
+        weather: '晴朗微風',
+        time_of_day: '黃昏',
+        atmosphere: '溫暖熱鬧',
+        star_time: { year: 1100, month: 1, day: 1, hour: 18, minute: 30 },
+        star_timestamp: 570240000,
+      },
+      npcs: [
+        {
+          id: 'npc-innkeeper',
+          name: '老闆娘・艾琳',
+          race: '人類',
+          mobility: 'anchored',
+          is_active: true,
+        },
+        {
+          id: 'npc-knight',
+          name: '流浪劍士・雷恩',
+          race: '半精靈',
+          mobility: 'anchored',
+          is_active: false, // away at viewer StarTime
+        },
+      ],
+      travelers: [
+        {
+          character_id: 'char-other-human',
+          display_label: '灰袍精靈旅人',
+          race: '精靈',
+          star_timestamp: 570240000,
+          location: '港邊酒館',
+          status: 'solo',
+        },
+      ],
+    })
+    await nextTick()
+
+    // 1. Two-column stage removes .right-panel; Scene Drawer holds all 13 weather controls
+    expect(wrapper.find('.right-panel').exists()).toBe(false)
+    await wrapper.find('.btn-scene-drawer').trigger('click')
+    await nextTick()
+    expect(wrapper.findAll('.scene-drawer .director-btn').length).toBeGreaterThanOrEqual(22)
+
+    // 2. @ autocomplete shows only active <= T NPCs and excludes inactive NPCs & co-located human travelers
+    const textarea = wrapper.find('#rpg-chat-input')
+    await textarea.setValue('@')
+    await nextTick()
+    const autocompleteText = wrapper.find('.composer-autocomplete').text()
+    expect(autocompleteText).toContain('老闆娘・艾琳')
+    expect(autocompleteText).not.toContain('流浪劍士・雷恩')
+    expect(autocompleteText).not.toContain('灰袍精靈旅人')
+
+    // 3. Writing Guide (?) opens and fills multi-line example cleanly
+    await wrapper.find('.btn-writing-guide').trigger('click')
+    await nextTick()
+    expect(wrapper.find('.writing-guide-panel').exists()).toBe(true)
+    await wrapper.find('.btn-fill-example').trigger('click')
+    await nextTick()
+    expect((textarea.element as HTMLTextAreaElement).value).toContain('/narrator')
+
+    // 4. Composite turn submission sends structured segments, hides /gm from feed, shows quiet receipt, and renders co-op NPC cleanly
+    await textarea.setValue([
+      '/narrator 炭火輕聲噼啪作響。',
+      '@老闆娘・艾琳：夜裡風涼，我替你多添了塊炭。',
+      '*我微笑致意*',
+      '/gm 讓艾琳顯得有些疲憊',
+    ].join('\n'))
+    await nextTick()
+    expect(wrapper.findAll('.composer-preview-strip .preview-badge')).toHaveLength(4)
+
+    await wrapper.find('form.composer').trigger('submit.prevent')
+    await nextTick()
+
+    const sentUserMsg = ws.sent.find((raw) => raw.includes('"type":"user.message"') && raw.includes('"segments"'))
+    expect(sentUserMsg).toBeTruthy()
+    expect(sentUserMsg).toContain('"kind":"npc"')
+    expect(sentUserMsg).toContain('"kind":"gm"')
+    expect(wrapper.find('.gm-receipt-banner').exists()).toBe(true)
+    expect(wrapper.find('.chat-feed').text()).not.toContain('讓艾琳顯得有些疲憊')
+    // Co-op NPC appears as normal left NPC bubble without model/AI tags
+    const npcRows = wrapper.findAll('.msg-row.is-npc')
+    expect(npcRows.length).toBeGreaterThanOrEqual(1)
+    expect(npcRows[0].text()).toContain('夜裡風涼，我替你多添了塊炭。')
+    expect(npcRows[0].find('.msg-model-tag').exists()).toBe(false)
   })
 })
