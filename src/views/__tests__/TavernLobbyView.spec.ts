@@ -942,10 +942,10 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
         expect((btn.element as HTMLButtonElement).disabled).toBe(true)
       }
 
-      // Harmless browsing (e.g. toggling NPC knowledge drawer) remains clickable
-      const knowledgeToggle = wrapper.find('.btn-knowledge-toggle')
-      expect(knowledgeToggle.exists()).toBe(true)
-      expect((knowledgeToggle.element as HTMLButtonElement).disabled).toBe(false)
+      // NPC knowledge drawer is hidden from the player sidebar (BOB-30), while harmless browsing (character selector) stays unlocked
+      expect(wrapper.find('.npc-knowledge-bar').exists()).toBe(false)
+      expect(wrapper.find('.btn-knowledge-toggle').exists()).toBe(false)
+      expect(wrapper.find('.npc-knowledge-drawer').exists()).toBe(false)
 
       // Backend reports waiting_gpu -> updates to calming archive copy
       ws.emitServerEvent({
@@ -1218,5 +1218,105 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     }
     expect(wrapper.findAll('.character-tab')).toHaveLength(7)
     expect(wrapper.findAll('.chat-feed')).toHaveLength(6)
+  })
+
+  it('hides NPC known-facts UI completely even when knowledge records exist, while keeping silent name disclosure logic', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/npc-knowledge')) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: [
+                {
+                  id: 'k-secret-1',
+                  npc_id: 'npc-innkeeper',
+                  target_character_id: 'char-hidden',
+                  fact_category: 'identity',
+                  fact_content: '自稱名為「亞瑟」',
+                  source_type: 'self_disclosed',
+                  source_actor_name: '亞瑟',
+                  learned_at: '2026-12-24T00:00:00Z',
+                },
+              ],
+            }),
+          }
+        }
+        if (url.includes('/v1/characters') && !url.includes('/activate')) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: [
+                {
+                  id: 'char-hidden',
+                  user_sub: 'sub-test-1',
+                  name: '亞瑟',
+                  age: 22,
+                  is_active: true,
+                  starting_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+                  current_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+                  current_star_timestamp: 570240480,
+                  visibility_profile: {
+                    race: '人類',
+                    body_type: '中等',
+                    gender: '男',
+                    appearance_notes: '一般長相',
+                    visible_equipment: [],
+                  },
+                  identity_card: {
+                    names: [{ value: '亞瑟', status: 'confirmed' }],
+                    origins: [{ value: '旅人', status: 'confirmed' }],
+                    titles: [],
+                    skills: [],
+                    passives: [],
+                    items: [],
+                    backstory: '',
+                  },
+                },
+              ],
+              active_character_id: 'char-hidden',
+            }),
+          }
+        }
+        if (url.includes('/messages')) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: [],
+              meta: { engine: 'go', cache_hit: false, next_cursor: null, has_more: false },
+            }),
+          }
+        }
+        return { ok: true, json: async () => ({ data: [] }) }
+      }),
+    )
+
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('.npc-list').exists()).toBe(true)
+    expect(wrapper.findAll('.npc-card').length).toBeGreaterThan(0)
+    expect(wrapper.find('.npc-knowledge-bar').exists()).toBe(false)
+    expect(wrapper.find('.npc-knowledge-drawer').exists()).toBe(false)
+    expect(wrapper.find('.btn-knowledge-toggle').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('已知情報')
+    expect(wrapper.text()).not.toContain('Known About You')
+
+    // Silent background name disclosure still works on WS wire without any visible UI
+    const ws = MockWebSocket.instances[0]
+    expect(ws).toBeTruthy()
+    await wrapper.find('#rpg-chat-input').setValue('艾琳老闆娘，早安')
+    await wrapper.find('form.composer').trigger('submit.prevent')
+    await nextTick()
+    const sentPayload = JSON.parse(ws.sent[ws.sent.length - 1]) as { sender_name?: string }
+    expect(sentPayload.sender_name).toBe('亞瑟')
   })
 })
