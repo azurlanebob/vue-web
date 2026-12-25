@@ -1198,7 +1198,7 @@ onBeforeUnmount(() => {
                     <span v-else-if="entry.status === 'historical'" class="status-pill is-historical">{{ sm.historicalBadge }}</span>
                   </div>
                   <div
-                    v-if="entry.status === 'suspected'"
+                    v-if="entry.status === 'suspected' || entry.status === 'confirmed'"
                     class="suspected-entry-actions"
                     :aria-busy="resolvingSuspected ? 'true' : undefined"
                   >
@@ -1229,6 +1229,7 @@ onBeforeUnmount(() => {
                     </template>
                     <template v-else>
                       <button
+                        v-if="entry.status === 'suspected'"
                         type="button"
                         class="btn-suspected-keep"
                         :class="{ 'is-loading': isEntryActionLoading(sec.key, entry.value, 'keep') }"

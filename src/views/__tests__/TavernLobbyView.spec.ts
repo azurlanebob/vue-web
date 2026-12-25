@@ -35,11 +35,17 @@ class MockWebSocket {
   onclose: (() => void) | null = null
   onerror: (() => void) | null = null
   sent: string[] = []
+  private openTimer: ReturnType<typeof setTimeout> | null = null
 
   constructor(url: string) {
     this.url = url
     MockWebSocket.instances.push(this)
-    setTimeout(() => this.onopen?.(), 0)
+    this.openTimer = setTimeout(() => {
+      this.openTimer = null
+      if (this.readyState === 1) {
+        this.onopen?.()
+      }
+    }, 0)
   }
 
   send(data: string): void {
@@ -48,6 +54,10 @@ class MockWebSocket {
 
   close(): void {
     this.readyState = 3
+    if (this.openTimer !== null) {
+      clearTimeout(this.openTimer)
+      this.openTimer = null
+    }
   }
 
   emitServerEvent(payload: Record<string, unknown>): void {
@@ -2568,7 +2578,16 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
               ...currentChar,
               identity_card: {
                 ...currentChar.identity_card,
-                titles: [],
+                titles: currentChar.identity_card.titles.filter((t) => t.value !== payload.value),
+              },
+            }
+          }
+          if (payload.section === 'names' && payload.action === 'delete') {
+            currentChar = {
+              ...currentChar,
+              identity_card: {
+                ...currentChar.identity_card,
+                names: currentChar.identity_card.names.filter((n) => n.value !== payload.value),
               },
             }
           }
@@ -2589,6 +2608,10 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.find('.pending-suspected-badge').text()).toContain('待確認 2')
     const suspectedBtns = wrapper.findAll('.mini-tag.is-suspected.is-interactive')
     expect(suspectedBtns).toHaveLength(2)
+
+    // Confirmed public visible_equipment ("弓") stays non-interactive
+    const publicZone = wrapper.findAll('.identity-preview-card .preview-zone')[0]!
+    expect(publicZone.findAll('.mini-tag.is-interactive')).toHaveLength(0)
 
     // 1. Click suspected name "支亞" -> opens quick popover -> keep
     const zhiyaBtn = suspectedBtns.find((b) => b.text().includes('支亞'))
@@ -2614,6 +2637,19 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     const privateTagsZone = wrapper.findAll('.identity-preview-card .preview-zone')[2]!.find('.mini-tags')
     expect(privateTagsZone.text()).not.toContain('被強暴而沒有穿衣服')
     expect(wrapper.find('.card-toast').text()).toContain('已永久移除誤判「被強暴而沒有穿衣服」')
+
+    // 3. Click confirmed private note "支亞" -> opens quick popover without keep button -> delete -> confirm inline
+    const confirmedZhiyaBtn = wrapper.findAll('.mini-tag.is-removable.is-interactive').find((b) => b.text().includes('支亞'))
+    expect(confirmedZhiyaBtn).toBeTruthy()
+    await confirmedZhiyaBtn!.trigger('click')
+    expect(wrapper.find('.btn-quick-keep').exists()).toBe(false)
+    expect(wrapper.find('.suspected-quick-hint').text()).toContain('私人身份筆記可刪除誤判')
+    await wrapper.find('.btn-quick-delete').trigger('click')
+    await wrapper.find('.btn-quick-confirm-delete').trigger('click')
+    await flushPromises()
+
+    expect(resolveCalls[2]).toEqual({ section: 'names', value: '支亞', action: 'delete' })
+    expect(privateTagsZone.text()).not.toContain('支亞')
     wrapper.unmount()
   })
 

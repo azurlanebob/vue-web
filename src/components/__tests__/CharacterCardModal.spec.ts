@@ -379,7 +379,7 @@ describe('CharacterCardModal', () => {
     expect(emitted![2][0].starting_location).toBeUndefined()
   })
 
-  it('allows keeping or inline-confirmed deleting of suspected entries only, keeping confirmed and historical locked (BOB-38)', async () => {
+  it('allows keeping suspected entries and deleting suspected or confirmed private identity notes while keeping visible_equipment confirmed and historical locked (BOB-38)', async () => {
     const character: PlayerCharacter = {
       id: 'char-bob38-modal',
       user_sub: 'sub-1',
@@ -428,9 +428,13 @@ describe('CharacterCardModal', () => {
     // Pending banner reports 3 suspected entries across public + private sections
     expect(wrapper.find('.suspected-pending-banner').text()).toContain('3')
 
-    // Confirmed entries must have zero keep/delete action buttons; only 3 suspected entries have them
+    // Keep buttons appear ONLY on the 3 suspected entries; delete buttons appear on the 3 suspected entries + 2 confirmed private notes (origins + titles)
+    // Public confirmed visible_equipment ("弓") and historical ("舊港守夜人") have zero action buttons.
     expect(wrapper.findAll('.btn-suspected-keep')).toHaveLength(3)
-    expect(wrapper.findAll('.btn-suspected-delete')).toHaveLength(3)
+    expect(wrapper.findAll('.btn-suspected-delete')).toHaveLength(5)
+    const publicSection = wrapper.find('.card-fieldset.is-public')
+    expect(publicSection.findAll('.btn-suspected-keep')).toHaveLength(1)
+    expect(publicSection.findAll('.btn-suspected-delete')).toHaveLength(1)
 
     // Keep suspected name "支亞"
     const keepButtons = wrapper.findAll('.btn-suspected-keep')
@@ -441,22 +445,36 @@ describe('CharacterCardModal', () => {
       action: 'keep',
     })
 
-    // Click delete on "被強暴而沒有穿衣服" -> opens inline confirmation, cancel closes without emitting
-    const deleteButtons = wrapper.findAll('.btn-suspected-delete')
-    await deleteButtons[2]!.trigger('click')
+    // Click delete on suspected "被強暴而沒有穿衣服" (index 4: equip(0), names(1), origins(2), confirmed title(3), suspected title(4))
+    await wrapper.findAll('.btn-suspected-delete')[4]!.trigger('click')
     expect(wrapper.find('.suspected-confirm-prompt').text()).toContain('確定永久刪除')
     await wrapper.find('.btn-suspected-cancel').trigger('click')
     expect(wrapper.find('.suspected-confirm-prompt').exists()).toBe(false)
     expect(wrapper.emitted('resolve-suspected')).toHaveLength(1)
 
-    // Confirm inline delete -> emits delete payload
-    await wrapper.findAll('.btn-suspected-delete')[2]!.trigger('click')
+    // Confirm inline delete on suspected title -> emits delete payload
+    await wrapper.findAll('.btn-suspected-delete')[4]!.trigger('click')
     await wrapper.find('.btn-suspected-confirm-delete').trigger('click')
     expect(wrapper.emitted('resolve-suspected')?.[1]?.[0]).toEqual({
       section: 'titles',
       value: '被強暴而沒有穿衣服',
       action: 'delete',
     })
+
+    // Confirm inline delete on confirmed private title "森林部族族長之女" (index 3) -> emits delete payload
+    await wrapper.findAll('.btn-suspected-delete')[3]!.trigger('click')
+    await wrapper.find('.btn-suspected-confirm-delete').trigger('click')
+    expect(wrapper.emitted('resolve-suspected')?.[2]?.[0]).toEqual({
+      section: 'titles',
+      value: '森林部族族長之女',
+      action: 'delete',
+    })
+
+    // Expanding historical records still keeps historical entries completely locked with no buttons
+    await wrapper.find('.btn-past-records-toggle').trigger('click')
+    const historicalItem = wrapper.find('.timeline-item.status-historical')
+    expect(historicalItem.text()).toContain('舊港守夜人')
+    expect(historicalItem.findAll('button')).toHaveLength(0)
   })
 
   it('shows loading spinner, disables action buttons to prevent double submit, and renders error banner when resolvingSuspected is active (BOB-38)', async () => {
