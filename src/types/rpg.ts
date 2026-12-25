@@ -351,6 +351,14 @@ export interface LLMStatusSnapshot {
 
 export type SenderType = 'user' | 'npc' | 'narrator'
 export type BeatType = 'narrator' | 'dialogue' | 'action_only' | 'interrupt'
+export type ComposerSegmentKind = 'me' | 'action' | 'narrator' | 'npc' | 'gm'
+
+export interface ComposerSegment {
+  kind: ComposerSegmentKind
+  speaker_id?: string
+  speaker_name?: string
+  content: string
+}
 
 export interface ActorAvatar {
   id: string
@@ -429,6 +437,7 @@ export interface ChatMessageItem {
   id: string
   room_id: string
   sender_type: SenderType
+  entry_type?: string
   beat_type?: BeatType
   sender_id: string
   sender_name: string
@@ -524,6 +533,8 @@ export interface WSEventPayload {
   changes?: CharacterCardChange[]
   npc_knowledge_added?: NpcCharacterKnowledge[]
   content?: string
+  segments?: ComposerSegment[]
+  silent_mode?: boolean
   original_content?: string
   canonical_content?: string
   source_locale?: string

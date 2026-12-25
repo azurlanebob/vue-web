@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import CharacterCardModal from '@/components/CharacterCardModal.vue'
 import CharacterChatPane from '@/components/CharacterChatPane.vue'
@@ -18,6 +18,7 @@ import type { SupportedLocale } from '@/i18n/locales'
 import { formatFrontendVersionLabel } from '@/utils/appVersion'
 import { fetchRoomMessagesWithFailover, type HotPathFetchStats } from '@/utils/hotPathRouter'
 import {
+  STANDARD_WEATHERS,
   translateAppearanceNotes,
   translateAtmosphere,
   translateBodyType,
@@ -58,6 +59,20 @@ import {
   resolveInventoryItemName,
   resolveInventoryStatusLabel,
 } from '@/utils/currency'
+import {
+  buildAtMentionCandidates,
+  buildPerspectiveOptions,
+  filterCalendarChoices,
+  filterLocationChoices,
+  filterPeriodChoices,
+  filterSlashCommands,
+  filterWeatherChoices,
+  getTimePresetChoices,
+  parseComposerInput,
+  parseCustomTimeDelta,
+  STANDARD_PERIODS,
+  type SlashCommandName,
+} from '@/utils/compositeComposer'
 import {
   advanceStarTime,
   advanceToNextMorning,
@@ -116,8 +131,8 @@ const isScenePending = computed(
 const wsBaseUrl = (import.meta.env.VITE_WS_BASE_URL as string) || 'wss://ws-uat.azurlane.uk'
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string) || 'https://api-uat.azurlane.uk'
 
-const WEATHERS = ['晴朗微風', '微風轉涼', '細雨綿綿', '雷鳴暴雨', '初雪飄落']
-const TIMES = ['清晨', '正午', '黃昏', '深夜']
+const WEATHERS = STANDARD_WEATHERS
+const TIMES = STANDARD_PERIODS
 
 const currentRoomId = ref('tavern-1')
 const wsStatus = ref<'connecting' | 'connected' | 'disconnected'>('connecting')
@@ -126,7 +141,19 @@ const knockNoteDraft = ref('')
 const circleNoticeTimers: Record<string, number> = {}
 const selectedCalendarId = ref<string>('orion')
 const customLocation = ref('')
+const customTimeInput = ref('')
 const chatFormRef = ref<HTMLFormElement | null>(null)
+const textareaRef = ref<HTMLTextAreaElement | null>(null)
+const composerPerspective = ref<string>('me')
+const silentMode = ref<boolean>(false)
+const enterToSend = ref<boolean>(true)
+const sceneDrawerOpen = ref<boolean>(false)
+const writingGuideOpen = ref<boolean>(false)
+const gmReceiptNotice = ref<string>('')
+let gmReceiptTimer: number | null = null
+const slashSubCmd = ref<SlashCommandName | null>(null)
+const autocompleteDismissed = ref<boolean>(false)
+const autocompleteActiveIdx = ref<number>(0)
 const characterDrawerOpen = ref(false)
 const characterSearchQuery = ref('')
 const chatPaneRefs = ref<Record<string, InstanceType<typeof CharacterChatPane> | null>>({})
@@ -1372,15 +1399,15 @@ function handleWsEvent(evt: WSEventPayload): void {
           scene_snapshot: evt.scene ?? null,
           created_at: evt.created_at ?? new Date().toISOString(),
         }
-        // Replace matching optimistic local user bubble if present (never match peer circle messages)
-        const optIdx =
-          createdItem.sender_type === 'user' && !createdItem.sender_id.startsWith('char:')
-            ? session.messages.findIndex(
-                (mItem) =>
-                  mItem.id.startsWith('local-user-') &&
-                  (mItem.content === (evt.original_content || evt.content) || mItem.content === evt.content),
-              )
-            : -1
+        // Replace matching optimistic local bubble if present (never match peer circle messages)
+        const optIdx = !createdItem.sender_id.startsWith('char:')
+          ? session.messages.findIndex(
+              (mItem) =>
+                mItem.id.startsWith('local-') &&
+                mItem.sender_type === createdItem.sender_type &&
+                (mItem.content === (evt.original_content || evt.content) || mItem.content === evt.content),
+            )
+          : -1
         if (optIdx >= 0) {
           session.messages.splice(optIdx, 1, createdItem)
         } else {
@@ -1598,8 +1625,317 @@ function publicSenderLabelForWire(charId: string = activeSessionKey.value): stri
 const pendingScenePatch = computed<PendingScenePatch>(() => activeSession.value.pendingScenePatch)
 const hasPendingScenePatch = computed<boolean>(() => {
   const p = pendingScenePatch.value
-  return Boolean(p.weather || p.timeAdvanceKey || p.timeOfDay || p.location)
+  return Boolean(p.weather || p.timeAdvanceKey || p.customTimeDelta || p.timeOfDay || p.location)
 })
+
+const perspectiveOptions = computed(() =>
+  buildPerspectiveOptions(activeNpcs.value, locale.value, m.value.chat, worldRaces.value),
+)
+
+watch(perspectiveOptions, (opts) => {
+  if (!opts.some((opt) => opt.key === composerPerspective.value)) {
+    composerPerspective.value = 'me'
+  }
+})
+
+const parsedDraft = computed(() =>
+  parseComposerInput(
+    draftMessage.value,
+    composerPerspective.value,
+    activeNpcs.value,
+    locale.value,
+    m.value.chat,
+    publicSenderLabelForWire(activeSessionKey.value),
+    worldRaces.value,
+  ),
+)
+
+const caretIndex = ref<number>(0)
+
+watch(draftMessage, (next) => {
+  autocompleteDismissed.value = false
+  autocompleteActiveIdx.value = 0
+  if (caretIndex.value > next.length) {
+    caretIndex.value = next.length
+  }
+  void nextTick(() => {
+    adjustTextareaHeight()
+  })
+})
+
+function adjustTextareaHeight(): void {
+  const el = textareaRef.value
+  if (!el) return
+  el.style.height = 'auto'
+  const scrollH = el.scrollHeight
+  if (scrollH > 0) {
+    el.style.height = `${Math.min(Math.max(scrollH, 48), 184)}px`
+  }
+}
+
+function syncCaretFromTextarea(): void {
+  const el = textareaRef.value
+  caretIndex.value = el ? (el.selectionStart ?? draftMessage.value.length) : draftMessage.value.length
+}
+
+const activeTrigger = computed<{
+  mode: 'none' | 'at' | 'slash' | 'slash-sub'
+  subCmd?: SlashCommandName
+  query: string
+  replaceStart: number
+  replaceEnd: number
+  atLineStart?: boolean
+}>(() => {
+  if (autocompleteDismissed.value) {
+    return { mode: 'none', query: '', replaceStart: 0, replaceEnd: 0 }
+  }
+  const text = draftMessage.value
+  const pos = Math.min(Math.max(caretIndex.value, 0), text.length)
+  const usePos = document.activeElement === textareaRef.value ? pos : text.length
+  const lineStart = text.lastIndexOf('\n', usePos - 1) + 1
+  const linePrefix = text.slice(lineStart, usePos)
+
+  const atMatch = linePrefix.match(/@([^\s@/:：]*)$/)
+  if (atMatch && atMatch.index !== undefined) {
+    const beforeAt = linePrefix.slice(0, atMatch.index).trim()
+    return {
+      mode: 'at',
+      query: atMatch[1],
+      replaceStart: lineStart + atMatch.index,
+      replaceEnd: usePos,
+      atLineStart: beforeAt.length === 0,
+    }
+  }
+
+  const subMatch = linePrefix.match(/^\/(weather|time|period|move|calendar)\s+(.*)$/i)
+  if (subMatch) {
+    return {
+      mode: 'slash-sub',
+      subCmd: subMatch[1].toLowerCase() as SlashCommandName,
+      query: subMatch[2],
+      replaceStart: lineStart,
+      replaceEnd: usePos,
+    }
+  }
+  if (slashSubCmd.value) {
+    return {
+      mode: 'slash-sub',
+      subCmd: slashSubCmd.value,
+      query: linePrefix.replace(/^\/\S*\s*/, ''),
+      replaceStart: lineStart,
+      replaceEnd: usePos,
+    }
+  }
+
+  const slashMatch = linePrefix.match(/^\/([^\s]*)$/)
+  if (slashMatch) {
+    return {
+      mode: 'slash',
+      query: slashMatch[1],
+      replaceStart: lineStart,
+      replaceEnd: usePos,
+    }
+  }
+
+  return { mode: 'none', query: '', replaceStart: usePos, replaceEnd: usePos }
+})
+
+const atMentionItems = computed(() =>
+  activeTrigger.value.mode === 'at'
+    ? buildAtMentionCandidates(activeNpcs.value, locale.value, activeTrigger.value.query, worldRaces.value)
+    : [],
+)
+
+const slashCommandItems = computed(() =>
+  activeTrigger.value.mode === 'slash' ? filterSlashCommands(activeTrigger.value.query, m.value.chat) : [],
+)
+
+interface AutocompleteSubOption {
+  id: string
+  label: string
+  badge?: string
+  apply: () => void
+}
+
+const slashSubOptions = computed<AutocompleteSubOption[]>(() => {
+  if (activeTrigger.value.mode !== 'slash-sub') return []
+  const cmd = activeTrigger.value.subCmd
+  const q = activeTrigger.value.query
+  if (cmd === 'weather') {
+    return filterWeatherChoices(q, locale.value).map((w) => ({
+      id: w.value,
+      label: w.label,
+      apply: () => stageWeather(w.value),
+    }))
+  }
+  if (cmd === 'period') {
+    return filterPeriodChoices(q, locale.value).map((p) => ({
+      id: p.value,
+      label: p.label,
+      apply: () => stageTimeOfDay(p.value),
+    }))
+  }
+  if (cmd === 'time') {
+    const presets: AutocompleteSubOption[] = getTimePresetChoices(m.value.director)
+      .filter((p) => !q.trim() || [p.label, ...p.aliases].join(' ').toLowerCase().includes(q.trim().toLowerCase()))
+      .map((p) => ({
+        id: p.key,
+        label: p.label,
+        apply: () => stageTimeAdvance(p.key),
+      }))
+    const custom = parseCustomTimeDelta(q, locale.value)
+    if (custom) {
+      presets.unshift({
+        id: `custom-${custom.label}`,
+        label: custom.label,
+        badge: '+',
+        apply: () => stageCustomTimeDelta(custom),
+      })
+    }
+    return presets
+  }
+  if (cmd === 'move') {
+    return filterLocationChoices(q, worldLocations.value, locale.value).map((loc) => ({
+      id: loc.value,
+      label: loc.label,
+      badge: loc.isCustom ? '+' : undefined,
+      apply: () => {
+        activeSession.value.pendingScenePatch = {
+          ...activeSession.value.pendingScenePatch,
+          location: loc.value,
+        }
+      },
+    }))
+  }
+  if (cmd === 'calendar') {
+    return filterCalendarChoices(q, calendars.value, activeStarTime.value.year, locale.value).map((cal) => ({
+      id: cal.id,
+      label: cal.label,
+      apply: () => {
+        selectedCalendarId.value = cal.id
+      },
+    }))
+  }
+  return []
+})
+
+const currentAutocompleteCount = computed(() => {
+  if (activeTrigger.value.mode === 'at') return atMentionItems.value.length
+  if (activeTrigger.value.mode === 'slash') return slashCommandItems.value.length
+  if (activeTrigger.value.mode === 'slash-sub') return slashSubOptions.value.length
+  return 0
+})
+
+function removeTriggerFragmentAndRefocus(nextTextToInsert = ''): void {
+  const trig = activeTrigger.value
+  const text = draftMessage.value
+  const before = text.slice(0, trig.replaceStart)
+  const after = text.slice(trig.replaceEnd)
+  draftMessage.value = before + nextTextToInsert + after
+  const targetCaret = before.length + nextTextToInsert.length
+  caretIndex.value = targetCaret
+  slashSubCmd.value = null
+  void nextTick(() => {
+    if (textareaRef.value) {
+      textareaRef.value.focus()
+      textareaRef.value.setSelectionRange(targetCaret, targetCaret)
+    }
+  })
+}
+
+function selectAtMention(item: { id: string; name: string }): void {
+  const insertion = activeTrigger.value.atLineStart ? `@${item.name}：` : `@${item.name} `
+  removeTriggerFragmentAndRefocus(insertion)
+}
+
+function selectSlashCommand(cmdName: SlashCommandName, hasSubmenu: boolean): void {
+  if (hasSubmenu) {
+    const trig = activeTrigger.value
+    const text = draftMessage.value
+    const before = text.slice(0, trig.replaceStart)
+    const after = text.slice(trig.replaceEnd)
+    const inserted = `/${cmdName} `
+    draftMessage.value = before + inserted + after
+    caretIndex.value = before.length + inserted.length
+    slashSubCmd.value = cmdName
+    autocompleteActiveIdx.value = 0
+    void nextTick(() => textareaRef.value?.focus())
+    return
+  }
+  if (cmdName === 'silent') {
+    silentMode.value = true
+    removeTriggerFragmentAndRefocus('')
+    return
+  }
+  removeTriggerFragmentAndRefocus(`/${cmdName} `)
+}
+
+function selectSlashSubOption(opt: AutocompleteSubOption): void {
+  opt.apply()
+  removeTriggerFragmentAndRefocus('')
+}
+
+function applyAutocompleteIndex(idx: number): boolean {
+  const mode = activeTrigger.value.mode
+  if (mode === 'at') {
+    const item = atMentionItems.value[idx]
+    if (!item) return false
+    selectAtMention(item)
+    return true
+  }
+  if (mode === 'slash') {
+    const cmd = slashCommandItems.value[idx]
+    if (!cmd) return false
+    selectSlashCommand(cmd.name, cmd.hasSubmenu)
+    return true
+  }
+  if (mode === 'slash-sub') {
+    const opt = slashSubOptions.value[idx]
+    if (!opt) return false
+    selectSlashSubOption(opt)
+    return true
+  }
+  return false
+}
+
+function showGmReceipt(): void {
+  if (gmReceiptTimer !== null) {
+    window.clearTimeout(gmReceiptTimer)
+  }
+  gmReceiptNotice.value = m.value.chat.gmReceiptNotice
+  gmReceiptTimer = window.setTimeout(() => {
+    gmReceiptNotice.value = ''
+    gmReceiptTimer = null
+  }, 4500)
+}
+
+function fillWritingExample(): void {
+  draftMessage.value = m.value.chat.writingGuideExampleText
+  writingGuideOpen.value = false
+  void nextTick(() => {
+    caretIndex.value = draftMessage.value.length
+    adjustTextareaHeight()
+    textareaRef.value?.focus()
+  })
+}
+
+function stageCustomTimeDelta(spec: { hours?: number; days?: number; months?: number; label: string }): void {
+  if (isTurnBusy.value) return
+  const patch = activeSession.value.pendingScenePatch
+  activeSession.value.pendingScenePatch = {
+    ...patch,
+    timeAdvanceKey: undefined,
+    timeOfDay: undefined,
+    customTimeDelta: spec,
+  }
+}
+
+function applyCustomTimeInput(): void {
+  const parsed = parseCustomTimeDelta(customTimeInput.value, locale.value)
+  if (!parsed) return
+  stageCustomTimeDelta(parsed)
+  customTimeInput.value = ''
+}
 
 function stagedTimeAdvanceLabel(key: StagedTimeAdvanceKey | undefined): string {
   switch (key) {
@@ -1634,6 +1970,7 @@ function stageTimeAdvance(key: StagedTimeAdvanceKey): void {
   activeSession.value.pendingScenePatch = {
     ...patch,
     timeAdvanceKey: nextKey,
+    customTimeDelta: nextKey ? undefined : patch.customTimeDelta,
     timeOfDay: nextKey ? undefined : patch.timeOfDay,
   }
 }
@@ -1646,6 +1983,7 @@ function stageTimeOfDay(t: string): void {
     ...patch,
     timeOfDay: nextT,
     timeAdvanceKey: nextT ? undefined : patch.timeAdvanceKey,
+    customTimeDelta: nextT ? undefined : patch.customTimeDelta,
   }
 }
 
@@ -1663,7 +2001,7 @@ function clearAllStagedScene(): void {
 
 function buildStagedScenePayload(session: CharacterChatSession): Partial<SceneSnapshot> | null {
   const p = session.pendingScenePatch
-  if (!p.weather && !p.timeAdvanceKey && !p.timeOfDay && !p.location) {
+  if (!p.weather && !p.timeAdvanceKey && !p.customTimeDelta && !p.timeOfDay && !p.location) {
     return null
   }
   const baseStarTime = session.scene.star_time ?? activeStarTime.value
@@ -1679,7 +2017,9 @@ function buildStagedScenePayload(session: CharacterChatSession): Partial<SceneSn
         ? '雷聲滾滾，空氣躁動'
         : undefined
   }
-  if (p.timeAdvanceKey) {
+  if (p.customTimeDelta) {
+    partial.star_time = advanceStarTime(baseStarTime, p.customTimeDelta)
+  } else if (p.timeAdvanceKey) {
     if (p.timeAdvanceKey === 'nextMorning') {
       partial.star_time = advanceToNextMorning(baseStarTime)
     } else if (p.timeAdvanceKey === 'plus1h') {
@@ -1706,10 +2046,13 @@ function sendChatMessage(): void {
 
   if (!text && staged) {
     session.pendingScenePatch = {}
+    sceneDrawerOpen.value = false
     triggerSceneChange(staged)
     return
   }
 
+  const parsed = parsedDraft.value
+  const effectiveSilent = silentMode.value || parsed.inlineSilent
   const targetCharacter = characters.value.find((c) => c.id === charId) ?? activeCharacter.value
   const wireSenderName = publicSenderLabelForWire(charId)
   socket.send(
@@ -1721,32 +2064,105 @@ function sendChatMessage(): void {
       visibility_profile: targetCharacter?.visibility_profile,
       locale: locale.value,
       content: text,
+      ...(parsed.segments.length > 0 ? { segments: parsed.segments } : {}),
+      ...(effectiveSilent ? { silent_mode: true } : {}),
       ...(staged ? { scene: staged } : {}),
     }),
   )
-  // Optimistically show the player's own message immediately (replaced by authoritative message.created)
+
   const previewScene: SceneSnapshot = {
     ...session.scene,
     ...(staged ?? {}),
   }
-  session.messages.push({
-    id: `local-user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    room_id: currentRoomId.value,
-    sender_type: 'user',
-    sender_id: user.value?.sub ?? 'player-1',
-    sender_name: wireSenderName,
-    star_timestamp: staged?.star_time ? toStarTimestamp(staged.star_time) : sessionStarTimestamp(session),
-    content: text,
-    original_content: text,
-    source_locale: locale.value,
-    locale: locale.value,
-    is_translated: false,
-    scene_snapshot: previewScene,
-    created_at: new Date().toISOString(),
-  })
+  const previewStarTs = staged?.star_time ? toStarTimestamp(staged.star_time) : sessionStarTimestamp(session)
+  const storySegs = parsed.segments.filter((s) => s.kind !== 'gm')
+  if (storySegs.length > 0) {
+    storySegs.forEach((seg, idx) => {
+      const id = `local-${seg.kind}-${Date.now()}-${idx}-${Math.random().toString(36).slice(2, 6)}`
+      if (seg.kind === 'narrator') {
+        session.messages.push({
+          id,
+          room_id: currentRoomId.value,
+          sender_type: 'narrator',
+          beat_type: 'narrator',
+          sender_id: 'narrator',
+          sender_name: m.value.chat.narratorName,
+          star_timestamp: previewStarTs,
+          content: seg.content,
+          original_content: seg.content,
+          source_locale: locale.value,
+          locale: locale.value,
+          is_translated: false,
+          scene_snapshot: previewScene,
+          created_at: new Date().toISOString(),
+        })
+      } else if (seg.kind === 'npc') {
+        const matchedNpc = seg.speaker_id ? session.npcs.find((n) => n.id === seg.speaker_id) : undefined
+        session.messages.push({
+          id,
+          room_id: currentRoomId.value,
+          sender_type: 'npc',
+          beat_type: 'dialogue',
+          sender_id: seg.speaker_id ?? 'npc',
+          sender_name: seg.speaker_name ?? matchedNpc?.name ?? 'NPC',
+          sender_avatar_url: matchedNpc?.avatar ?? null,
+          star_timestamp: previewStarTs,
+          content: seg.content,
+          original_content: seg.content,
+          source_locale: locale.value,
+          locale: locale.value,
+          is_translated: false,
+          scene_snapshot: previewScene,
+          created_at: new Date().toISOString(),
+        })
+      } else {
+        session.messages.push({
+          id,
+          room_id: currentRoomId.value,
+          sender_type: 'user',
+          beat_type: seg.kind === 'action' ? 'action_only' : 'dialogue',
+          sender_id: user.value?.sub ?? 'player-1',
+          sender_name: wireSenderName,
+          star_timestamp: previewStarTs,
+          content: seg.content,
+          original_content: seg.content,
+          source_locale: locale.value,
+          locale: locale.value,
+          is_translated: false,
+          scene_snapshot: previewScene,
+          created_at: new Date().toISOString(),
+        })
+      }
+    })
+  } else if (!parsed.hasGmDirectives) {
+    session.messages.push({
+      id: `local-user-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      room_id: currentRoomId.value,
+      sender_type: 'user',
+      sender_id: user.value?.sub ?? 'player-1',
+      sender_name: wireSenderName,
+      star_timestamp: previewStarTs,
+      content: text,
+      original_content: text,
+      source_locale: locale.value,
+      locale: locale.value,
+      is_translated: false,
+      scene_snapshot: previewScene,
+      created_at: new Date().toISOString(),
+    })
+  }
+
+  if (parsed.hasGmDirectives) {
+    showGmReceipt()
+  }
+
   session.draftText = ''
   session.pendingScenePatch = {}
-  beginTurnBusyFor(charId, 'thinking')
+  sceneDrawerOpen.value = false
+  slashSubCmd.value = null
+  if (!effectiveSilent && (parsed.hasStorySegments || parsed.hasGmDirectives || staged)) {
+    beginTurnBusyFor(charId, 'thinking')
+  }
   scrollToBottom(charId)
 }
 
@@ -1901,20 +2317,62 @@ function handleCompositionEnd(event: CompositionEvent): void {
 }
 
 function handleTextareaKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Enter' && !event.shiftKey) {
-    event.preventDefault()
+  // Alt + 1/2/3... switches default perspective quickly
+  if (event.altKey && !event.ctrlKey && !event.metaKey && /^[1-9]$/.test(event.key)) {
+    const idx = Number(event.key) - 1
+    const opt = perspectiveOptions.value[idx]
+    if (opt) {
+      event.preventDefault()
+      composerPerspective.value = opt.key
+    }
+    return
+  }
 
-    // IME-safe check (covers Chrome, Firefox, and Safari WebKit bug 165004)
-    if (event.isComposing || event.keyCode === 229) {
+  // IME-safe guard (covers Chrome, Firefox, and Safari WebKit bug 165004)
+  if (event.isComposing || event.keyCode === 229) {
+    return
+  }
+  if (lastCompositionEndAt !== null && Math.abs(event.timeStamp - lastCompositionEndAt) < 50) {
+    return
+  }
+
+  const menuCount = currentAutocompleteCount.value
+  if (activeTrigger.value.mode !== 'none' && menuCount > 0) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault()
+      autocompleteActiveIdx.value = (autocompleteActiveIdx.value + 1) % menuCount
       return
     }
-    if (lastCompositionEndAt !== null && Math.abs(event.timeStamp - lastCompositionEndAt) < 50) {
+    if (event.key === 'ArrowUp') {
+      event.preventDefault()
+      autocompleteActiveIdx.value = (autocompleteActiveIdx.value - 1 + menuCount) % menuCount
       return
     }
+    if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey && !event.ctrlKey && !event.metaKey)) {
+      event.preventDefault()
+      applyAutocompleteIndex(autocompleteActiveIdx.value)
+      return
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      autocompleteDismissed.value = true
+      slashSubCmd.value = null
+      return
+    }
+  } else if (event.key === 'Escape' && (sceneDrawerOpen.value || writingGuideOpen.value)) {
+    event.preventDefault()
+    sceneDrawerOpen.value = false
+    writingGuideOpen.value = false
+    return
+  }
+
+  const submitShortcut = (event.metaKey || event.ctrlKey) && event.key === 'Enter'
+  const enterSubmit = enterToSend.value && event.key === 'Enter' && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
+  if (submitShortcut || enterSubmit) {
+    event.preventDefault()
     if (isTurnBusy.value) {
       return
     }
-
     chatFormRef.value?.requestSubmit()
   }
 }
@@ -2076,7 +2534,7 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <!-- 3-Column RPG Stage -->
+    <!-- 2-Column RPG Stage -->
     <div class="workspace-grid">
       <!-- Left Column: Character Sheet, Rooms & Active NPCs -->
       <aside class="panel left-panel" :aria-label="m.sidebar.identityCardHeading">
@@ -2471,6 +2929,12 @@ onBeforeUnmount(() => {
           </div>
           <p v-else class="scene-empty-hint">{{ m.sidebar.noTravelersPresentHint }}</p>
         </section>
+
+        <div class="service-version-bar">
+          <span>Web <code>{{ frontendVersionLabel }}</code></span>
+          <span v-if="goChatVersion">go-chat <code>{{ goChatVersion }}</code></span>
+          <span v-if="laravelApiVersion">api <code>{{ laravelApiVersion }}</code></span>
+        </div>
       </aside>
 
       <!-- Center Column: Multi-Character Persistent Tabs & Live Multi-NPC Streaming Chat -->
@@ -2619,7 +3083,7 @@ onBeforeUnmount(() => {
         </template>
 
         <div v-if="hasPendingScenePatch" class="composer-staged-bar" role="status" aria-live="polite">
-          <span class="staged-bar-title">✦ {{ locale.startsWith('zh') ? '隨對話送出的場景狀態' : 'Queued scene changes' }}</span>
+          <span class="staged-bar-title">✦ {{ m.chat.stagedBannerTitle }}</span>
           <div class="staged-chips">
             <span v-if="pendingScenePatch.location" class="staged-chip is-location">
               📍 {{ displayLocation(pendingScenePatch.location) }}
@@ -2629,7 +3093,11 @@ onBeforeUnmount(() => {
               🌦 {{ translateWeather(pendingScenePatch.weather, locale) }}
               <button type="button" class="staged-chip-remove" aria-label="Remove weather" @click="clearStagedField('weather')">✕</button>
             </span>
-            <span v-if="pendingScenePatch.timeAdvanceKey" class="staged-chip is-time">
+            <span v-if="pendingScenePatch.customTimeDelta" class="staged-chip is-time">
+              ⏳ {{ pendingScenePatch.customTimeDelta.label }}
+              <button type="button" class="staged-chip-remove" aria-label="Remove custom time advance" @click="clearStagedField('customTimeDelta')">✕</button>
+            </span>
+            <span v-else-if="pendingScenePatch.timeAdvanceKey" class="staged-chip is-time">
               ⏳ {{ stagedTimeAdvanceLabel(pendingScenePatch.timeAdvanceKey) }}
               <button type="button" class="staged-chip-remove" aria-label="Remove time advance" @click="clearStagedField('timeAdvanceKey')">✕</button>
             </span>
@@ -2639,7 +3107,7 @@ onBeforeUnmount(() => {
             </span>
           </div>
           <button type="button" class="staged-clear-all" @click="clearAllStagedScene">
-            {{ locale.startsWith('zh') ? '清除' : 'Clear' }}
+            {{ m.chat.stagedClearBtn }}
           </button>
         </div>
 
@@ -2688,34 +3156,289 @@ onBeforeUnmount(() => {
           </template>
         </div>
 
-        <form ref="chatFormRef" class="composer" @submit.prevent="sendChatMessage">
-          <label for="rpg-chat-input" class="visually-hidden">{{ m.chat.inputLabel }}</label>
-          <textarea
-            id="rpg-chat-input"
-            v-model="draftMessage"
-            rows="2"
-            class="composer-input"
-            :disabled="!hasActiveCharacter || !activeSession.sceneLoaded"
-            :placeholder="m.chat.inputPlaceholder"
-            @compositionend="handleCompositionEnd"
-            @keydown="handleTextareaKeydown"
-          ></textarea>
-          <button
-            type="submit"
-            class="btn-send"
-            :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || (!draftMessage.trim() && !hasPendingScenePatch) || isTurnBusy"
+        <div v-if="gmReceiptNotice" class="gm-receipt-banner" role="status" aria-live="polite">
+          ✧ {{ gmReceiptNotice }}
+        </div>
+
+        <section class="composer-shell">
+          <!-- Collapsible Scene & Time Drawer (replaces right sidebar) -->
+          <div v-if="sceneDrawerOpen" class="scene-drawer" role="region" :aria-label="m.chat.sceneDrawerBtn">
+            <div class="scene-drawer-head">
+              <strong>🧭 {{ m.chat.sceneDrawerBtn }}</strong>
+              <span v-if="scene.atmosphere && !isScenePending" class="scene-drawer-atmosphere">
+                {{ m.chat.atmospherePrefix }}{{ translateAtmosphere(scene.atmosphere, locale) }}
+              </span>
+              <button type="button" class="scene-drawer-close" :aria-label="m.modal.closeAria" @click="sceneDrawerOpen = false">✕</button>
+            </div>
+            <div class="scene-drawer-grid">
+              <div class="scene-drawer-group">
+                <span class="scene-drawer-label">{{ m.director.weatherHeading }}</span>
+                <div class="scene-chip-row">
+                  <button
+                    v-for="w in WEATHERS"
+                    :key="w"
+                    type="button"
+                    class="director-btn"
+                    :class="{ active: scene.weather === w && !pendingScenePatch.weather, 'is-staged': pendingScenePatch.weather === w }"
+                    :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy"
+                    @click="stageWeather(w)"
+                  >
+                    {{ translateWeather(w, locale) }}
+                  </button>
+                </div>
+              </div>
+              <div class="scene-drawer-group">
+                <span class="scene-drawer-label">{{ m.director.calendarHeading }} & {{ m.director.timeOfDayHeading }}</span>
+                <div class="scene-chip-row">
+                  <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1h' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1h')">
+                    {{ m.director.plusOneHour }}
+                  </button>
+                  <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'nextMorning' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('nextMorning')">
+                    {{ m.director.nextMorning }}
+                  </button>
+                  <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1d' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1d')">
+                    {{ m.director.plusOneDay }}
+                  </button>
+                  <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1m' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1m')">
+                    {{ m.director.plusOneMonth }}
+                  </button>
+                  <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus3m' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus3m')">
+                    {{ m.director.plusThreeMonths }}
+                  </button>
+                </div>
+                <div class="scene-chip-row" style="margin-top: 0.35rem;">
+                  <button
+                    v-for="t in TIMES"
+                    :key="t"
+                    type="button"
+                    class="director-btn"
+                    :class="{ active: scene.time_of_day === t && !pendingScenePatch.timeOfDay, 'is-staged': pendingScenePatch.timeOfDay === t }"
+                    :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy"
+                    @click="stageTimeOfDay(t)"
+                  >
+                    {{ translateTimeOfDay(t, locale) }}
+                  </button>
+                </div>
+                <form class="scene-inline-form" @submit.prevent="applyCustomTimeInput">
+                  <input
+                    v-model="customTimeInput"
+                    type="text"
+                    class="rpg-input scene-inline-input"
+                    :placeholder="m.chat.customTimePlaceholder"
+                  />
+                  <button type="submit" class="btn-secondary" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || !parseCustomTimeDelta(customTimeInput, locale) || isTurnBusy">
+                    {{ m.chat.customTimeApplyBtn }}
+                  </button>
+                </form>
+              </div>
+              <div class="scene-drawer-group">
+                <label class="field-label">
+                  <span class="scene-drawer-label">{{ m.director.switchCalendarLabel }}</span>
+                  <select v-model="selectedCalendarId" class="rpg-select">
+                    <option v-for="cal in calendars" :key="cal.id" :value="cal.id">
+                      {{ formatCalendarOptionLabel(cal, activeStarTime.year, locale) }}
+                    </option>
+                  </select>
+                </label>
+                <form class="scene-inline-form" style="margin-top: 0.45rem;" @submit.prevent="applyCustomLocation">
+                  <label for="custom-location" class="visually-hidden">{{ m.director.customLocationHeading }}</label>
+                  <input
+                    id="custom-location"
+                    v-model="customLocation"
+                    type="text"
+                    class="rpg-input scene-inline-input"
+                    :placeholder="m.director.customLocationPlaceholder"
+                  />
+                  <button type="submit" class="btn-secondary" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || !customLocation.trim() || isTurnBusy">
+                    {{ m.director.switchLocationBtn }}
+                  </button>
+                </form>
+              </div>
+            </div>
+          </div>
+
+          <!-- Writing Guide Parchment Panel (?) -->
+          <div v-if="writingGuideOpen" class="writing-guide-panel" role="dialog" :aria-label="m.chat.writingGuideTitle">
+            <div class="scene-drawer-head">
+              <strong>{{ m.chat.writingGuideTitle }}</strong>
+              <button type="button" class="scene-drawer-close" :aria-label="m.modal.closeAria" @click="writingGuideOpen = false">✕</button>
+            </div>
+            <p class="writing-guide-intro">{{ m.chat.writingGuideIntro }}</p>
+            <div class="writing-guide-cols">
+              <div class="writing-guide-commands">
+                <h3 class="writing-guide-sub">{{ m.chat.writingGuideCommandsTitle }}</h3>
+                <ul class="writing-guide-list">
+                  <li v-for="cmd in filterSlashCommands('', m.chat)" :key="cmd.name" class="writing-guide-item">
+                    <code>{{ cmd.syntax }}</code>
+                    <span>{{ cmd.description }}</span>
+                    <em class="writing-guide-sample">{{ cmd.example }}</em>
+                  </li>
+                </ul>
+              </div>
+              <div class="writing-guide-example-box">
+                <h3 class="writing-guide-sub">{{ m.chat.writingGuideExampleTitle }}</h3>
+                <pre class="writing-guide-pre">{{ m.chat.writingGuideExampleText }}</pre>
+                <button type="button" class="btn-fill-example" @click="fillWritingExample">
+                  ✦ {{ m.chat.writingGuideFillBtn }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Composer Top Bar: Perspective Pills + Scene/Guide Triggers + Toggles -->
+          <div class="composer-toolbar">
+            <div class="perspective-pills" role="group" :aria-label="m.chat.perspectiveHeading">
+              <button
+                v-for="opt in perspectiveOptions"
+                :key="opt.key"
+                type="button"
+                class="perspective-pill"
+                :class="{ active: composerPerspective === opt.key, [`kind-${opt.kind}`]: true }"
+                :disabled="isTurnBusy"
+                @click="composerPerspective = opt.key"
+              >
+                <span>{{ opt.label }}</span>
+                <kbd class="pill-kbd">{{ opt.hotkeyLabel }}</kbd>
+              </button>
+            </div>
+            <div class="composer-toolbar-actions">
+              <button
+                type="button"
+                class="composer-tool-btn btn-scene-drawer"
+                :class="{ active: sceneDrawerOpen || hasPendingScenePatch }"
+                :aria-expanded="sceneDrawerOpen"
+                @click="sceneDrawerOpen = !sceneDrawerOpen; writingGuideOpen = false"
+              >
+                🧭 {{ m.chat.sceneDrawerBtn }}
+              </button>
+              <button
+                type="button"
+                class="composer-tool-btn btn-silent-toggle"
+                :class="{ active: silentMode }"
+                :aria-pressed="silentMode"
+                @click="silentMode = !silentMode"
+              >
+                {{ silentMode ? `☾ ${m.chat.silentModeLabel}` : `✦ ${m.chat.autoReplyLabel}` }}
+              </button>
+              <button
+                type="button"
+                class="composer-tool-btn btn-enter-toggle"
+                :aria-pressed="!enterToSend"
+                @click="enterToSend = !enterToSend"
+              >
+                {{ enterToSend ? m.chat.enterSendLabel : m.chat.enterNewlineLabel }}
+              </button>
+              <button
+                type="button"
+                class="composer-tool-btn btn-writing-guide"
+                :class="{ active: writingGuideOpen }"
+                :aria-label="m.chat.writingGuideBtn"
+                :title="m.chat.writingGuideBtn"
+                @click="writingGuideOpen = !writingGuideOpen; sceneDrawerOpen = false"
+              >
+                ?
+              </button>
+            </div>
+          </div>
+
+          <!-- Live Paragraph Attribution Strip -->
+          <div v-if="parsedDraft.previewItems.length > 0" class="composer-preview-strip" aria-live="polite">
+            <span
+              v-for="seg in parsedDraft.previewItems"
+              :key="`${seg.lineNumber}-${seg.kind}`"
+              class="preview-badge"
+              :class="`kind-${seg.kind}`"
+            >
+              <strong>{{ seg.displayLabel }}</strong>
+              <span class="preview-snippet">{{ seg.content.length > 22 ? seg.content.slice(0, 22) + '…' : seg.content }}</span>
+            </span>
+          </div>
+
+          <!-- @ / / Two-Tier Live Autocomplete Popover -->
+          <div
+            v-if="activeTrigger.mode !== 'none' && currentAutocompleteCount > 0"
+            class="composer-autocomplete"
+            role="listbox"
           >
-            <template v-if="isTurnBusy">
-              <svg class="btn-send-spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-                <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.3" stroke-width="2.2" />
-                <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
-              </svg>
-              <span>{{ m.chat.turnBusyBtn }}</span>
+            <template v-if="activeTrigger.mode === 'at'">
+              <button
+                v-for="(item, idx) in atMentionItems"
+                :key="item.id"
+                type="button"
+                role="option"
+                class="autocomplete-item"
+                :class="{ active: idx === autocompleteActiveIdx }"
+                :aria-selected="idx === autocompleteActiveIdx"
+                @mousedown.prevent="selectAtMention(item)"
+              >
+                <span class="autocomplete-name">@{{ item.name }}</span>
+                <span class="autocomplete-meta">{{ item.raceLabel }}</span>
+              </button>
             </template>
-            <template v-else>{{ m.chat.sendBtn }}</template>
-          </button>
-        </form>
-        <p v-if="isTurnBusy" class="composer-busy-hint" role="status">{{ m.chat.turnBusyHint }}</p>
+            <template v-else-if="activeTrigger.mode === 'slash'">
+              <button
+                v-for="(cmd, idx) in slashCommandItems"
+                :key="cmd.name"
+                type="button"
+                role="option"
+                class="autocomplete-item"
+                :class="{ active: idx === autocompleteActiveIdx }"
+                :aria-selected="idx === autocompleteActiveIdx"
+                @mousedown.prevent="selectSlashCommand(cmd.name, cmd.hasSubmenu)"
+              >
+                <span class="autocomplete-name"><code>{{ cmd.command }}</code></span>
+                <span class="autocomplete-meta">{{ cmd.description }}</span>
+              </button>
+            </template>
+            <template v-else-if="activeTrigger.mode === 'slash-sub'">
+              <button
+                v-for="(opt, idx) in slashSubOptions"
+                :key="opt.id"
+                type="button"
+                role="option"
+                class="autocomplete-item"
+                :class="{ active: idx === autocompleteActiveIdx }"
+                :aria-selected="idx === autocompleteActiveIdx"
+                @mousedown.prevent="selectSlashSubOption(opt)"
+              >
+                <span class="autocomplete-name">{{ opt.badge ? `${opt.badge} ` : '' }}{{ opt.label }}</span>
+              </button>
+            </template>
+          </div>
+
+          <form ref="chatFormRef" class="composer" @submit.prevent="sendChatMessage">
+            <label for="rpg-chat-input" class="visually-hidden">{{ m.chat.inputLabel }}</label>
+            <textarea
+              id="rpg-chat-input"
+              ref="textareaRef"
+              v-model="draftMessage"
+              rows="2"
+              class="composer-input"
+              :disabled="!hasActiveCharacter || !activeSession.sceneLoaded"
+              :placeholder="m.chat.inputPlaceholder"
+              @compositionend="handleCompositionEnd"
+              @input="syncCaretFromTextarea"
+              @click="syncCaretFromTextarea"
+              @keyup="syncCaretFromTextarea"
+              @keydown="handleTextareaKeydown"
+            ></textarea>
+            <button
+              type="submit"
+              class="btn-send"
+              :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || (!draftMessage.trim() && !hasPendingScenePatch) || isTurnBusy"
+            >
+              <template v-if="isTurnBusy">
+                <svg class="btn-send-spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-opacity="0.3" stroke-width="2.2" />
+                  <path d="M12 3a9 9 0 0 1 9 9" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" />
+                </svg>
+                <span>{{ m.chat.turnBusyBtn }}</span>
+              </template>
+              <template v-else>{{ m.chat.sendBtn }}</template>
+            </button>
+          </form>
+          <p v-if="isTurnBusy" class="composer-busy-hint" role="status">{{ m.chat.turnBusyHint }}</p>
+        </section>
         <div v-if="isDebugMode && lastHotPathStats" class="debug-hotpath-strip">
           <span>[debug] engine: {{ lastHotPathStats.engine }}</span>
           <span>primary: {{ lastHotPathStats.primaryEngine }}</span>
@@ -2724,131 +3447,6 @@ onBeforeUnmount(() => {
           <span>{{ lastHotPathStats.ms }}ms ({{ lastHotPathStats.count }})</span>
         </div>
       </main>
-
-      <!-- Right Column: Scene Director Controls -->
-      <aside class="panel right-panel" :aria-label="m.director.weatherHeading">
-        <section class="panel-block">
-          <h2 class="panel-heading">{{ m.director.weatherHeading }}</h2>
-          <p class="director-hint">{{ m.director.weatherHint }}</p>
-          <div class="chip-grid">
-            <button
-              v-for="w in WEATHERS"
-              :key="w"
-              type="button"
-              class="director-btn"
-              :class="{ active: scene.weather === w && !pendingScenePatch.weather, 'is-staged': pendingScenePatch.weather === w }"
-              :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy"
-              @click="stageWeather(w)"
-            >
-              {{ translateWeather(w, locale) }}
-            </button>
-          </div>
-        </section>
-
-        <section class="panel-block">
-          <h2 class="panel-heading">{{ m.director.calendarHeading }}</h2>
-          <p class="director-hint">{{ m.director.calendarHint }}</p>
-          <div class="chip-grid">
-            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1h' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1h')">
-              {{ m.director.plusOneHour }}
-            </button>
-            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'nextMorning' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('nextMorning')">
-              {{ m.director.nextMorning }}
-            </button>
-            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1d' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1d')">
-              {{ m.director.plusOneDay }}
-            </button>
-            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1m' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1m')">
-              {{ m.director.plusOneMonth }}
-            </button>
-            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus3m' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus3m')">
-              {{ m.director.plusThreeMonths }}
-            </button>
-          </div>
-          <label class="field-label calendar-switch-label">
-            <span>{{ m.director.switchCalendarLabel }}</span>
-            <select v-model="selectedCalendarId" class="rpg-select">
-              <option v-for="cal in calendars" :key="cal.id" :value="cal.id">
-                {{ formatCalendarOptionLabel(cal, activeStarTime.year, locale) }}
-              </option>
-            </select>
-          </label>
-        </section>
-
-        <section class="panel-block">
-          <h2 class="panel-heading">{{ m.director.timeOfDayHeading }}</h2>
-          <div class="chip-grid">
-            <button
-              v-for="t in TIMES"
-              :key="t"
-              type="button"
-              class="director-btn"
-              :class="{ active: scene.time_of_day === t && !pendingScenePatch.timeOfDay, 'is-staged': pendingScenePatch.timeOfDay === t }"
-              :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy"
-              @click="stageTimeOfDay(t)"
-            >
-              {{ translateTimeOfDay(t, locale) }}
-            </button>
-          </div>
-        </section>
-
-        <section class="panel-block">
-          <h2 class="panel-heading">{{ m.director.customLocationHeading }}</h2>
-          <form class="location-form" @submit.prevent="applyCustomLocation">
-            <label for="custom-location" class="visually-hidden">{{ m.director.customLocationHeading }}</label>
-            <input
-              id="custom-location"
-              v-model="customLocation"
-              type="text"
-              class="rpg-input"
-              :placeholder="m.director.customLocationPlaceholder"
-            />
-            <button type="submit" class="btn-secondary" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || !customLocation.trim() || isTurnBusy">
-              {{ m.director.switchLocationBtn }}
-            </button>
-          </form>
-        </section>
-
-        <section class="panel-block atmosphere-box">
-          <h2 class="panel-heading">{{ m.director.atmosphereHeading }}</h2>
-          <p class="atmosphere-text">
-            {{
-              isScenePending
-                ? m.sidebar.scoutingNpcsHint
-                : scene.atmosphere
-                  ? translateAtmosphere(scene.atmosphere, locale)
-                  : m.director.emptyAtmosphereHint
-            }}
-          </p>
-        </section>
-
-        <section v-if="llmStatus" class="panel-block llm-panel-box">
-          <h2 class="panel-heading">{{ m.header.llmPanelTitle }}</h2>
-          <div class="llm-active-line" :class="{ fallback: isFallbackActive }">
-            <span class="model-dot" aria-hidden="true"></span>
-            <span class="llm-active-name">{{ activeLLMProvider }}</span>
-            <code class="llm-active-model">{{ activeLLMModel }}</code>
-          </div>
-          <ol class="llm-mini-chain">
-            <li
-              v-for="(node, idx) in llmStatus.chain"
-              :key="node.name"
-              :class="{ active: node.name === activeLLMProvider && node.healthy, cooling: !node.healthy }"
-            >
-              <span>{{ idx + 1 }}. {{ node.name }}</span>
-              <span class="mini-status">
-                {{ !node.healthy ? `${m.header.llmCooling} ${node.cooldown_remaining_sec ?? 0}s` : node.name === activeLLMProvider ? m.header.llmPrimaryStatus : m.header.llmStandbyStatus }}
-              </span>
-            </li>
-          </ol>
-        </section>
-
-        <div class="service-version-bar">
-          <span>Web <code>{{ frontendVersionLabel }}</code></span>
-          <span v-if="goChatVersion">go-chat <code>{{ goChatVersion }}</code></span>
-          <span v-if="laravelApiVersion">api <code>{{ laravelApiVersion }}</code></span>
-        </div>
-      </aside>
     </div>
     <CharacterCardModal
       :open="cardModalOpen"
@@ -3116,7 +3714,7 @@ onBeforeUnmount(() => {
 .workspace-grid {
   flex: 1;
   display: grid;
-  grid-template-columns: 19rem minmax(0, 1fr) 17.5rem;
+  grid-template-columns: 19rem minmax(0, 1fr);
   gap: 1rem;
   padding: 1rem 1.25rem;
   min-height: 0;
@@ -3132,8 +3730,7 @@ onBeforeUnmount(() => {
   min-height: 0;
 }
 
-.left-panel,
-.right-panel {
+.left-panel {
   padding: 1rem;
   gap: 1.15rem;
   overflow-y: auto;
@@ -4618,7 +5215,6 @@ onBeforeUnmount(() => {
   }
 
   .left-panel,
-  .right-panel,
   .chat-stage {
     max-height: none;
   }
@@ -5119,6 +5715,320 @@ onBeforeUnmount(() => {
   font-size: 0.74rem;
   color: rgba(240, 214, 156, 0.82);
   background: rgba(14, 11, 20, 0.9);
+}
+
+.gm-receipt-banner {
+  margin: 0.35rem 1rem 0;
+  padding: 0.36rem 0.75rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(168, 128, 255, 0.45);
+  background: rgba(168, 128, 255, 0.12);
+  color: #e9dcff;
+  font-size: 0.78rem;
+}
+
+.composer-shell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid rgba(214, 168, 86, 0.24);
+  background: rgba(14, 11, 20, 0.92);
+}
+
+.composer-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  padding: 0.55rem 1rem 0.25rem;
+}
+
+.perspective-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.perspective-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.24rem 0.6rem;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 168, 86, 0.26);
+  background: rgba(255, 255, 255, 0.04);
+  color: #e8dcc2;
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+
+.perspective-pill.active {
+  border-color: #f4c469;
+  background: rgba(244, 196, 105, 0.22);
+  color: #fff6de;
+  font-weight: 600;
+}
+
+.perspective-pill.active.kind-narrator {
+  border-color: rgba(76, 201, 240, 0.75);
+  background: rgba(76, 201, 240, 0.18);
+  color: #ddf7ff;
+}
+
+.pill-kbd {
+  font-size: 0.66rem;
+  opacity: 0.68;
+  font-family: inherit;
+}
+
+.composer-toolbar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.composer-tool-btn {
+  padding: 0.24rem 0.58rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #d9cfbc;
+  font-size: 0.74rem;
+  cursor: pointer;
+}
+
+.composer-tool-btn.active {
+  border-color: rgba(244, 196, 105, 0.7);
+  background: rgba(244, 196, 105, 0.18);
+  color: #fff3d1;
+}
+
+.btn-writing-guide {
+  width: 1.55rem;
+  height: 1.55rem;
+  padding: 0;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+.composer-preview-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.3rem 1rem 0.15rem;
+}
+
+.preview-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.14rem 0.5rem;
+  border-radius: 0.45rem;
+  font-size: 0.72rem;
+  border: 1px solid rgba(214, 168, 86, 0.3);
+  background: rgba(214, 168, 86, 0.1);
+  color: #f4e7cb;
+}
+
+.preview-badge.kind-narrator {
+  border-color: rgba(76, 201, 240, 0.45);
+  background: rgba(76, 201, 240, 0.12);
+  color: #d7f5ff;
+}
+
+.preview-badge.kind-npc {
+  border-color: rgba(124, 219, 149, 0.45);
+  background: rgba(124, 219, 149, 0.12);
+  color: #dcfce7;
+}
+
+.preview-badge.kind-gm {
+  border-color: rgba(168, 128, 255, 0.5);
+  background: rgba(168, 128, 255, 0.14);
+  color: #eadfff;
+}
+
+.preview-snippet {
+  opacity: 0.78;
+}
+
+.composer-autocomplete {
+  margin: 0.25rem 1rem 0;
+  max-height: 13.5rem;
+  overflow-y: auto;
+  border-radius: 0.7rem;
+  border: 1px solid rgba(214, 168, 86, 0.48);
+  background: rgba(18, 14, 26, 0.98);
+  box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
+  display: flex;
+  flex-direction: column;
+}
+
+.autocomplete-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding: 0.45rem 0.75rem;
+  border: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  background: transparent;
+  color: #f3e8d2;
+  text-align: left;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.autocomplete-item.active,
+.autocomplete-item:hover {
+  background: rgba(244, 196, 105, 0.16);
+}
+
+.autocomplete-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.scene-drawer,
+.writing-guide-panel {
+  margin: 0.65rem 1rem 0.2rem;
+  padding: 0.85rem 1rem;
+  border-radius: 0.8rem;
+  border: 1px solid rgba(214, 168, 86, 0.5);
+  background: rgba(22, 17, 30, 0.97);
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.scene-drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  margin-bottom: 0.6rem;
+  color: var(--accent-gold);
+  font-size: 0.88rem;
+}
+
+.scene-drawer-atmosphere {
+  margin-left: auto;
+  font-size: 0.76rem;
+  color: #e6d7b8;
+}
+
+.scene-drawer-close {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.scene-drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+  gap: 0.8rem;
+}
+
+.scene-drawer-label {
+  display: block;
+  font-size: 0.76rem;
+  color: var(--accent-gold);
+  margin-bottom: 0.35rem;
+  font-weight: 600;
+}
+
+.scene-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.scene-inline-form {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.45rem;
+}
+
+.scene-inline-input {
+  flex: 1;
+  min-width: 0;
+}
+
+.writing-guide-intro {
+  margin: 0 0 0.65rem;
+  font-size: 0.8rem;
+  color: #e5d8bd;
+  line-height: 1.5;
+}
+
+.writing-guide-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+  gap: 0.85rem;
+}
+
+.writing-guide-sub {
+  margin: 0 0 0.4rem;
+  font-size: 0.78rem;
+  color: var(--accent-gold);
+}
+
+.writing-guide-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.writing-guide-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  font-size: 0.74rem;
+  color: #e2d8c5;
+}
+
+.writing-guide-item code {
+  color: #9be7ff;
+  font-weight: 600;
+}
+
+.writing-guide-sample {
+  font-style: normal;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.writing-guide-pre {
+  margin: 0 0 0.55rem;
+  padding: 0.65rem;
+  border-radius: 0.55rem;
+  background: rgba(8, 6, 12, 0.85);
+  border: 1px solid rgba(214, 168, 86, 0.28);
+  color: #f4ead6;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+  line-height: 1.5;
+}
+
+.btn-fill-example {
+  padding: 0.42rem 0.8rem;
+  border-radius: 0.55rem;
+  border: 1px solid var(--border-gold-strong);
+  background: rgba(214, 168, 86, 0.2);
+  color: #fff2ce;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-fill-example:hover {
+  background: rgba(214, 168, 86, 0.34);
 }
 
 .director-btn:disabled,
