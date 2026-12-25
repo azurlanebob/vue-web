@@ -126,6 +126,7 @@ export interface TavernMessages {
     writingGuideBtn: string
     writingGuideTitle: string
     writingGuideIntro: string
+    tabShortcutsHint: string
     writingGuideCommandsTitle: string
     writingGuideExampleTitle: string
     writingGuideFillBtn: string
@@ -391,6 +392,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideBtn: 'Writing Guide',
       writingGuideTitle: '✦ Chronicle Writing Guide ✦',
       writingGuideIntro: 'Mix protagonist dialogue, scene narration, and co-written NPC lines in one passage. Switch default voice with the pills or Alt+1/2/3, type / for scene or perspective commands, or type @ to mention or speak as a present character.',
+      tabShortcutsHint: 'Traveler Switching: Alt+[ / ] (Previous / Next), Alt+Shift+1..9 (Jump to numbered tab), Alt+K (Quick character search).',
       writingGuideCommandsTitle: 'Commands & Scene Controls',
       writingGuideExampleTitle: 'Mixed Multi-Line Example',
       writingGuideFillBtn: 'Fill example into composer',
@@ -654,6 +656,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideBtn: '寫作說明',
       writingGuideTitle: '✦ 共同敘事書寫說明 ✦',
       writingGuideIntro: '可在同一次送出中自由混寫主角發言、場景旁白與代為描寫的在場角色台詞。使用上方視角膠囊或 Alt+1/2/3 切換預設行文視角；輸入 / 可呼叫場景與寫作指令；輸入 @ 可在句中提及在場角色，或於行首切換為該角色視角。',
+      tabShortcutsHint: '角色分頁切換：Alt+[ / ]（左右循環）、Alt+Shift+1..9（依編號直達）、Alt+K（快速搜尋並切換角色）。',
       writingGuideCommandsTitle: '指令一覽與用法',
       writingGuideExampleTitle: '多段混合書寫範例',
       writingGuideFillBtn: '一鍵帶入範例試寫',
@@ -917,6 +920,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideBtn: '写作说明',
       writingGuideTitle: '✦ 共同叙事写作说明 ✦',
       writingGuideIntro: '可在单次发送中混写主角发言、场景旁白与在场角色段落。用上方胶囊或 Alt+1/2/3 切换默认视角；输入 / 调用场景与写作指令；输入 @ 提及在场角色或于行首切换为该角色视角。',
+      tabShortcutsHint: '角色切换快捷键：Alt+[ / ]（左右切换）、Alt+Shift+1..9（按编号直达）、Alt+K（快速搜索角色）。',
       writingGuideCommandsTitle: '指令与用法说明',
       writingGuideExampleTitle: '多段混写示例',
       writingGuideFillBtn: '一键填入示例',
@@ -1180,6 +1184,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideBtn: '書き方ガイド',
       writingGuideTitle: '✦ 共創ストーリー執筆ガイド ✦',
       writingGuideIntro: '主人公の発言、ナレーション、登場人物の描写をひとつの投稿に混在できます。上部の視点ボタンや Alt+1/2/3 で既定視点を切り替え、/ で場面指令、@ で登場人物を呼び出せます。',
+      tabShortcutsHint: '旅人の切替：Alt+[ / ]（前後移動）、Alt+Shift+1..9（番号指定）、Alt+K（旅人クイック検索）。',
       writingGuideCommandsTitle: 'コマンド一覧と例',
       writingGuideExampleTitle: '複数段落の書き方例',
       writingGuideFillBtn: 'この例を入力欄に試す',
@@ -1443,6 +1448,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideBtn: '작성 안내',
       writingGuideTitle: '✦ 공동 서사 작성 안내 ✦',
       writingGuideIntro: '주인공 대사, 장면 묘사, 현장 인물의 대사를 한 번에 섞어 쓸 수 있습니다. Alt+1/2/3으로 기본 시점을 바꾸고, / 로 장면 명령을, @ 로 현장 인물을 호출하세요.',
+      tabShortcutsHint: '여행자 전환: Alt+[ / ] (이전/다음), Alt+Shift+1..9 (번호 바로가기), Alt+K (빠른 여행자 검색).',
       writingGuideCommandsTitle: '명령어 및 예시',
       writingGuideExampleTitle: '혼합 문단 작성 예시',
       writingGuideFillBtn: '예시를 입력창에 채우기',
@@ -1706,6 +1712,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideBtn: 'Guía de escritura',
       writingGuideTitle: '✦ Guía de Escritura ✦',
       writingGuideIntro: 'Combina diálogos, narración y líneas de personajes presentes en un solo envío. Usa Alt+1/2/3 para cambiar la voz predeterminada, / para comandos y @ para mencionar personajes.',
+      tabShortcutsHint: 'Cambiar viajero: Alt+[ / ] (anterior/siguiente), Alt+Shift+1..9 (ir al número), Alt+K (búsqueda rápida).',
       writingGuideCommandsTitle: 'Comandos y ejemplos',
       writingGuideExampleTitle: 'Ejemplo mixto en varias líneas',
       writingGuideFillBtn: 'Probar este ejemplo',
@@ -1969,6 +1976,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideBtn: 'Guia de escrita',
       writingGuideTitle: '✦ Guia de Escrita da Crônica ✦',
       writingGuideIntro: 'Misture falas do protagonista, narração e falas de personagens presentes em um só envio. Use Alt+1/2/3 para trocar a voz padrão, / para comandos e @ para chamar personagens.',
+      tabShortcutsHint: 'Trocar viajante: Alt+[ / ] (anterior/próximo), Alt+Shift+1..9 (ir para o número), Alt+K (busca rápida).',
       writingGuideCommandsTitle: 'Comandos e exemplos',
       writingGuideExampleTitle: 'Exemplo misto em várias linhas',
       writingGuideFillBtn: 'Preencher exemplo no editor',
@@ -2232,6 +2240,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideBtn: 'Guide d’écriture',
       writingGuideTitle: '✦ Guide d’Écriture ✦',
       writingGuideIntro: 'Mêlez dialogue, narration et répliques des personnages présents en un seul envoi. Utilisez Alt+1/2/3 pour changer de voix par défaut, / pour les commandes et @ pour citer un personnage.',
+      tabShortcutsHint: 'Changer de voyageur : Alt+[ / ] (précédent/suivant), Alt+Shift+1..9 (accès direct), Alt+K (recherche rapide).',
       writingGuideCommandsTitle: 'Commandes et exemples',
       writingGuideExampleTitle: 'Exemple multi-lignes mixte',
       writingGuideFillBtn: 'Insérer l’exemple',
@@ -2495,6 +2504,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideBtn: 'Schreibhilfe',
       writingGuideTitle: '✦ Schreibhilfe für die Chronik ✦',
       writingGuideIntro: 'Kombiniere Dialog, Erzählung und Zeilen anwesender Figuren in einem Beitrag. Mit Alt+1/2/3 wechselst du die Standardstimme, / ruft Befehle auf, @ erwähnt oder spricht als Figur.',
+      tabShortcutsHint: 'Reisende wechseln: Alt+[ / ] (vor/zurück), Alt+Shift+1..9 (Direktwahl), Alt+K (Schnellsuche).',
       writingGuideCommandsTitle: 'Befehle & Beispiele',
       writingGuideExampleTitle: 'Gemischtes Mehrzeilen-Beispiel',
       writingGuideFillBtn: 'Beispiel übernehmen',
@@ -2758,6 +2768,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideBtn: 'Памятка',
       writingGuideTitle: '✦ Памятка совместного письма ✦',
       writingGuideIntro: 'Сочетайте речь героя, описание сцены и реплики присутствующих в одном сообщении. Alt+1/2/3 меняет голос по умолчанию, / вызывает команды, @ упоминает персонажей.',
+      tabShortcutsHint: 'Смена спутника: Alt+[ / ] (назад/вперёд), Alt+Shift+1..9 (по номеру), Alt+K (быстрый поиск).',
       writingGuideCommandsTitle: 'Команды и примеры',
       writingGuideExampleTitle: 'Пример из нескольких строк',
       writingGuideFillBtn: 'Вставить пример',
@@ -3021,6 +3032,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       writingGuideBtn: 'Panduan Menulis',
       writingGuideTitle: '✦ Panduan Menulis Kronik ✦',
       writingGuideIntro: 'Gabungkan dialog tokoh utama, narasi adegan, dan ucapan karakter lain dalam satu kiriman. Gunakan Alt+1/2/3 untuk sudut pandang bawaan, / untuk perintah, dan @ untuk menyebut karakter.',
+      tabShortcutsHint: 'Ganti pengembara: Alt+[ / ] (sebelum/sesudah), Alt+Shift+1..9 (lompat nomor), Alt+K (cari cepat).',
       writingGuideCommandsTitle: 'Perintah & Contoh',
       writingGuideExampleTitle: 'Contoh Campuran Multi-Baris',
       writingGuideFillBtn: 'Isikan contoh ke kotak tulis',
