@@ -395,5 +395,11 @@ describe('StorybookView memoirs library, novel formatting, dual reading modes & 
     expect(patchCalls).toHaveLength(1)
     expect(patchCalls[0]!.url).toContain('/v1/storybooks/chapters/chap-owned-1')
     expect(wrapper.text()).toContain('星光照耀的黎明')
+
+    const storyBtn = wrapper.find('.sb-story-btn')
+    expect(storyBtn.exists()).toBe(true)
+    expect(storyBtn.text()).toBe('繼續寫故事')
+    await storyBtn.trigger('click')
+    expect(pushMock).toHaveBeenCalledWith({ name: 'story' })
   })
 })

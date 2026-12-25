@@ -79,6 +79,13 @@ describe('LoginGateView hero lockup, 11-locale detection, and immersive copy', (
       expect.any(HTMLElement),
       expect.objectContaining({ locale: 'zh_TW' }),
     )
+
+    // Verify Google credential callback navigates to the /story route
+    const initConfig = initializeMock.mock.calls[0]?.[0] as { callback?: (res: { credential: string }) => void } | undefined
+    const encode = (obj: object) => btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
+    const fakeJwt = `${encode({ alg: 'RS256' })}.${encode({ sub: 'sub-login', name: 'Arthur', email: 'a@example.com', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`
+    initConfig?.callback?.({ credential: fakeJwt })
+    expect(pushMock).toHaveBeenCalledWith({ name: 'story' })
   })
 
   it('switches to Japanese and passes ja locale to Google Sign-In', async () => {

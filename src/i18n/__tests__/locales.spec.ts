@@ -7,7 +7,7 @@ import {
   detectBrowserLocale,
   matchLocaleTag,
 } from '@/i18n/locales'
-import { TAVERN_MESSAGES } from '@/i18n/tavernMessages'
+import { STORY_MESSAGES } from '@/i18n/storyMessages'
 import { STORYBOOK_MESSAGES } from '@/i18n/storybookMessages'
 import { translateNpcInfo, translateRaceInfo } from '@/i18n/gameTerms'
 import { DEFAULT_CALENDARS, formatLocalCalendarYear, formatStarYear } from '@/utils/starCalendar'
@@ -62,6 +62,8 @@ describe('11-locale dictionary and browser detection', () => {
 
       const sb = STORYBOOK_MESSAGES[locale]
       expect(sb.libraryTitle).toBeTruthy()
+      expect(sb.backToStory).toBeTruthy()
+      expect(sb.backToStory).not.toMatch(/tavern|酒館|酒馆|酒場|선술집|taberna|taverna|taverne|таверн|kedai/i)
       expect(sb.enterLibraryBtn).toBeTruthy()
       expect(sb.chronicleNote).toBeTruthy()
       const sbCombined = JSON.stringify(sb)
@@ -100,10 +102,12 @@ describe('11-locale dictionary and browser detection', () => {
     expect(detectBrowserLocale(null)).toBe('en')
   })
 
-  it('provides immersive jargon-free tavern copy and non-negative Star Calendar labels for all 11 locales', () => {
+  it('provides immersive jargon-free story copy and non-negative Star Calendar labels for all 11 locales', () => {
     const orion = DEFAULT_CALENDARS[1]
     for (const locale of SUPPORTED_LOCALES) {
-      const tm = TAVERN_MESSAGES[locale]
+      const tm = STORY_MESSAGES[locale]
+      expect(tm.header.wsConnected).toBeTruthy()
+      expect(tm.header.wsConnected).not.toMatch(/tavern|酒館|酒馆|酒場|선술집|taberna|taverna|taverne|таверн|kedai/i)
       expect(tm.header.subtitle).toBeTruthy()
       expect(tm.sidebar.identityCardHeading).toBeTruthy()
       expect(tm.chat.sendBtn).toBeTruthy()
