@@ -418,17 +418,6 @@ function localizedNpc(npc: NpcProfile) {
 
 const adventurerName = computed(() => translateCharacterName(activeCharacter.value?.name, locale.value))
 
-const adventurerSummary = computed(() => {
-  const c = activeCharacter.value
-  const sm = m.value.sidebar
-  if (!c) return `${translateRaceInfo('人類', locale.value, worldRaces.value).name} · ${translateOrigin('旅人', locale.value)}`
-  const race = translateRaceInfo(c.visibility_profile.race || '人類', locale.value, worldRaces.value).name
-  const activeTitle = c.identity_card.titles.find((t) => t.status !== 'historical')?.value
-  const activeOrigin = c.identity_card.origins.find((o) => o.status !== 'historical')?.value
-  const badge = activeTitle || translateOrigin(activeOrigin || '旅人', locale.value)
-  return `${race} · ${badge} · ${sm.yearsOld.replace('{age}', String(c.age ?? 20))}`
-})
-
 const activeVisibleEquipment = computed(() =>
   (activeCharacter.value?.visibility_profile.visible_equipment ?? []).filter(
     (eq) => eq.status !== 'historical',
@@ -2521,10 +2510,18 @@ onBeforeUnmount(() => {
           </option>
         </select>
         <template v-if="user">
-          <img v-if="user.picture" :src="user.picture" :alt="user.name" class="user-avatar" referrerpolicy="no-referrer" />
-          <div class="user-meta">
-            <span class="user-name">{{ adventurerName }}</span>
-            <span class="user-role">{{ adventurerSummary }}</span>
+          <div class="google-account-pill" :title="user.email || user.name">
+            <img
+              v-if="user.picture"
+              :src="user.picture"
+              :alt="user.name || user.email"
+              class="user-avatar"
+              referrerpolicy="no-referrer"
+            />
+            <div class="user-meta">
+              <span class="user-name">{{ user.name || user.email }}</span>
+              <span v-if="user.email && user.email !== user.name" class="user-email">{{ user.email }}</span>
+            </div>
           </div>
           <button type="button" class="btn-logout" @click="void router.push({ name: 'storybook-library' })">
             📖 {{ storybookMessages.libraryTitle }}
@@ -3648,11 +3645,17 @@ onBeforeUnmount(() => {
   gap: 0.7rem;
 }
 
+.google-account-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
 .user-avatar {
-  width: 2.2rem;
-  height: 2.2rem;
+  width: 2.1rem;
+  height: 2.1rem;
   border-radius: 50%;
-  border: 1.5px solid var(--accent-gold);
+  border: 1.5px solid rgba(214, 168, 86, 0.55);
   object-fit: cover;
 }
 
@@ -3663,13 +3666,14 @@ onBeforeUnmount(() => {
 }
 
 .user-name {
-  font-size: 0.88rem;
+  font-size: 0.85rem;
   font-weight: 600;
+  color: var(--text-primary, #f4ead6);
 }
 
-.user-role {
-  font-size: 0.74rem;
-  color: var(--accent-gold);
+.user-email {
+  font-size: 0.72rem;
+  color: var(--text-muted);
 }
 
 .btn-logout {

@@ -2250,4 +2250,44 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(npcRows[0].text()).toContain('夜裡風涼，我替你多添了塊炭。')
     expect(npcRows[0].find('.msg-model-tag').exists()).toBe(false)
   })
+
+  it('displays logged-in Google account in the top-right bar without binding an active character', async () => {
+    const dragonChar = makeTestCharacter('char-dragon-1', '無名旅人', '港邊酒館')
+    dragonChar.age = 70
+    dragonChar.visibility_profile.race = '龍裔'
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/v1/characters') && !url.includes('/npc-knowledge') && !url.includes('/activate')) {
+          return {
+            ok: true,
+            json: async () => ({ data: [dragonChar], active_character_id: 'char-dragon-1' }),
+          }
+        }
+        return {
+          ok: true,
+          json: async () => ({ data: [], calendars: [] }),
+        }
+      }),
+    )
+
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    const headerAccount = wrapper.find('.adventurer-bar .user-meta')
+    expect(headerAccount.exists()).toBe(true)
+    expect(headerAccount.text()).toContain('測試旅人')
+    expect(headerAccount.text()).toContain('test@example.com')
+    expect(headerAccount.text()).not.toContain('無名旅人')
+    expect(headerAccount.text()).not.toContain('龍裔')
+    expect(headerAccount.text()).not.toContain('70 歲')
+  })
 })
