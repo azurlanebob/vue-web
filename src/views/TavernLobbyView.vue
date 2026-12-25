@@ -35,12 +35,15 @@ import {
 } from '@/i18n/gameTerms'
 import {
   normalizeRoomNpcs,
+  resolveActorAvatarAtTimestamp,
   resolveNpcAvatarAtTimestamp,
   TAVERN_NPCS,
+  type ActorAvatar,
   type AdvancedCreationPreview,
   type CardEntry,
   type CardEntryStatus,
   type ChatMessageItem,
+  type CoLocatedTraveler,
   type CreationTimePeriod,
   type LLMStatusSnapshot,
   type NpcAvatar,
@@ -89,6 +92,7 @@ const {
   syncCharacterStarTime,
   knowledgeForCharacter,
   applyCharacterCardUpdated,
+  applyCharacterAvatarUpdated,
   applyAssetsUpdated,
 } = useCharacters()
 const {
@@ -118,6 +122,8 @@ const TIMES = ['清晨', '正午', '黃昏', '深夜']
 const currentRoomId = ref('tavern-1')
 const wsStatus = ref<'connecting' | 'connected' | 'disconnected'>('connecting')
 const brokenAvatarUrls = ref<Record<string, boolean>>({})
+const knockNoteDraft = ref('')
+const circleNoticeTimers: Record<string, number> = {}
 const selectedCalendarId = ref<string>('orion')
 const customLocation = ref('')
 const chatFormRef = ref<HTMLFormElement | null>(null)
@@ -128,6 +134,25 @@ const chatPaneRefs = ref<Record<string, InstanceType<typeof CharacterChatPane> |
 const MAX_VISIBLE_FOOTPRINTS = 5
 const scene = computed(() => activeSession.value.scene)
 const activeNpcs = computed(() => activeSession.value.npcs)
+const activeTravelers = computed(() => activeSession.value.travelers)
+const activeCharacterAvatar = computed(() => {
+  const char = activeCharacter.value
+  if (!char) return null
+  return getCharacterAvatarForSession(activeSession.value, char.id)
+})
+const activeCircleMemberLabels = computed(() => {
+  const charId = activeSessionKey.value
+  const labels = activeSession.value.circleMembers
+    .filter((mItem) => mItem.character_id !== charId)
+    .map((mItem) => mItem.display_label)
+  return labels.join('、')
+})
+const outgoingKnockTargetLabel = computed(() => {
+  const inv = activeSession.value.outgoingInvite
+  if (!inv) return ''
+  const matched = activeSession.value.travelers.find((t) => t.character_id === inv.target_id)
+  return matched ? travelerDisplayName(matched) : translateCharacterName('無名旅人', locale.value)
+})
 const locationHistory = computed(() => activeSession.value.locationHistory)
 const visibleLocationHistory = computed(() => locationHistory.value.slice(-MAX_VISIBLE_FOOTPRINTS))
 const hasTruncatedLocationHistory = computed(() => locationHistory.value.length > MAX_VISIBLE_FOOTPRINTS)
@@ -641,6 +666,220 @@ function getNpcSidebarAvatar(npc: NpcProfile): string | null {
   return usableAvatarUrl(resolved)
 }
 
+function getCharacterAvatarForSession(
+  session: CharacterChatSession,
+  characterId: string,
+  msg?: ChatMessageItem,
+): string | null {
+  const viewerTs = sessionStarTimestamp(session)
+  const msgTs =
+    msg?.star_timestamp && msg.star_timestamp > 0
+      ? msg.star_timestamp
+      : msg?.scene_snapshot?.star_timestamp && msg.scene_snapshot.star_timestamp > 0
+        ? msg.scene_snapshot.star_timestamp
+        : undefined
+  const cap = msgTs !== undefined ? Math.min(msgTs, viewerTs) : viewerTs
+  const ownChar = characters.value.find((c) => c.id === characterId)
+  const traveler = session.travelers.find((t) => t.character_id === characterId)
+  const timeline = session.characterAvatarTimelineById[characterId] ?? ownChar?.avatars ?? traveler?.avatars
+  const fallback =
+    msg?.sender_avatar_url ??
+    traveler?.avatar_url ??
+    session.circleMembers.find((member) => member.character_id === characterId)?.avatar_url ??
+    ownChar?.avatar_url ??
+    null
+  if (timeline && timeline.length > 0) {
+    const resolved = resolveActorAvatarAtTimestamp(timeline, cap, fallback)
+    return usableAvatarUrl(resolved)
+  }
+  return usableAvatarUrl(fallback)
+}
+
+function buildCharacterPortraitTimeline(
+  characterId: string,
+  fallbackUrl: string,
+): { id: string; image_url: string; label: string }[] {
+  const ownChar = characters.value.find((c) => c.id === characterId)
+  const traveler = activeSession.value.travelers.find((t) => t.character_id === characterId)
+  const rawTimeline =
+    activeSession.value.characterAvatarTimelineById[characterId] ?? ownChar?.avatars ?? traveler?.avatars ?? []
+  const capTs = activeStarTimestamp.value
+  const visible = rawTimeline
+    .filter((item) => {
+      if (!item?.image_url || !usableAvatarUrl(item.image_url)) return false
+      if (capTs > 0 && item.effective_star_timestamp > capTs) return false
+      return true
+    })
+    .sort((a, b) => a.effective_star_timestamp - b.effective_star_timestamp || a.id.localeCompare(b.id))
+    .map((item) => ({
+      id: item.id,
+      image_url: item.image_url,
+      label: item.effective_star_time ? formatStarTimeShort(item.effective_star_time, locale.value) : '',
+    }))
+  if (visible.length > 0) return visible
+  return fallbackUrl ? [{ id: 'current', image_url: fallbackUrl, label: '' }] : []
+}
+
+function travelerDisplayName(t: CoLocatedTraveler): string {
+  const raw = t.known_name?.trim() || t.display_label?.trim() || ''
+  if (!raw || raw === '無名旅人') {
+    return translateCharacterName(raw || '無名旅人', locale.value)
+  }
+  return raw
+}
+
+function resolveTravelerAvatar(t: CoLocatedTraveler): string | null {
+  return getCharacterAvatarForSession(activeSession.value, t.character_id)
+}
+
+function openOwnCharacterPortraitLightbox(): void {
+  const char = activeCharacter.value
+  if (!char) return
+  const url = activeCharacterAvatar.value
+  if (!url) return
+  const raceName = translateRaceInfo(char.visibility_profile.race || '人類', locale.value, worldRaces.value).name
+  const bio = translateAppearanceNotes(
+    char.visibility_profile.appearance_template === 'custom'
+      ? char.visibility_profile.appearance_notes
+      : char.visibility_profile.appearance_template || char.visibility_profile.appearance_notes,
+    locale.value,
+    char.visibility_profile.appearance_translations,
+  )
+  inspectedPortrait.value = {
+    npcId: char.id,
+    name: translateCharacterName(char.name, locale.value),
+    race: raceName,
+    bio,
+    selectedUrl: url,
+    timeline: buildCharacterPortraitTimeline(char.id, url),
+  }
+}
+
+function openTravelerPortraitLightbox(t: CoLocatedTraveler): void {
+  const url = resolveTravelerAvatar(t)
+  if (!url) return
+  const raceName = translateRaceInfo(t.race || '人類', locale.value, worldRaces.value).name
+  inspectedPortrait.value = {
+    npcId: t.character_id,
+    name: travelerDisplayName(t),
+    race: raceName,
+    bio: t.appearance_summary || '',
+    selectedUrl: url,
+    timeline: buildCharacterPortraitTimeline(t.character_id, url),
+  }
+}
+
+function openCharacterPortraitFromChat(payload: {
+  characterId: string
+  imageUrl: string
+  displayName: string
+  isSelf: boolean
+}): void {
+  const usable = usableAvatarUrl(payload.imageUrl)
+  if (!usable) return
+  if (payload.isSelf && activeCharacter.value && activeCharacter.value.id === payload.characterId) {
+    openOwnCharacterPortraitLightbox()
+    return
+  }
+  const traveler = activeSession.value.travelers.find((t) => t.character_id === payload.characterId)
+  if (traveler) {
+    inspectedPortrait.value = {
+      npcId: traveler.character_id,
+      name: travelerDisplayName(traveler),
+      race: translateRaceInfo(traveler.race || '人類', locale.value, worldRaces.value).name,
+      bio: traveler.appearance_summary || '',
+      selectedUrl: usable,
+      timeline: buildCharacterPortraitTimeline(traveler.character_id, usable),
+    }
+    return
+  }
+  inspectedPortrait.value = {
+    npcId: payload.characterId,
+    name: payload.displayName,
+    race: '',
+    bio: '',
+    selectedUrl: usable,
+    timeline: buildCharacterPortraitTimeline(payload.characterId, usable),
+  }
+}
+
+function showCircleNotice(charId: string, notice: string): void {
+  const session = getOrCreateSession(charId)
+  session.circleNotice = notice
+  if (circleNoticeTimers[charId] !== undefined) {
+    window.clearTimeout(circleNoticeTimers[charId])
+  }
+  circleNoticeTimers[charId] = window.setTimeout(() => {
+    const target = sessions.value[charId]
+    if (target) {
+      target.circleNotice = null
+    }
+  }, 6000)
+}
+
+function sendCircleInvite(targetCharId: string): void {
+  if (!socket || socket.readyState !== WebSocket.OPEN || activeSessionKey.value === DEFAULT_SESSION_KEY) return
+  socket.send(
+    JSON.stringify({
+      type: 'circle.invite',
+      character_id: activeSessionKey.value,
+      target_character_id: targetCharId,
+      locale: locale.value,
+    }),
+  )
+}
+
+function sendCircleKnockNote(): void {
+  const inv = activeSession.value.outgoingInvite
+  const note = knockNoteDraft.value.trim()
+  if (!inv || !note || !socket || socket.readyState !== WebSocket.OPEN) return
+  socket.send(
+    JSON.stringify({
+      type: 'circle.invite.note',
+      character_id: activeSessionKey.value,
+      invite_id: inv.id,
+      knock_message: note,
+      locale: locale.value,
+    }),
+  )
+  knockNoteDraft.value = ''
+}
+
+function respondCircleInvite(inviteId: string, accept: boolean): void {
+  if (!inviteId || !socket || socket.readyState !== WebSocket.OPEN || activeSessionKey.value === DEFAULT_SESSION_KEY) return
+  socket.send(
+    JSON.stringify({
+      type: accept ? 'circle.invite.accept' : 'circle.invite.decline',
+      character_id: activeSessionKey.value,
+      invite_id: inviteId,
+      locale: locale.value,
+    }),
+  )
+}
+
+function cancelCircleInvite(inviteId: string): void {
+  if (!inviteId || !socket || socket.readyState !== WebSocket.OPEN || activeSessionKey.value === DEFAULT_SESSION_KEY) return
+  socket.send(
+    JSON.stringify({
+      type: 'circle.invite.cancel',
+      character_id: activeSessionKey.value,
+      invite_id: inviteId,
+      locale: locale.value,
+    }),
+  )
+}
+
+function leaveConversationCircle(): void {
+  if (!socket || socket.readyState !== WebSocket.OPEN || activeSessionKey.value === DEFAULT_SESSION_KEY) return
+  socket.send(
+    JSON.stringify({
+      type: 'circle.leave',
+      character_id: activeSessionKey.value,
+      locale: locale.value,
+    }),
+  )
+}
+
 interface InspectedNpcPortrait {
   npcId: string
   name: string
@@ -971,6 +1210,114 @@ function handleWsEvent(evt: WSEventPayload): void {
       break
     }
 
+    case 'character.avatar.updated': {
+      const charId = evt.actor_id || evt.character_id
+      const av = evt.avatar
+      const effTs = av?.effective_star_timestamp ?? evt.effective_star_timestamp ?? 0
+      const imageUrl = av?.image_url || evt.avatar_url
+      if (!charId || !imageUrl) break
+
+      const entry: ActorAvatar = av ?? {
+        id: `${charId}-${effTs}`,
+        actor_type: 'character',
+        actor_id: charId,
+        effective_star_timestamp: effTs,
+        image_url: imageUrl,
+        trigger_reason: 'initial_spawn',
+      }
+      applyCharacterAvatarUpdated(charId, entry, imageUrl)
+
+      for (const session of Object.values(sessions.value)) {
+        const viewerTs = sessionStarTimestamp(session)
+        if (viewerTs > 0 && effTs > viewerTs) continue
+
+        const prevList = session.characterAvatarTimelineById[charId] ?? []
+        const merged = prevList.some((item) => item.id === entry.id)
+          ? prevList
+          : [...prevList, entry].sort(
+              (a, b) => a.effective_star_timestamp - b.effective_star_timestamp || a.id.localeCompare(b.id),
+            )
+        session.characterAvatarTimelineById = {
+          ...session.characterAvatarTimelineById,
+          [charId]: merged,
+        }
+        const resolvedForViewer = resolveActorAvatarAtTimestamp(merged, viewerTs, imageUrl) ?? imageUrl
+        if (session.travelers.some((t) => t.character_id === charId)) {
+          session.travelers = session.travelers.map((t) =>
+            t.character_id === charId ? { ...t, avatar_url: resolvedForViewer, avatars: merged } : t,
+          )
+        }
+        if (session.circleMembers.some((member) => member.character_id === charId)) {
+          session.circleMembers = session.circleMembers.map((member) =>
+            member.character_id === charId ? { ...member, avatar_url: resolvedForViewer } : member,
+          )
+        }
+        session.messages = session.messages.map((mItem) => {
+          if (mItem.sender_type !== 'user') return mItem
+          const matchesOwn = session.characterId === charId && !mItem.sender_id.startsWith('char:')
+          const matchesPeer = mItem.sender_id === `char:${charId}`
+          if (!matchesOwn && !matchesPeer) return mItem
+          const msgTs = mItem.star_timestamp || mItem.scene_snapshot?.star_timestamp || 0
+          if (msgTs >= effTs || !mItem.sender_avatar_url) {
+            const cap = msgTs > 0 ? Math.min(msgTs, viewerTs) : viewerTs
+            const nextUrl = resolveActorAvatarAtTimestamp(merged, cap, mItem.sender_avatar_url)
+            if (nextUrl) {
+              return { ...mItem, sender_avatar_url: nextUrl }
+            }
+          }
+          return mItem
+        })
+      }
+      break
+    }
+
+    case 'presence.updated': {
+      const session = getOrCreateSession(targetCharId)
+      const viewerTs = sessionStarTimestamp(session)
+      const nextTimelines: Record<string, ActorAvatar[]> = { ...session.characterAvatarTimelineById }
+      const rawTravelers = Array.isArray(evt.travelers) ? evt.travelers : []
+      session.travelers = rawTravelers.map((t) => {
+        const safeAvatars = Array.isArray(t.avatars)
+          ? t.avatars
+              .filter((av) => viewerTs <= 0 || av.effective_star_timestamp <= viewerTs)
+              .sort((a, b) => a.effective_star_timestamp - b.effective_star_timestamp || a.id.localeCompare(b.id))
+          : undefined
+        if (safeAvatars && safeAvatars.length > 0) {
+          nextTimelines[t.character_id] = safeAvatars
+        }
+        const resolvedUrl =
+          safeAvatars !== undefined
+            ? (resolveActorAvatarAtTimestamp(safeAvatars, viewerTs, t.avatar_url) ?? '')
+            : (t.avatar_url ?? '')
+        return {
+          ...t,
+          avatar_url: resolvedUrl,
+          avatars: safeAvatars,
+        }
+      })
+      session.characterAvatarTimelineById = nextTimelines
+      session.circle = evt.circle ?? null
+      session.circleMembers = Array.isArray(evt.circle_members) ? evt.circle_members : []
+      session.pendingInvites = Array.isArray(evt.pending_invites) ? evt.pending_invites : []
+      session.outgoingInvite = evt.outgoing_invite ?? null
+      if (evt.circle?.sync_star_time && targetCharId !== DEFAULT_SESSION_KEY) {
+        session.scene = {
+          ...session.scene,
+          star_time: evt.circle.sync_star_time,
+          star_timestamp: evt.circle.sync_star_timestamp,
+        }
+        syncCharacterStarTime(targetCharId, evt.circle.sync_star_time)
+      }
+      break
+    }
+
+    case 'circle.notice': {
+      if (evt.notice) {
+        showCircleNotice(targetCharId, evt.notice)
+      }
+      break
+    }
+
     case 'turn.status': {
       const session = getOrCreateSession(targetCharId)
       if (evt.turn_state === 'idle') {
@@ -1025,9 +1372,9 @@ function handleWsEvent(evt: WSEventPayload): void {
           scene_snapshot: evt.scene ?? null,
           created_at: evt.created_at ?? new Date().toISOString(),
         }
-        // Replace matching optimistic local user bubble if present
+        // Replace matching optimistic local user bubble if present (never match peer circle messages)
         const optIdx =
-          createdItem.sender_type === 'user'
+          createdItem.sender_type === 'user' && !createdItem.sender_id.startsWith('char:')
             ? session.messages.findIndex(
                 (mItem) =>
                   mItem.id.startsWith('local-user-') &&
@@ -1758,14 +2105,39 @@ onBeforeUnmount(() => {
 
           <div v-if="activeCharacter" class="identity-preview-card">
             <div class="preview-header">
-              <div>
-                <strong class="preview-name">{{ translateCharacterName(activeCharacter.name, locale) }}</strong>
-                <span class="preview-sub">
-                  {{ translateRaceInfo(activeCharacter.visibility_profile.race || '人類', locale, worldRaces).name }}
-                  <template v-if="activeCharacter.visibility_profile.body_type"> · {{ translateBodyType(activeCharacter.visibility_profile.body_type, locale) }}</template>
-                  · {{ m.sidebar.yearsOld.replace('{age}', String(activeCharacter.age ?? 20)) }}
-                </span>
-                <span class="preview-time">📅 {{ formatStarTimeShort(activeCharacter.current_star_time ?? activeStarTime, locale) }}</span>
+              <div class="identity-header-main">
+                <button
+                  v-if="activeCharacterAvatar"
+                  type="button"
+                  class="identity-portrait-btn"
+                  :title="m.sidebar.expandPortraitHint"
+                  @click="openOwnCharacterPortraitLightbox"
+                >
+                  <img
+                    :src="activeCharacterAvatar"
+                    :alt="translateCharacterName(activeCharacter.name, locale)"
+                    class="identity-portrait-img"
+                    @error="markAvatarBroken(activeCharacterAvatar)"
+                  />
+                </button>
+                <div
+                  v-else
+                  class="identity-portrait-placeholder"
+                  role="img"
+                  :aria-label="m.sidebar.portraitPreparingHint"
+                  :title="m.sidebar.portraitPreparingHint"
+                >
+                  <span class="identity-portrait-monogram">{{ translateCharacterName(activeCharacter.name, locale).slice(0, 1) }}</span>
+                </div>
+                <div>
+                  <strong class="preview-name">{{ translateCharacterName(activeCharacter.name, locale) }}</strong>
+                  <span class="preview-sub">
+                    {{ translateRaceInfo(activeCharacter.visibility_profile.race || '人類', locale, worldRaces).name }}
+                    <template v-if="activeCharacter.visibility_profile.body_type"> · {{ translateBodyType(activeCharacter.visibility_profile.body_type, locale) }}</template>
+                    · {{ m.sidebar.yearsOld.replace('{age}', String(activeCharacter.age ?? 20)) }}
+                  </span>
+                  <span class="preview-time">📅 {{ formatStarTimeShort(activeCharacter.current_star_time ?? activeStarTime, locale) }}</span>
+                </div>
               </div>
               <button type="button" class="btn-edit-card" @click="openViewCardModal">{{ m.sidebar.viewDetailsBtn }}</button>
             </div>
@@ -1960,7 +2332,7 @@ onBeforeUnmount(() => {
                   v-if="getNpcSidebarAvatar(npc)"
                   type="button"
                   class="npc-avatar-btn"
-                  :title="locale.startsWith('zh') ? '點擊展開全身立繪' : 'Expand full-body portrait'"
+                  :title="m.sidebar.expandPortraitHint"
                   @click="openNpcPortraitLightbox(npc)"
                 >
                   <img
@@ -1987,6 +2359,117 @@ onBeforeUnmount(() => {
             </article>
           </div>
           <p v-else class="scene-empty-hint">{{ m.sidebar.noNpcsPresentHint }}</p>
+        </section>
+
+        <!-- Co-Located Present Travelers (Consent-Gated Encounter Circles) -->
+        <section v-if="hasActiveCharacter" class="panel-block">
+          <h2 class="panel-heading">
+            {{ m.sidebar.presentTravelersHeading.replace('{n}', String(activeTravelers.length)) }}
+          </h2>
+          <p v-if="activeSession.circleNotice" class="circle-notice-pill" role="status">
+            {{ activeSession.circleNotice }}
+          </p>
+          <div v-if="activeTravelers.length > 0" class="npc-list">
+            <article
+              v-for="traveler in activeTravelers"
+              :key="traveler.character_id"
+              class="npc-card traveler-card"
+              :class="{
+                'is-in-circle': traveler.status === 'in_your_circle',
+                'is-knocking': traveler.status === 'knocking_you',
+                'is-outgoing': traveler.status === 'outgoing_knock',
+              }"
+              @click="
+                (traveler.status === 'solo' || traveler.status === 'in_other_circle') &&
+                  sendCircleInvite(traveler.character_id)
+              "
+            >
+              <div class="npc-main-row">
+                <div class="traveler-portrait-slot">
+                  <button
+                    v-if="resolveTravelerAvatar(traveler)"
+                    type="button"
+                    class="npc-avatar-btn traveler-avatar-btn"
+                    :title="m.sidebar.expandPortraitHint"
+                    @click.stop="openTravelerPortraitLightbox(traveler)"
+                  >
+                    <img
+                      :src="resolveTravelerAvatar(traveler)!"
+                      :alt="travelerDisplayName(traveler)"
+                      class="npc-avatar"
+                      @error="markAvatarBroken(resolveTravelerAvatar(traveler))"
+                    />
+                    <span class="portrait-zoom-badge" aria-hidden="true">🔍</span>
+                  </button>
+                  <div v-else class="npc-avatar npc-avatar-monogram traveler-monogram">
+                    {{ travelerDisplayName(traveler).slice(0, 1) }}
+                  </div>
+                </div>
+                <div class="npc-info">
+                  <div class="npc-title-row">
+                    <strong>{{ travelerDisplayName(traveler) }}</strong>
+                    <span v-if="traveler.status === 'in_your_circle'" class="traveler-badge is-circle">
+                      {{ m.sidebar.travelerInYourCircleBadge }}
+                    </span>
+                    <span v-else-if="traveler.status === 'knocking_you'" class="traveler-badge is-knock">
+                      {{ m.sidebar.travelerKnockingYouBadge }}
+                    </span>
+                    <span v-else-if="traveler.status === 'outgoing_knock'" class="traveler-badge is-outgoing">
+                      {{ m.sidebar.travelerOutgoingKnockBadge }}
+                    </span>
+                    <span v-else-if="traveler.status === 'in_other_circle'" class="traveler-badge is-other">
+                      {{ m.sidebar.travelerInOtherCircleBadge }}
+                    </span>
+                  </div>
+                  <span class="npc-tags">{{ translateRaceInfo(traveler.race || '人類', locale, worldRaces).name }}</span>
+                  <p v-if="traveler.appearance_summary" class="npc-bio">{{ traveler.appearance_summary }}</p>
+                  <div class="traveler-actions">
+                    <template v-if="traveler.status === 'knocking_you' && traveler.invite_id">
+                      <button
+                        type="button"
+                        class="btn-traveler-action is-accept"
+                        @click.stop="respondCircleInvite(traveler.invite_id!, true)"
+                      >
+                        {{ m.sidebar.travelerAcceptBtn }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-traveler-action is-decline"
+                        @click.stop="respondCircleInvite(traveler.invite_id!, false)"
+                      >
+                        {{ m.sidebar.travelerDeclineBtn }}
+                      </button>
+                    </template>
+                    <button
+                      v-else-if="traveler.status === 'outgoing_knock' && traveler.invite_id"
+                      type="button"
+                      class="btn-traveler-action is-cancel"
+                      @click.stop="cancelCircleInvite(traveler.invite_id!)"
+                    >
+                      {{ m.sidebar.travelerCancelKnockBtn }}
+                    </button>
+                    <button
+                      v-else-if="traveler.status === 'in_your_circle'"
+                      type="button"
+                      class="btn-traveler-action is-leave"
+                      @click.stop="leaveConversationCircle()"
+                    >
+                      {{ m.sidebar.travelerLeaveCircleBtn }}
+                    </button>
+                    <button
+                      v-else
+                      type="button"
+                      class="btn-traveler-action is-knock"
+                      @click.stop="sendCircleInvite(traveler.character_id)"
+                    >
+                      {{ m.sidebar.travelerKnockBtn }}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+          <p v-else class="scene-empty-hint">{{ m.sidebar.noTravelersPresentHint }}</p>
         </section>
       </aside>
 
@@ -2098,14 +2581,17 @@ onBeforeUnmount(() => {
           :ws-status="wsStatus"
           :adventurer-name="adventurerName"
           :user-sub="user?.sub"
+          :user-avatar-url="activeCharacterAvatar"
           :show-original-by-id="showOriginalById"
           :messages-copy="m.chat"
           :get-npc-avatar="getNpcAvatarForSession"
+          :get-character-avatar="getCharacterAvatarForSession"
           @load-older="loadOlderMessages"
           @confirm-time="confirmTimeAdvance"
           @toggle-original="toggleOriginalMessage"
           @avatar-broken="markAvatarBroken"
           @inspect-npc="openNpcPortraitFromChat"
+          @inspect-character="openCharacterPortraitFromChat"
         />
         <template v-else>
           <CharacterChatPane
@@ -2118,14 +2604,17 @@ onBeforeUnmount(() => {
             :ws-status="wsStatus"
             :adventurer-name="translateCharacterName(characters.find((c) => c.id === tabId)?.name, locale)"
             :user-sub="user?.sub"
+            :user-avatar-url="getCharacterAvatarForSession(getOrCreateSession(tabId), tabId)"
             :show-original-by-id="showOriginalById"
             :messages-copy="m.chat"
             :get-npc-avatar="getNpcAvatarForSession"
+            :get-character-avatar="getCharacterAvatarForSession"
             @load-older="loadOlderMessages"
             @confirm-time="confirmTimeAdvance"
             @toggle-original="toggleOriginalMessage"
             @avatar-broken="markAvatarBroken"
             @inspect-npc="openNpcPortraitFromChat"
+            @inspect-character="openCharacterPortraitFromChat"
           />
         </template>
 
@@ -2152,6 +2641,51 @@ onBeforeUnmount(() => {
           <button type="button" class="staged-clear-all" @click="clearAllStagedScene">
             {{ locale.startsWith('zh') ? '清除' : 'Clear' }}
           </button>
+        </div>
+
+        <div
+          v-if="hasActiveCharacter && (activeSession.circle || activeSession.outgoingInvite)"
+          class="circle-status-banner"
+          :class="activeSession.circle ? 'is-active' : 'is-knocking'"
+          role="status"
+        >
+          <template v-if="activeSession.circle">
+            <span class="circle-banner-text">
+              💬 {{ m.chat.circleActiveBanner.replace('{names}', activeCircleMemberLabels || '…') }}
+            </span>
+            <button type="button" class="btn-traveler-action is-leave" @click="leaveConversationCircle">
+              {{ m.chat.circleLeaveBtn }}
+            </button>
+          </template>
+          <template v-else-if="activeSession.outgoingInvite">
+            <span class="circle-banner-text">
+              🔔 {{ m.chat.circleKnockSentBanner.replace('{target}', outgoingKnockTargetLabel) }}
+            </span>
+            <div class="circle-knock-note-row">
+              <input
+                v-model="knockNoteDraft"
+                type="text"
+                class="circle-knock-note-input"
+                :placeholder="m.chat.circleKnockNotePlaceholder"
+                @keydown.enter.prevent="sendCircleKnockNote"
+              />
+              <button
+                type="button"
+                class="btn-traveler-action is-knock"
+                :disabled="!knockNoteDraft.trim()"
+                @click="sendCircleKnockNote"
+              >
+                {{ m.chat.circleKnockNoteBtn }}
+              </button>
+              <button
+                type="button"
+                class="btn-traveler-action is-cancel"
+                @click="cancelCircleInvite(activeSession.outgoingInvite!.id)"
+              >
+                {{ m.sidebar.travelerCancelKnockBtn }}
+              </button>
+            </div>
+          </template>
         </div>
 
         <form ref="chatFormRef" class="composer" @submit.prevent="sendChatMessage">
@@ -2740,6 +3274,70 @@ onBeforeUnmount(() => {
   gap: 0.5rem;
 }
 
+.identity-header-main {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.identity-portrait-btn,
+.identity-portrait-placeholder {
+  width: 3.3rem;
+  height: 4.4rem;
+  border-radius: 0.6rem;
+  flex-shrink: 0;
+  overflow: hidden;
+  border: 1px solid var(--border-gold);
+  padding: 0;
+}
+
+.identity-portrait-btn {
+  background: transparent;
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.identity-portrait-btn:hover {
+  transform: scale(1.04);
+  box-shadow: 0 0 0 2px rgba(214, 168, 86, 0.58);
+}
+
+.identity-portrait-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 14%;
+  display: block;
+}
+
+.identity-portrait-placeholder {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(
+    120deg,
+    rgba(42, 34, 24, 0.9) 25%,
+    rgba(196, 152, 74, 0.24) 50%,
+    rgba(42, 34, 24, 0.9) 75%
+  );
+  background-size: 200% 100%;
+  animation: parchmentShimmer 2.4s ease-in-out infinite;
+  color: rgba(246, 224, 175, 0.78);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.2rem;
+}
+
+@keyframes parchmentShimmer {
+  0% {
+    background-position: 100% 0;
+  }
+  100% {
+    background-position: -100% 0;
+  }
+}
+
 .preview-name {
   display: block;
   font-size: 0.9rem;
@@ -2899,6 +3497,159 @@ onBeforeUnmount(() => {
   border: 1px solid var(--border-gold);
   flex-shrink: 0;
   display: block;
+}
+
+.traveler-card {
+  cursor: pointer;
+}
+
+.traveler-card.is-in-circle {
+  border-color: rgba(94, 212, 198, 0.52);
+  background: rgba(20, 42, 46, 0.55);
+}
+
+.traveler-card.is-knocking {
+  border-color: rgba(240, 201, 122, 0.65);
+  box-shadow: 0 0 0 1px rgba(240, 201, 122, 0.24);
+}
+
+.traveler-portrait-slot {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.traveler-avatar-btn {
+  position: relative;
+}
+
+.portrait-zoom-badge {
+  position: absolute;
+  right: -0.25rem;
+  bottom: -0.25rem;
+  font-size: 0.62rem;
+  line-height: 1;
+  padding: 0.16rem;
+  border-radius: 999px;
+  background: rgba(18, 14, 24, 0.92);
+  border: 1px solid var(--border-gold);
+}
+
+.traveler-monogram {
+  background: radial-gradient(circle at 30% 30%, rgba(94, 212, 198, 0.25), rgba(18, 30, 38, 0.92));
+  color: #ccf6ee;
+}
+
+.traveler-badge {
+  font-size: 0.66rem;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.traveler-badge.is-circle {
+  background: rgba(94, 212, 198, 0.18);
+  color: #8ce9dc;
+  border: 1px solid rgba(94, 212, 198, 0.4);
+}
+
+.traveler-badge.is-knock {
+  background: rgba(240, 201, 122, 0.22);
+  color: #ffe39b;
+  border: 1px solid rgba(240, 201, 122, 0.48);
+}
+
+.traveler-badge.is-outgoing {
+  background: rgba(147, 197, 253, 0.16);
+  color: #bfdbfe;
+  border: 1px solid rgba(147, 197, 253, 0.35);
+}
+
+.traveler-badge.is-other {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+}
+
+.traveler-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.38rem;
+}
+
+.btn-traveler-action {
+  padding: 0.22rem 0.56rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgba(214, 168, 86, 0.36);
+  background: rgba(26, 21, 35, 0.88);
+  color: var(--text-parchment);
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.btn-traveler-action.is-accept,
+.btn-traveler-action.is-knock {
+  border-color: rgba(94, 212, 198, 0.45);
+  color: #9ff1e4;
+}
+
+.btn-traveler-action.is-decline,
+.btn-traveler-action.is-leave,
+.btn-traveler-action.is-cancel {
+  border-color: rgba(248, 113, 113, 0.38);
+  color: #fecaca;
+}
+
+.circle-notice-pill {
+  margin: 0 0 0.5rem;
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.55rem;
+  background: rgba(94, 212, 198, 0.12);
+  border: 1px solid rgba(94, 212, 198, 0.28);
+  font-size: 0.75rem;
+  color: #ccf6ee;
+}
+
+.circle-status-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.48rem 0.78rem;
+  border-radius: 0.65rem;
+  margin-bottom: 0.45rem;
+  font-size: 0.78rem;
+  border: 1px solid rgba(94, 212, 198, 0.35);
+  background: rgba(20, 42, 46, 0.62);
+  color: #d8f8f2;
+}
+
+.circle-status-banner.is-knocking {
+  border-color: rgba(240, 201, 122, 0.42);
+  background: rgba(45, 34, 18, 0.62);
+  color: #f6e7c3;
+}
+
+.circle-banner-text {
+  flex: 1 1 auto;
+}
+
+.circle-knock-note-row {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex: 1 1 16rem;
+}
+
+.circle-knock-note-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0.26rem 0.55rem;
+  border-radius: 0.45rem;
+  border: 1px solid rgba(240, 201, 122, 0.32);
+  background: rgba(12, 10, 17, 0.72);
+  color: var(--text-parchment);
+  font-size: 0.75rem;
 }
 
 .portrait-lightbox-backdrop {

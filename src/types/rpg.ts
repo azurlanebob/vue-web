@@ -218,6 +218,10 @@ export interface PlayerCharacter {
   starting_star_time?: StarTime
   current_star_time?: StarTime
   current_star_timestamp?: number
+  avatar_url?: string | null
+  avatars?: ActorAvatar[]
+  visual_seed?: number
+  appearance_seed_prompt?: string | null
   visibility_profile: VisibilityProfile
   identity_card: IdentityCard
   wallets?: WalletBalance[]
@@ -348,9 +352,11 @@ export interface LLMStatusSnapshot {
 export type SenderType = 'user' | 'npc' | 'narrator'
 export type BeatType = 'narrator' | 'dialogue' | 'action_only' | 'interrupt'
 
-export interface NpcAvatar {
+export interface ActorAvatar {
   id: string
-  npc_id: string
+  actor_type?: 'npc' | 'character' | string
+  actor_id?: string
+  npc_id?: string
   effective_star_time?: StarTime | null
   effective_star_timestamp: number
   image_url: string
@@ -358,6 +364,65 @@ export interface NpcAvatar {
   trigger_reason: 'initial_spawn' | 'equipment_changed' | 'appearance_changed' | string
   source_message_id?: string | null
   created_at?: string | null
+}
+
+export type NpcAvatar = ActorAvatar
+
+export interface CoLocatedTraveler {
+  character_id: string
+  display_label: string
+  known_name?: string
+  race: string
+  gender?: string
+  body_type?: string
+  appearance_summary: string
+  avatar_url?: string
+  avatars?: ActorAvatar[]
+  star_timestamp: number
+  star_time?: StarTime | null
+  location: string
+  location_id?: string
+  circle_id?: string
+  status: 'in_your_circle' | 'knocking_you' | 'outgoing_knock' | 'in_other_circle' | 'solo' | string
+  invite_id?: string
+  pending_approvals?: number
+  total_approvals?: number
+}
+
+export interface CircleMember {
+  character_id: string
+  display_label: string
+  avatar_url?: string
+}
+
+export interface ConversationCircle {
+  id: string
+  room_id: string
+  world_id: string
+  location_id?: string
+  location: string
+  member_ids: string[]
+  sync_star_timestamp: number
+  sync_star_time: StarTime
+  updated_at?: string
+}
+
+export interface CircleKnockInvite {
+  id: string
+  room_id: string
+  world_id: string
+  location_id?: string
+  location: string
+  initiator_id: string
+  initiator_label?: string
+  target_id: string
+  target_circle_id?: string
+  approver_ids: string[]
+  approved_by: Record<string, boolean>
+  knock_message?: string
+  knock_locale?: string
+  initiator_star_timestamp: number
+  created_at: string
 }
 
 export interface ChatMessageItem {
@@ -432,8 +497,10 @@ export interface WSEventPayload {
   sender_id?: string
   sender_name?: string
   sender_avatar_url?: string
+  actor_type?: string
+  actor_id?: string
   npc_id?: string
-  avatar?: NpcAvatar
+  avatar?: ActorAvatar
   avatar_url?: string
   location_id?: string
   location_visual?: LocationVisual
@@ -441,6 +508,15 @@ export interface WSEventPayload {
   effective_star_timestamp?: number
   star_timestamp?: number
   character_id?: string
+  target_character_id?: string
+  invite_id?: string
+  knock_message?: string
+  notice?: string
+  travelers?: CoLocatedTraveler[]
+  circle?: ConversationCircle | null
+  circle_members?: CircleMember[]
+  pending_invites?: CircleKnockInvite[]
+  outgoing_invite?: CircleKnockInvite | null
   character_name?: string
   visibility_profile?: VisibilityProfile
   identity_card?: IdentityCard
@@ -593,9 +669,18 @@ export function normalizePlayerCharacter(raw: PlayerCharacter): PlayerCharacter 
     ? vis.appearance_notes.trim()
     : '一般長相'
 
+  const rawAvatars = Array.isArray(raw.avatars)
+    ? [...raw.avatars].sort((a, b) => a.effective_star_timestamp - b.effective_star_timestamp || a.id.localeCompare(b.id))
+    : undefined
+  const resolvedAvatarUrl =
+    resolveActorAvatarAtTimestamp(rawAvatars, raw.current_star_timestamp, raw.avatar_url) ??
+    (raw.avatar_url || null)
+
   return {
     ...raw,
     name: raw.name?.trim() || '無名旅人',
+    avatar_url: resolvedAvatarUrl,
+    avatars: rawAvatars,
     wallets: Array.isArray(raw.wallets) ? raw.wallets : [],
     inventories: Array.isArray(raw.inventories) ? raw.inventories : [],
     visibility_profile: {
@@ -720,8 +805,8 @@ export const TAVERN_NPCS: NpcProfile[] = [
   },
 ]
 
-export function resolveNpcAvatarAtTimestamp(
-  avatars: NpcAvatar[] | undefined,
+export function resolveActorAvatarAtTimestamp(
+  avatars: ActorAvatar[] | undefined,
   starTimestamp?: number | null,
   fallbackUrl?: string | null,
 ): string | null {
@@ -741,11 +826,13 @@ export function resolveNpcAvatarAtTimestamp(
     if (eligible.length > 0) {
       return eligible[eligible.length - 1]!.image_url
     }
-    // If avatars timeline exists for this NPC but all entries are strictly in the future, do not leak fallback
+    // If avatars timeline exists for this actor but all entries are strictly in the future, do not leak fallback
     return null
   }
   return fallbackUrl && fallbackUrl.trim() ? fallbackUrl.trim() : null
 }
+
+export const resolveNpcAvatarAtTimestamp = resolveActorAvatarAtTimestamp
 
 export function normalizeRoomNpc(raw: RawRoomNpc): NpcProfile {
   const known = TAVERN_NPCS.find((n) => n.id === raw.id)

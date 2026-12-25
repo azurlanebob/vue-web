@@ -1846,4 +1846,300 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.text()).not.toContain('老闆娘・艾琳')
     expect(wrapper.text()).not.toContain('流浪劍士・雷恩')
   })
+
+  it('renders character parchment shimmer placeholder, upgrades on character.avatar.updated, enforces <= T causality, and opens unified 9:16 Lightbox (BOB-35)', async () => {
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    const ws = MockWebSocket.instances[0]!
+    expect(wrapper.find('.identity-portrait-placeholder').exists()).toBe(true)
+
+    const t1 = 570240480
+    const tFuture = 570242000
+
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      character_id: 'char-default-1',
+      scene: {
+        location: '港邊酒館',
+        weather: '細雨綿綿',
+        time_of_day: '清晨',
+        atmosphere: '安靜',
+        star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+        star_timestamp: t1,
+      },
+      npcs: [],
+    })
+    await nextTick()
+
+    // Receive own character.avatar.updated at T1 -> shimmer upgrades to portrait
+    ws.emitServerEvent({
+      type: 'character.avatar.updated',
+      room_id: 'tavern-1',
+      actor_type: 'character',
+      actor_id: 'char-default-1',
+      character_id: 'char-default-1',
+      effective_star_timestamp: t1,
+      avatar_url: 'https://cdn.azurlane.uk/characters/char-default-1/cloak.png',
+      avatar: {
+        id: '01CHAV1',
+        actor_type: 'character',
+        actor_id: 'char-default-1',
+        effective_star_timestamp: t1,
+        image_url: 'https://cdn.azurlane.uk/characters/char-default-1/cloak.png',
+        trigger_reason: 'initial_spawn',
+      },
+    })
+    await nextTick()
+
+    expect(wrapper.find('.identity-portrait-placeholder').exists()).toBe(false)
+    expect(wrapper.find('img.identity-portrait-img').attributes('src')).toBe(
+      'https://cdn.azurlane.uk/characters/char-default-1/cloak.png',
+    )
+
+    // Future character avatar (> T1) must be ignored
+    ws.emitServerEvent({
+      type: 'character.avatar.updated',
+      room_id: 'tavern-1',
+      actor_type: 'character',
+      actor_id: 'char-default-1',
+      character_id: 'char-default-1',
+      effective_star_timestamp: tFuture,
+      avatar_url: 'https://cdn.azurlane.uk/characters/char-default-1/future.png',
+      avatar: {
+        id: '01CHAVFUT',
+        actor_type: 'character',
+        actor_id: 'char-default-1',
+        effective_star_timestamp: tFuture,
+        image_url: 'https://cdn.azurlane.uk/characters/char-default-1/future.png',
+        trigger_reason: 'equipment_changed',
+      },
+    })
+    await nextTick()
+    expect(wrapper.find('img.identity-portrait-img').attributes('src')).toBe(
+      'https://cdn.azurlane.uk/characters/char-default-1/cloak.png',
+    )
+
+    // Own user message carries avatar and opens unified Lightbox on click
+    ws.emitServerEvent({
+      type: 'message.created',
+      room_id: 'tavern-1',
+      character_id: 'char-default-1',
+      message_id: '01USERMSG1',
+      sender_type: 'user',
+      sender_id: 'sub-test-1',
+      sender_name: '無名旅人',
+      star_timestamp: t1,
+      content: '推開酒館木門，拍落肩上雨水。',
+      created_at: '2026-12-25T10:00:00Z',
+    })
+    await nextTick()
+
+    const ownBubbleAvatar = wrapper.find('.msg-row.is-user img.msg-avatar')
+    expect(ownBubbleAvatar.exists()).toBe(true)
+    expect(ownBubbleAvatar.attributes('src')).toBe('https://cdn.azurlane.uk/characters/char-default-1/cloak.png')
+
+    await wrapper.find('.identity-portrait-btn').trigger('click')
+    await nextTick()
+    expect(wrapper.find('.portrait-lightbox-backdrop').exists()).toBe(true)
+    expect(wrapper.find('.portrait-lightbox-img').attributes('src')).toBe(
+      'https://cdn.azurlane.uk/characters/char-default-1/cloak.png',
+    )
+    await wrapper.find('.portrait-lightbox-close').trigger('click')
+    await nextTick()
+    expect(wrapper.find('.portrait-lightbox-backdrop').exists()).toBe(false)
+  })
+
+  it('renders co-located travelers states, separates Lightbox click from knock gesture, and isolates peer circle bubbles (BOB-35)', async () => {
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    const ws = MockWebSocket.instances[0]!
+    const t1 = 570240480
+    const tSync = 570240570
+
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      character_id: 'char-default-1',
+      scene: {
+        location: '港邊酒館',
+        weather: '細雨綿綿',
+        time_of_day: '清晨',
+        atmosphere: '安靜',
+        star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+        star_timestamp: t1,
+      },
+      npcs: [],
+    })
+    await nextTick()
+
+    ws.emitServerEvent({
+      type: 'presence.updated',
+      character_id: 'char-default-1',
+      travelers: [
+        {
+          character_id: 'char-peer-solo',
+          display_label: '銀紋斗篷的精靈',
+          race: '精靈',
+          appearance_summary: '銀紋斗篷、腰佩細劍',
+          avatar_url: 'https://cdn.azurlane.uk/characters/char-peer-solo/cloak.png',
+          avatars: [
+            {
+              id: '01P1',
+              actor_type: 'character',
+              actor_id: 'char-peer-solo',
+              effective_star_timestamp: t1,
+              image_url: 'https://cdn.azurlane.uk/characters/char-peer-solo/cloak.png',
+              trigger_reason: 'initial_spawn',
+            },
+            {
+              id: '01PFUT',
+              actor_type: 'character',
+              actor_id: 'char-peer-solo',
+              effective_star_timestamp: t1 + 5000,
+              image_url: 'https://cdn.azurlane.uk/characters/char-peer-solo/future.png',
+              trigger_reason: 'equipment_changed',
+            },
+          ],
+          star_timestamp: t1,
+          location: '港邊酒館',
+          status: 'solo',
+        },
+        {
+          character_id: 'char-peer-knock',
+          display_label: '披著毛皮大衣的傭兵',
+          race: '人類',
+          appearance_summary: '毛皮大衣',
+          avatar_url: 'https://cdn.azurlane.uk/characters/char-peer-knock/fur.png',
+          star_timestamp: t1,
+          location: '港邊酒館',
+          status: 'knocking_you',
+          invite_id: 'inv-knock-1',
+        },
+      ],
+      pending_invites: [
+        {
+          id: 'inv-knock-1',
+          room_id: 'tavern-1',
+          world_id: 'world-orion',
+          location: '港邊酒館',
+          initiator_id: 'char-peer-knock',
+          initiator_label: '披著毛皮大衣的傭兵',
+          target_id: 'char-default-1',
+          approver_ids: ['char-default-1'],
+          approved_by: {},
+          initiator_star_timestamp: t1,
+          created_at: '2026-12-25T10:00:00Z',
+        },
+      ],
+    })
+    await nextTick()
+
+    const cards = wrapper.findAll('.traveler-card')
+    expect(cards).toHaveLength(2)
+    expect(cards[0]!.text()).toContain('銀紋斗篷的精靈')
+    expect(cards[1]!.find('.btn-traveler-action.is-accept').exists()).toBe(true)
+
+    // Clicking zoom portrait opens Lightbox without firing circle.invite
+    const sentBeforeZoom = ws.sent.length
+    await cards[0]!.find('.traveler-avatar-btn').trigger('click')
+    await nextTick()
+    expect(ws.sent.length).toBe(sentBeforeZoom)
+    expect(wrapper.find('.portrait-lightbox-backdrop').exists()).toBe(true)
+    expect(wrapper.find('.portrait-lightbox-img').attributes('src')).toBe(
+      'https://cdn.azurlane.uk/characters/char-peer-solo/cloak.png',
+    )
+    // Future peer timeline entry (> t1) must NOT appear in Lightbox timeline
+    expect(wrapper.findAll('.portrait-timeline-thumb')).toHaveLength(0)
+    await wrapper.find('.portrait-lightbox-close').trigger('click')
+
+    // Clicking Knock button sends circle.invite
+    await cards[0]!.find('.btn-traveler-action.is-knock').trigger('click')
+    expect(ws.sent.some((msg) => msg.includes('"type":"circle.invite"') && msg.includes('char-peer-solo'))).toBe(true)
+
+    // Clicking Accept sends circle.invite.accept
+    await cards[1]!.find('.btn-traveler-action.is-accept').trigger('click')
+    expect(ws.sent.some((msg) => msg.includes('"type":"circle.invite.accept"') && msg.includes('inv-knock-1'))).toBe(
+      true,
+    )
+
+    // Active circle synced & peer message rendered left-aligned (NOT own user bubble even on same account!)
+    ws.emitServerEvent({
+      type: 'presence.updated',
+      character_id: 'char-default-1',
+      travelers: [
+        {
+          character_id: 'char-peer-solo',
+          display_label: '銀紋斗篷的精靈',
+          race: '精靈',
+          appearance_summary: '銀紋斗篷',
+          avatar_url: 'https://cdn.azurlane.uk/characters/char-peer-solo/cloak.png',
+          star_timestamp: tSync,
+          location: '港邊酒館',
+          circle_id: 'circle-1',
+          status: 'in_your_circle',
+        },
+      ],
+      circle: {
+        id: 'circle-1',
+        room_id: 'tavern-1',
+        world_id: 'world-orion',
+        location: '港邊酒館',
+        member_ids: ['char-default-1', 'char-peer-solo'],
+        sync_star_timestamp: tSync,
+        sync_star_time: { year: 1100, month: 1, day: 1, hour: 9, minute: 30 },
+      },
+      circle_members: [
+        { character_id: 'char-default-1', display_label: '你' },
+        {
+          character_id: 'char-peer-solo',
+          display_label: '銀紋斗篷的精靈',
+          avatar_url: 'https://cdn.azurlane.uk/characters/char-peer-solo/cloak.png',
+        },
+      ],
+    })
+    await nextTick()
+
+    expect(wrapper.find('.circle-status-banner.is-active').exists()).toBe(true)
+    expect(wrapper.find('.circle-status-banner.is-active').text()).toContain('銀紋斗篷的精靈')
+
+    ws.emitServerEvent({
+      type: 'message.created',
+      room_id: 'tavern-1',
+      character_id: 'char-default-1',
+      message_id: '01PEERMSG1',
+      sender_type: 'user',
+      sender_id: 'char:char-peer-solo',
+      sender_name: '銀紋斗篷的精靈',
+      sender_avatar_url: 'https://cdn.azurlane.uk/characters/char-peer-solo/cloak.png',
+      star_timestamp: tSync,
+      content: '這張桌子還有人坐嗎？',
+      created_at: '2026-12-25T10:01:00Z',
+    })
+    await nextTick()
+
+    expect(wrapper.find('.msg-row.is-peer-traveler').exists()).toBe(true)
+    expect(wrapper.find('.msg-row.is-peer-traveler .peer-bubble').text()).toContain('這張桌子還有人坐嗎？')
+    expect(wrapper.find('.msg-row.is-peer-traveler img.msg-avatar').attributes('src')).toBe(
+      'https://cdn.azurlane.uk/characters/char-peer-solo/cloak.png',
+    )
+
+    // Leave circle without consent gate
+    await wrapper.find('.circle-status-banner .btn-traveler-action.is-leave').trigger('click')
+    expect(ws.sent.some((msg) => msg.includes('"type":"circle.leave"') && msg.includes('char-default-1'))).toBe(true)
+  })
 })

@@ -1,6 +1,11 @@
 import { computed, ref } from 'vue'
 import {
+  type ActorAvatar,
   type ChatMessageItem,
+  type CircleKnockInvite,
+  type CircleMember,
+  type CoLocatedTraveler,
+  type ConversationCircle,
   type NpcAvatar,
   type NpcProfile,
   type SceneSnapshot,
@@ -34,6 +39,13 @@ export interface CharacterChatSession {
   scene: SceneSnapshot
   npcs: NpcProfile[]
   npcAvatarTimelineById: Record<string, NpcAvatar[]>
+  characterAvatarTimelineById: Record<string, ActorAvatar[]>
+  travelers: CoLocatedTraveler[]
+  circle: ConversationCircle | null
+  circleMembers: CircleMember[]
+  pendingInvites: CircleKnockInvite[]
+  outgoingInvite: CircleKnockInvite | null
+  circleNotice: string | null
   locationHistory: string[]
   chapterNotice: string | null
   pendingTimeConfirmation: TimeAdvanceConfirmation | null
@@ -80,6 +92,13 @@ export function createCharacterSession(
     scene: createUnloadedScene(initialStarTime),
     npcs: [],
     npcAvatarTimelineById: {},
+    characterAvatarTimelineById: {},
+    travelers: [],
+    circle: null,
+    circleMembers: [],
+    pendingInvites: [],
+    outgoingInvite: null,
+    circleNotice: null,
     locationHistory: [],
     chapterNotice: null,
     pendingTimeConfirmation: null,
