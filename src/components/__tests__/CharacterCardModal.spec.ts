@@ -83,7 +83,7 @@ describe('CharacterCardModal', () => {
     expect(payload.visibility_profile?.visible_equipment).toHaveLength(5)
   })
 
-  it('renders 100% read-only view mode with suspected/historical badges and Star Calendar history', () => {
+  it('renders 100% read-only view mode hiding historical records by default until toggled open', async () => {
     const character: PlayerCharacter = {
       id: 'char-ro-1',
       user_sub: 'sub-1',
@@ -99,7 +99,10 @@ describe('CharacterCardModal', () => {
         body_type: '纖細',
         appearance_template: 'mysterious_hooded',
         appearance_notes: '身披深色兜帽斗篷，神態低調難測',
-        visible_equipment: [{ value: '木製旅杖', status: 'confirmed' }],
+        visible_equipment: [
+          { value: '木製旅杖', status: 'confirmed' },
+          { value: '破損舊弓', status: 'historical' },
+        ],
       },
       identity_card: {
         names: [],
@@ -138,10 +141,35 @@ describe('CharacterCardModal', () => {
     // Strictly zero editable form inputs in read-only sheet
     expect(wrapper.findAll('input, select, textarea')).toHaveLength(0)
     expect(wrapper.text()).toContain('唯讀鎖定')
+    expect(wrapper.text()).toContain('木製旅杖')
     expect(wrapper.text()).toContain('星詠塔逃亡者')
     expect(wrapper.text()).toContain('疑似')
-    expect(wrapper.text()).toContain('過往')
     expect(wrapper.text()).toContain('星歷 1100 年 4 月 12 日 09:15')
+
+    // Historical entries & Star Calendar ledger are collapsed by default
+    expect(wrapper.text()).not.toContain('破損舊弓')
+    expect(wrapper.text()).not.toContain('舊港守夜人')
+    expect(wrapper.find('.ro-history-box').exists()).toBe(false)
+
+    const toggleBtn = wrapper.find('.btn-past-records-toggle')
+    expect(toggleBtn.exists()).toBe(true)
+    expect(toggleBtn.attributes('aria-expanded')).toBe('false')
+    expect(toggleBtn.text()).toContain('查看過往紀錄')
+
+    // Clicking toggle reveals historical items + Append-Only Star Calendar ledger
+    await toggleBtn.trigger('click')
+    expect(toggleBtn.attributes('aria-expanded')).toBe('true')
+    expect(toggleBtn.text()).toContain('收合過往紀錄')
+    expect(wrapper.text()).toContain('破損舊弓')
+    expect(wrapper.text()).toContain('舊港守夜人')
+    expect(wrapper.text()).toContain('過往')
+    expect(wrapper.find('.ro-history-box').exists()).toBe(true)
+
+    // Clicking again collapses them back
+    await toggleBtn.trigger('click')
+    expect(wrapper.text()).not.toContain('破損舊弓')
+    expect(wrapper.text()).not.toContain('舊港守夜人')
+    expect(wrapper.find('.ro-history-box').exists()).toBe(false)
   })
 
   it('renders native English create mode without programming jargon or negative years', async () => {
