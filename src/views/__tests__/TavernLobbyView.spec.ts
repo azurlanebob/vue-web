@@ -1388,4 +1388,120 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     const sentPayload = JSON.parse(ws.sent[ws.sent.length - 1]) as { sender_name?: string }
     expect(sentPayload.sender_name).toBe('亞瑟')
   })
+
+  it('filters historical tags from left sidebar, shows latest 10 identity entries newest-first with +N hint, and preserves backstory (BOB-32)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/v1/characters') && !url.includes('/activate')) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: [
+                {
+                  id: 'char-bob32',
+                  user_sub: 'sub-test-1',
+                  name: '維亞',
+                  age: 17,
+                  is_active: true,
+                  starting_star_time: { year: 1101, month: 1, day: 1, hour: 8, minute: 0 },
+                  current_star_time: { year: 1101, month: 1, day: 29, hour: 14, minute: 34 },
+                  current_star_timestamp: 570804874,
+                  visibility_profile: {
+                    race: '人類',
+                    body_type: '勻稱',
+                    gender: '女性',
+                    appearance_notes: '小麥色皮膚，背上背著一張弓與一把灣刀',
+                    visible_equipment: [
+                      { value: '弓', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 1, hour: 8, minute: 0 } },
+                      { value: '弓、灣刀、小腰包', status: 'historical', recorded_star_time: { year: 1101, month: 1, day: 2, hour: 9, minute: 0 } },
+                      { value: '坦露的胸膛', status: 'suspected', recorded_star_time: { year: 1101, month: 1, day: 5, hour: 10, minute: 0 } },
+                    ],
+                  },
+                  identity_card: {
+                    names: [
+                      { value: '舊名一', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 1, hour: 8, minute: 0 } },
+                      { value: '艾亞', status: 'historical', recorded_star_time: { year: 1101, month: 1, day: 25, hour: 10, minute: 0 } },
+                    ],
+                    origins: [
+                      { value: '森林部族', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 2, hour: 8, minute: 0 } },
+                      { value: '森林部族族長之女', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 3, hour: 8, minute: 0 } },
+                    ],
+                    titles: [
+                      { value: '稱號甲', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 4, hour: 8, minute: 0 } },
+                      { value: '過往稱號', status: 'historical', recorded_star_time: { year: 1101, month: 1, day: 28, hour: 8, minute: 0 } },
+                      { value: '最新稱號', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 29, hour: 14, minute: 0 } },
+                    ],
+                    skills: [
+                      { value: '技能一', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 5, hour: 8, minute: 0 } },
+                      { value: '技能二', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 6, hour: 8, minute: 0 } },
+                      { value: '最新森林遊擊', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 29, hour: 12, minute: 0 } },
+                    ],
+                    passives: [
+                      { value: '特質一', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 7, hour: 8, minute: 0 } },
+                      { value: '最新部族戰士', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 29, hour: 10, minute: 0 } },
+                    ],
+                    items: [
+                      { value: '物件一', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 8, hour: 8, minute: 0 } },
+                      { value: '物件二', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 9, hour: 8, minute: 0 } },
+                      { value: '最新獸牙項鍊', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 29, hour: 9, minute: 0 } },
+                    ],
+                    backstory: '母親是森林部族的族長，曾經歷成年禮。',
+                  },
+                },
+              ],
+              active_character_id: 'char-bob32',
+            }),
+          }
+        }
+        if (url.includes('/messages')) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: [],
+              meta: { engine: 'go', cache_hit: false, next_cursor: null, has_more: false },
+            }),
+          }
+        }
+        return { ok: true, json: async () => ({ data: [] }) }
+      }),
+    )
+
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    const cardEl = wrapper.find('.identity-preview-card')
+    const zones = cardEl.findAll('.preview-zone')
+    const publicZone = zones[0]!
+    const identityZone = zones[2]!
+
+    // 1. Public appearance hides historical items (`弓、灣刀、小腰包`), keeps confirmed & suspected
+    expect(publicZone.text()).toContain('弓')
+    expect(publicZone.text()).toContain('坦露的胸膛')
+    expect(publicZone.text()).not.toContain('弓、灣刀、小腰包')
+    expect(publicZone.findAll('.mini-tag.is-historical')).toHaveLength(0)
+
+    // 2. Identity & history filters out historical entries, sorts newest-first, caps at 10, preserves +N & backstory
+    const identityTags = identityZone.findAll('.mini-tag')
+    expect(identityTags).toHaveLength(10)
+    expect(identityZone.text()).not.toContain('艾亞')
+    expect(identityZone.text()).not.toContain('過往稱號')
+    expect(identityTags[0]!.text()).toContain('最新稱號')
+    expect(identityTags[1]!.text()).toContain('最新森林遊擊')
+    expect(identityTags[2]!.text()).toContain('最新部族戰士')
+    expect(identityTags[3]!.text()).toContain('最新獸牙項鍊')
+    // 13 active entries total -> 10 shown + "+3 項"
+    expect(identityZone.find('.mini-more').text()).toContain('+3 項')
+    // Oldest entries ("舊名一", "森林部族") were pushed out by the 10 newest entries
+    expect(identityZone.text()).not.toContain('舊名一')
+    // Backstory remains intact at the bottom
+    expect(identityZone.find('.zone-backstory').text()).toContain('母親是森林部族的族長，曾經歷成年禮。')
+  })
 })

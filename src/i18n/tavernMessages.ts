@@ -198,6 +198,8 @@ export interface TavernMessages {
     previewGoldBarsSuffix: string
     previewFallbackError: string
     previewUnavailableError: string
+    showPastRecordsBtn: string
+    hidePastRecordsBtn: string
   }
 }
 
@@ -400,6 +402,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewGoldBarsSuffix: 'gold bar(s)',
       previewFallbackError: 'Could not interpret that description—please adjust the wording and try again.',
       previewUnavailableError: 'The wandering bard is momentarily lost in thought. Please try again shortly or depart with the quick presets.',
+      showPastRecordsBtn: 'View Past Records ({n})',
+      hidePastRecordsBtn: 'Hide Past Records',
     },
   },
   'zh-TW': {
@@ -600,6 +604,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewGoldBarsSuffix: '塊金塊',
       previewFallbackError: '這段旅人手札暫時無法梳理清楚，請微調筆觸後再試一次。',
       previewUnavailableError: '吟遊詩人暫時失神，請稍後再試或先以快速旅人手札啟程。',
+      showPastRecordsBtn: '查看過往紀錄（{n}）',
+      hidePastRecordsBtn: '收合過往紀錄',
     },
   },
   'zh-CN': {
@@ -800,6 +806,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewGoldBarsSuffix: '块金块',
       previewFallbackError: '这段旅人手札暂时无法梳理清楚，请微调笔触后再试一次。',
       previewUnavailableError: '吟游诗人暂时失神，请稍后再试或先以快速旅人手札启程。',
+      showPastRecordsBtn: '查看过往记录（{n}）',
+      hidePastRecordsBtn: '收起过往记录',
     },
   },
   ja: {
@@ -1000,6 +1008,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewGoldBarsSuffix: '本の金塊',
       previewFallbackError: '記述を整えられませんでした。表現を変えてもう一度お試しください。',
       previewUnavailableError: '吟遊詩人が少し思案に沈んでいます。しばらくしてから試すか、簡易選択から旅立ってください。',
+      showPastRecordsBtn: '過去の記録を見る（{n}）',
+      hidePastRecordsBtn: '過去の記録を閉じる',
     },
   },
   ko: {
@@ -1200,6 +1210,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewGoldBarsSuffix: '개의 금괴',
       previewFallbackError: '설명을 정리하지 못했습니다. 문장을 조금 다듬어 다시 시도해 주세요.',
       previewUnavailableError: '음유시인이 잠시 넋을 잃었습니다. 잠시 후 다시 시도하거나 빠른 선택으로 출발해 주세요.',
+      showPastRecordsBtn: '과거 기록 보기 ({n})',
+      hidePastRecordsBtn: '과거 기록 접기',
     },
   },
   es: {
@@ -1400,6 +1412,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewGoldBarsSuffix: 'lingote(s) de oro',
       previewFallbackError: 'No se pudo interpretar la descripción; ajústala e inténtalo de nuevo.',
       previewUnavailableError: 'El bardo se ha quedado pensativo. Inténtalo en un momento o usa las opciones rápidas.',
+      showPastRecordsBtn: 'Ver registros pasados ({n})',
+      hidePastRecordsBtn: 'Ocultar registros pasados',
     },
   },
   'pt-BR': {
@@ -1600,6 +1614,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewGoldBarsSuffix: 'barra(s) de ouro',
       previewFallbackError: 'Não foi possível organizar essa descrição; ajuste o texto e tente novamente.',
       previewUnavailableError: 'O bardo está distraído no momento. Tente novamente em breve ou parta com as opções rápidas.',
+      showPastRecordsBtn: 'Ver registros passados ({n})',
+      hidePastRecordsBtn: 'Ocultar registros passados',
     },
   },
   fr: {
@@ -1800,6 +1816,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewGoldBarsSuffix: 'lingot(s) d’or',
       previewFallbackError: 'Impossible d’interpréter ce récit ; précisez votre description et réessayez.',
       previewUnavailableError: 'Le barde est momentanément distrait. Réessayez plus tard ou utilisez les choix rapides.',
+      showPastRecordsBtn: 'Voir les archives passées ({n})',
+      hidePastRecordsBtn: 'Masquer les archives passées',
     },
   },
   de: {
@@ -2000,6 +2018,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewGoldBarsSuffix: 'Goldbarren',
       previewFallbackError: 'Die Beschreibung konnte nicht geordnet werden. Bitte formuliere sie etwas um.',
       previewUnavailableError: 'Der Barde ist kurz in Gedanken versunken. Versuche es gleich erneut oder nutze die Schnellwahl.',
+      showPastRecordsBtn: 'Vergangene Einträge anzeigen ({n})',
+      hidePastRecordsBtn: 'Vergangene Einträge ausblenden',
     },
   },
   ru: {
@@ -2200,6 +2220,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewGoldBarsSuffix: 'зол. слиток(а)',
       previewFallbackError: 'Не удалось разобрать описание — уточните текст и попробуйте снова.',
       previewUnavailableError: 'Бард на миг задумался. Повторите позже или отправьтесь в путь через быстрый выбор.',
+      showPastRecordsBtn: 'Показать прошлые записи ({n})',
+      hidePastRecordsBtn: 'Скрыть прошлые записи',
     },
   },
   id: {
@@ -2400,6 +2422,8 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewGoldBarsSuffix: 'batang emas',
       previewFallbackError: 'Catatan belum dapat dirangkai; coba perbaiki kalimatnya lalu ulangi.',
       previewUnavailableError: 'Penyair sedang melamun sejenak. Coba lagi sebentar atau mulai lewat pilihan cepat.',
+      showPastRecordsBtn: 'Lihat Catatan Lampau ({n})',
+      hidePastRecordsBtn: 'Sembunyikan Catatan Lampau',
     },
   },
 }

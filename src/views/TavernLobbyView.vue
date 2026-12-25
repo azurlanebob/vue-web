@@ -38,6 +38,7 @@ import {
   resolveNpcAvatarAtTimestamp,
   TAVERN_NPCS,
   type AdvancedCreationPreview,
+  type CardEntry,
   type CardEntryStatus,
   type ChatMessageItem,
   type CreationTimePeriod,
@@ -371,20 +372,81 @@ const adventurerSummary = computed(() => {
   return `${race} · ${badge} · ${sm.yearsOld.replace('{age}', String(c.age ?? 20))}`
 })
 
-const hiddenTagsSummary = computed<
-  { group: string; text: string; status: CardEntryStatus; recordedAt?: string | null; note?: string | null }[]
->(() => {
+const activeVisibleEquipment = computed(() =>
+  (activeCharacter.value?.visibility_profile.visible_equipment ?? []).filter(
+    (eq) => eq.status !== 'historical',
+  ),
+)
+
+type HiddenTagSummaryItem = {
+  group: string
+  text: string
+  status: CardEntryStatus
+  recordedAt?: string | null
+  recordedStarTime?: StarTime | null
+  note?: string | null
+  starTs: number | null
+  wallTs: number | null
+  localIndex: number
+  groupOrder: number
+}
+
+const hiddenTagsSummary = computed<HiddenTagSummaryItem[]>(() => {
   const card = activeCharacter.value?.identity_card
   if (!card) return []
   const loc = locale.value
-  return [
-    ...card.names.map((e) => ({ group: translateCardField('names', loc), text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
-    ...card.origins.map((e) => ({ group: translateCardField('origins', loc), text: translateOrigin(e.value, loc), status: e.status, recordedAt: e.recorded_at, note: e.note })),
-    ...card.titles.map((e) => ({ group: translateCardField('titles', loc), text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
-    ...card.skills.map((e) => ({ group: translateCardField('skills', loc), text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
-    ...card.passives.map((e) => ({ group: translateCardField('passives', loc), text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
-    ...card.items.map((e) => ({ group: translateCardField('items', loc), text: e.value, status: e.status, recordedAt: e.recorded_at, note: e.note })),
+  const groups: Array<{
+    key: 'names' | 'origins' | 'titles' | 'skills' | 'passives' | 'items'
+    entries: CardEntry[]
+    mapText: (v: string) => string
+  }> = [
+    { key: 'names', entries: card.names, mapText: (v) => v },
+    { key: 'origins', entries: card.origins, mapText: (v) => translateOrigin(v, loc) },
+    { key: 'titles', entries: card.titles, mapText: (v) => v },
+    { key: 'skills', entries: card.skills, mapText: (v) => v },
+    { key: 'passives', entries: card.passives, mapText: (v) => v },
+    { key: 'items', entries: card.items, mapText: (v) => v },
   ]
+  const collected: HiddenTagSummaryItem[] = []
+  groups.forEach((g, groupOrder) => {
+    const groupLabel = translateCardField(g.key, loc)
+    g.entries.forEach((e, localIndex) => {
+      if (e.status === 'historical') return
+      const starTs = e.recorded_star_time ? toStarTimestamp(e.recorded_star_time) : null
+      const parsedWall = e.recorded_at ? Date.parse(e.recorded_at) : Number.NaN
+      const wallTs = Number.isFinite(parsedWall) ? parsedWall : null
+      collected.push({
+        group: groupLabel,
+        text: g.mapText(e.value),
+        status: e.status,
+        recordedAt: e.recorded_at,
+        recordedStarTime: e.recorded_star_time,
+        note: e.note,
+        starTs,
+        wallTs,
+        localIndex,
+        groupOrder,
+      })
+    })
+  })
+  collected.sort((a, b) => {
+    if (a.starTs !== null && b.starTs !== null && a.starTs !== b.starTs) {
+      return b.starTs - a.starTs
+    }
+    if (a.wallTs !== null && b.wallTs !== null && a.wallTs !== b.wallTs) {
+      return b.wallTs - a.wallTs
+    }
+    const aHasTime = a.starTs !== null || a.wallTs !== null
+    const bHasTime = b.starTs !== null || b.wallTs !== null
+    if (aHasTime !== bHasTime) {
+      return bHasTime ? 1 : -1
+    }
+    if (a.localIndex !== b.localIndex) {
+      return b.localIndex - a.localIndex
+    }
+    return a.groupOrder - b.groupOrder
+  })
+  return collected
 })
 
 function openViewCardModal(): void {
@@ -1697,17 +1759,22 @@ onBeforeUnmount(() => {
                   )
                 }}
               </p>
-              <div v-if="activeCharacter.visibility_profile.visible_equipment.length" class="mini-tags">
+              <div v-if="activeVisibleEquipment.length" class="mini-tags">
                 <span
-                  v-for="(eq, idx) in activeCharacter.visibility_profile.visible_equipment"
+                  v-for="(eq, idx) in activeVisibleEquipment"
                   :key="`${eq.value}-${idx}`"
                   class="mini-tag is-public"
-                  :class="{ 'is-suspected': eq.status === 'suspected', 'is-historical': eq.status === 'historical' }"
-                  :title="eq.recorded_at ? `${m.sidebar.recordedAtPrefix}${formatLearnedAt(eq.recorded_at)}` : undefined"
+                  :class="{ 'is-suspected': eq.status === 'suspected' }"
+                  :title="
+                    eq.recorded_star_time
+                      ? `${m.sidebar.recordedAtPrefix}${formatStarTimeShort(eq.recorded_star_time, locale)}`
+                      : eq.recorded_at
+                        ? `${m.sidebar.recordedAtPrefix}${formatLearnedAt(eq.recorded_at)}`
+                        : undefined
+                  "
                 >
                   {{ translateEquipment(eq.value, locale) }}
                   <sup v-if="eq.status === 'suspected'">{{ m.sidebar.suspectedShort }}</sup>
-                  <sup v-else-if="eq.status === 'historical'">{{ m.sidebar.historicalShort }}</sup>
                 </span>
               </div>
             </div>
@@ -1745,12 +1812,17 @@ onBeforeUnmount(() => {
                   v-for="(item, idx) in hiddenTagsSummary.slice(0, 10)"
                   :key="`${item.group}-${item.text}-${idx}`"
                   class="mini-tag"
-                  :class="{ 'is-suspected': item.status === 'suspected', 'is-historical': item.status === 'historical' }"
-                  :title="item.recordedAt ? `${formatLearnedAt(item.recordedAt)}${item.note ? ' · ' + item.note : ''}` : item.note || undefined"
+                  :class="{ 'is-suspected': item.status === 'suspected' }"
+                  :title="
+                    item.recordedStarTime
+                      ? `${formatStarTimeShort(item.recordedStarTime, locale)}${item.note ? ' · ' + item.note : ''}`
+                      : item.recordedAt
+                        ? `${formatLearnedAt(item.recordedAt)}${item.note ? ' · ' + item.note : ''}`
+                        : item.note || undefined
+                  "
                 >
                   <em>{{ item.group }}</em> {{ item.text }}
                   <sup v-if="item.status === 'suspected'">{{ m.sidebar.suspectedBadge }}</sup>
-                  <sup v-else-if="item.status === 'historical'">{{ m.sidebar.historicalBadge }}</sup>
                 </span>
                 <span v-if="hiddenTagsSummary.length > 10" class="mini-more">{{ m.sidebar.moreCount.replace('{n}', String(hiddenTagsSummary.length - 10)) }}</span>
               </div>

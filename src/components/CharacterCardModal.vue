@@ -152,6 +152,7 @@ const customRaceMode = ref(false)
 const advancedOpen = ref(false)
 const advancedDescription = ref('')
 const advancedValidationError = ref<string | null>(null)
+const showHistoricalRecords = ref(false)
 const dirtyFlags = reactive({
   race: false,
   gender: false,
@@ -225,7 +226,31 @@ const previewBirthYear = computed(() =>
   computeBirthStarYear(formStartTime.year || DEFAULT_STAR_TIME.year, formAge.value || 1),
 )
 
+const historicalEntriesCount = computed(() => {
+  const char = props.character
+  if (!char) return 0
+  let count = char.visibility_profile.visible_equipment.filter((e) => e.status === 'historical').length
+  for (const sec of CARD_SECTIONS.value) {
+    count += char.identity_card[sec.key].filter((e) => e.status === 'historical').length
+  }
+  count += char.card_history?.length ?? 0
+  return count
+})
+
+const hasPastRecords = computed(() => historicalEntriesCount.value > 0)
+
+const displayedVisibleEquipment = computed(() => {
+  const list = props.character?.visibility_profile.visible_equipment ?? []
+  return showHistoricalRecords.value ? list : list.filter((e) => e.status !== 'historical')
+})
+
+function displayedSectionEntries(key: 'names' | 'origins' | 'titles' | 'skills' | 'passives' | 'items'): CardEntry[] {
+  const list = props.character?.identity_card[key] ?? []
+  return showHistoricalRecords.value ? list : list.filter((e) => e.status !== 'historical')
+}
+
 function syncFromProps(): void {
+  showHistoricalRecords.value = false
   if (props.mode === 'create') {
     formAge.value = 20
     formStartPeriod.value = 'morning'
@@ -465,7 +490,7 @@ function onPointerUp(event: PointerEvent): void {
 }
 
 watch(
-  () => [props.open, props.mode],
+  () => [props.open, props.mode, props.character?.id],
   ([isOpen]) => {
     const dialog = dialogRef.value
     if (!dialog) return
@@ -867,6 +892,21 @@ onBeforeUnmount(() => {
           <span>{{ tm.readonlyBanner }}</span>
         </div>
 
+        <div v-if="hasPastRecords" class="past-records-toggle-row">
+          <button
+            type="button"
+            class="btn-past-records-toggle"
+            :aria-expanded="showHistoricalRecords"
+            @click="showHistoricalRecords = !showHistoricalRecords"
+          >
+            {{
+              showHistoricalRecords
+                ? tm.hidePastRecordsBtn
+                : tm.showPastRecordsBtn.replace('{n}', String(historicalEntriesCount))
+            }}
+          </button>
+        </div>
+
         <!-- Star Calendar Timeline Meta -->
         <section class="card-fieldset is-timeline">
           <div class="ro-title-row">
@@ -920,9 +960,9 @@ onBeforeUnmount(() => {
 
           <div class="field-group">
             <span class="meta-label">{{ tm.equipmentTitle }}</span>
-            <ul v-if="character.visibility_profile.visible_equipment.length" class="timeline-list">
+            <ul v-if="displayedVisibleEquipment.length" class="timeline-list">
               <li
-                v-for="(entry, idx) in character.visibility_profile.visible_equipment"
+                v-for="(entry, idx) in displayedVisibleEquipment"
                 :key="`${entry.value}-${idx}`"
                 class="timeline-item is-public"
                 :class="`status-${entry.status}`"
@@ -985,9 +1025,9 @@ onBeforeUnmount(() => {
 
           <div v-for="sec in CARD_SECTIONS" :key="sec.key" class="field-group">
             <span class="meta-label">{{ sec.label }}</span>
-            <ul v-if="character.identity_card[sec.key].length" class="timeline-list">
+            <ul v-if="displayedSectionEntries(sec.key).length" class="timeline-list">
               <li
-                v-for="(entry, idx) in character.identity_card[sec.key]"
+                v-for="(entry, idx) in displayedSectionEntries(sec.key)"
                 :key="`${entry.value}-${idx}`"
                 class="timeline-item"
                 :class="`status-${entry.status}`"
@@ -1012,7 +1052,7 @@ onBeforeUnmount(() => {
             <p class="readonly-text">{{ character.identity_card.backstory || tm.backstoryEmpty }}</p>
           </div>
 
-          <div v-if="character.card_history?.length" class="ro-history-box">
+          <div v-if="showHistoricalRecords && character.card_history?.length" class="ro-history-box">
             <span class="ro-group-label">{{ tm.historyLedgerLabel }}</span>
             <ul class="ro-history-list">
               <li
@@ -1569,6 +1609,28 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 0.4rem;
+}
+
+.past-records-toggle-row {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.btn-past-records-toggle {
+  padding: 0.35rem 0.78rem;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 168, 86, 0.4);
+  background: rgba(214, 168, 86, 0.1);
+  color: var(--accent-gold);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-past-records-toggle:hover {
+  background: rgba(214, 168, 86, 0.2);
+  border-color: rgba(214, 168, 86, 0.68);
 }
 
 .ro-history-list {
