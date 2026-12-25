@@ -99,29 +99,13 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="gate-page">
+  <div class="gate-page">
     <div class="gate-backdrop" aria-hidden="true"></div>
     <div class="gate-vignette" aria-hidden="true"></div>
     <div class="ember-glow ember-left" aria-hidden="true"></div>
     <div class="ember-glow ember-right" aria-hidden="true"></div>
 
-    <div class="gate-locale-bar">
-      <span class="gate-version" :title="frontendVersionLabel">{{ frontendVersionLabel }}</span>
-      <label for="gate-locale-select" class="visually-hidden">{{ tavernMessages.localeSelectorLabel }}</label>
-      <select
-        id="gate-locale-select"
-        class="gate-locale-select"
-        :value="locale"
-        :aria-label="tavernMessages.localeSelectorLabel"
-        @change="handleLocaleChange"
-      >
-        <option v-for="opt in localeOptions" :key="opt.code" :value="opt.code">
-          🌐 {{ opt.label }}
-        </option>
-      </select>
-    </div>
-
-    <div class="gate-stage">
+    <main class="gate-stage">
       <header class="hero-lockup">
         <img
           src="/assets/storing-hero-title.png"
@@ -138,22 +122,16 @@ onMounted(() => {
         </div>
       </header>
 
-      <section class="guild-card" aria-labelledby="guild-title">
+      <section class="portal-card" aria-labelledby="portal-title">
         <div class="card-heading-row">
           <span class="heading-flourish" aria-hidden="true"></span>
-          <h1 id="guild-title" class="guild-title">{{ loginMessages.guildTitle }}</h1>
+          <h1 id="portal-title" class="portal-title">{{ loginMessages.portalTitle }}</h1>
           <span class="heading-flourish heading-flourish-right" aria-hidden="true"></span>
         </div>
 
-        <p class="guild-subtitle">
-          {{ loginMessages.guildSubtitle }}
+        <p class="portal-subtitle">
+          {{ loginMessages.portalSubtitle }}
         </p>
-
-        <ul class="feature-pills" :aria-label="loginMessages.featurePillsLabel">
-          <li v-for="pill in loginMessages.featurePills" :key="pill">
-            {{ pill }}
-          </li>
-        </ul>
 
         <div class="divider" aria-hidden="true">
           <span>{{ loginMessages.dividerLabel }}</span>
@@ -183,16 +161,36 @@ onMounted(() => {
           </button>
         </div>
       </section>
-    </div>
-  </main>
+    </main>
+
+    <footer class="gate-footer">
+      <span class="gate-version" :title="frontendVersionLabel">{{ frontendVersionLabel }}</span>
+      <span class="gate-footer-dot" aria-hidden="true">·</span>
+      <label for="gate-locale-select" class="visually-hidden">{{ tavernMessages.localeSelectorLabel }}</label>
+      <select
+        id="gate-locale-select"
+        class="gate-locale-select"
+        :value="locale"
+        :aria-label="tavernMessages.localeSelectorLabel"
+        @change="handleLocaleChange"
+      >
+        <option v-for="opt in localeOptions" :key="opt.code" :value="opt.code">
+          🌐 {{ opt.label }}
+        </option>
+      </select>
+    </footer>
+  </div>
 </template>
 
 <style scoped>
 .gate-page {
   position: relative;
   min-height: 100dvh;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(1rem, 2.4dvh, 1.6rem);
   padding: clamp(1rem, 3vw, 2rem);
   overflow-x: hidden;
   isolation: isolate;
@@ -239,45 +237,68 @@ onMounted(() => {
   background: radial-gradient(circle, var(--accent-arcane), transparent 70%);
 }
 
-.gate-locale-bar {
-  position: fixed;
-  top: 1rem;
-  right: 1.25rem;
-  z-index: 10;
+.gate-footer {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
+  justify-content: center;
+  gap: 0.6rem;
+  opacity: 0.56;
+  transition: opacity 0.2s ease;
+}
+
+.gate-footer:hover,
+.gate-footer:focus-within {
+  opacity: 1;
 }
 
 .gate-version {
-  font-size: 0.72rem;
+  font-size: 0.76rem;
   font-variant-numeric: tabular-nums;
-  color: rgba(236, 224, 200, 0.65);
-  padding: 0.25rem 0.55rem;
-  border-radius: 999px;
-  border: 1px solid rgba(214, 168, 86, 0.24);
-  background: rgba(16, 13, 22, 0.72);
-  backdrop-filter: blur(8px);
+  color: rgba(236, 224, 200, 0.74);
+}
+
+.gate-footer-dot {
+  font-size: 0.75rem;
+  color: rgba(236, 224, 200, 0.45);
+  user-select: none;
 }
 
 .gate-locale-select {
-  padding: 0.42rem 0.78rem;
+  min-block-size: 28px;
+  padding: 0.28rem 0.72rem;
   border-radius: 999px;
-  border: 1px solid var(--border-gold);
-  background: rgba(16, 13, 22, 0.85);
-  color: var(--text-parchment);
-  font-size: 0.8rem;
+  border: 1px solid rgba(214, 168, 86, 0.28);
+  background: rgba(16, 13, 22, 0.68);
+  color: rgba(236, 224, 200, 0.88);
+  font-size: 0.78rem;
   backdrop-filter: blur(8px);
   cursor: pointer;
+  transition: border-color 0.18s ease, background-color 0.18s ease, color 0.18s ease;
+}
+
+.gate-locale-select:hover,
+.gate-locale-select:focus-visible {
+  border-color: var(--border-gold);
+  background: rgba(20, 16, 28, 0.9);
+  color: var(--text-parchment);
+}
+
+.gate-locale-select:focus-visible,
+.storybook-entry-btn:focus-visible {
+  outline: 2px solid var(--accent-gold);
+  outline-offset: 2px;
 }
 
 .visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
 }
 
 .gate-stage {
@@ -336,7 +357,7 @@ onMounted(() => {
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.85);
 }
 
-.guild-card {
+.portal-card {
   position: relative;
   width: 100%;
   padding: clamp(1.65rem, 3.6vw, 2.35rem) clamp(1.35rem, 4vw, 2.5rem);
@@ -357,7 +378,7 @@ onMounted(() => {
   align-items: center;
   justify-content: center;
   gap: 0.85rem;
-  margin-bottom: 0.75rem;
+  margin-bottom: 0.85rem;
 }
 
 .heading-flourish {
@@ -370,40 +391,22 @@ onMounted(() => {
   background: linear-gradient(90deg, var(--border-gold-strong), transparent);
 }
 
-.guild-title {
+.portal-title {
   margin: 0;
   font-family: var(--font-serif);
-  font-size: clamp(1.5rem, 3.6vw, 2.05rem);
+  font-size: clamp(1.45rem, 3.5vw, 1.95rem);
   font-weight: 700;
   letter-spacing: 0.12em;
   color: var(--text-parchment);
   text-shadow: 0 4px 20px rgba(0, 0, 0, 0.65);
 }
 
-.guild-subtitle {
-  margin: 0 auto 1.25rem;
+.portal-subtitle {
+  margin: 0 auto 1.45rem;
   max-width: 27rem;
-  font-size: 0.94rem;
+  font-size: 0.93rem;
+  line-height: 1.7;
   color: var(--text-muted);
-}
-
-.feature-pills {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 1.45rem;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.5rem;
-}
-
-.feature-pills li {
-  padding: 0.34rem 0.78rem;
-  border-radius: 999px;
-  font-size: 0.81rem;
-  color: #e9dec8;
-  background: rgba(255, 255, 255, 0.045);
-  border: 1px solid rgba(214, 168, 86, 0.24);
 }
 
 .divider {
@@ -468,11 +471,12 @@ onMounted(() => {
 }
 
 .storybook-entry-btn {
-  margin-top: 0.35rem;
-  padding: 0.48rem 1rem;
+  margin-top: 0.4rem;
+  min-block-size: 36px;
+  padding: 0.5rem 1.25rem;
   border-radius: 999px;
-  border: 1px solid var(--border-gold);
-  background: rgba(224, 178, 92, 0.12);
+  border: 1px solid rgba(214, 168, 86, 0.38);
+  background: rgba(224, 178, 92, 0.09);
   color: #f4e2bc;
   font-size: 0.84rem;
   cursor: pointer;
@@ -480,7 +484,7 @@ onMounted(() => {
 }
 
 .storybook-entry-btn:hover {
-  background: rgba(224, 178, 92, 0.22);
+  background: rgba(224, 178, 92, 0.2);
   border-color: var(--border-gold-strong);
 }
 </style>
