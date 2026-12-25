@@ -170,6 +170,75 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.find('.left-panel').text()).not.toContain('room_id')
   })
 
+  it('caps rendered chapter footprints to the latest 5 locations with a leading ellipsis when truncated', async () => {
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    const ws = MockWebSocket.instances[0]
+    expect(ws).toBeTruthy()
+
+    // Up to 5 locations: all shown, no ellipsis
+    ws.emitServerEvent({
+      type: 'scene.updated',
+      room_id: 'tavern-1',
+      scene: {
+        location: '草原旁的小路',
+        weather: '晴朗微風',
+        time_of_day: '正午',
+        atmosphere: '微風輕拂',
+      },
+      location_history: ['港邊酒館', '港邊街道', '市場', '城鎮外的草原', '草原旁的小路'],
+    })
+    await nextTick()
+
+    expect(wrapper.find('.footprint-ellipsis').exists()).toBe(false)
+    expect(wrapper.findAll('.footprint-step').map((el) => el.text())).toEqual([
+      '港邊酒館',
+      '港邊街道',
+      '市場',
+      '城鎮外的草原',
+      '草原旁的小路',
+    ])
+    expect(wrapper.find('.footprint-step.current').text()).toBe('草原旁的小路')
+
+    // More than 5 locations (7): only latest 5 rendered with leading ellipsis and current highlight on the 5th
+    ws.emitServerEvent({
+      type: 'scene.updated',
+      room_id: 'tavern-1',
+      scene: {
+        location: '森林深處',
+        weather: '薄霧瀰漫',
+        time_of_day: '黃昏',
+        atmosphere: '林間幽靜',
+      },
+      location_history: [
+        '港邊酒館',
+        '港邊街道',
+        '市場',
+        '城鎮外的草原',
+        '草原旁的小路',
+        '森林',
+        '森林深處',
+      ],
+    })
+    await nextTick()
+
+    expect(wrapper.find('.footprint-ellipsis').exists()).toBe(true)
+    expect(wrapper.find('.footprint-ellipsis').text()).toBe('…')
+    expect(wrapper.find('.footprint-list').text()).not.toContain('港邊酒館')
+    expect(wrapper.find('.footprint-list').text()).not.toContain('港邊街道')
+    expect(
+      wrapper.findAll('.footprint-step:not(.footprint-ellipsis)').map((el) => el.text()),
+    ).toEqual(['市場', '城鎮外的草原', '草原旁的小路', '森林', '森林深處'])
+    expect(wrapper.find('.footprint-step.current').text()).toBe('森林深處')
+  })
+
   it('supports 11-locale UI switching, original/translated toggle, custom location hints, and async translation backfill', async () => {
     useLocale().setLocale('en', false)
     const fetchMock = vi.fn().mockImplementation((url: string) => {

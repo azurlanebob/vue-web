@@ -122,9 +122,12 @@ const characterDrawerOpen = ref(false)
 const characterSearchQuery = ref('')
 const chatPaneRefs = ref<Record<string, InstanceType<typeof CharacterChatPane> | null>>({})
 
+const MAX_VISIBLE_FOOTPRINTS = 5
 const scene = computed(() => activeSession.value.scene)
 const activeNpcs = computed(() => activeSession.value.npcs)
 const locationHistory = computed(() => activeSession.value.locationHistory)
+const visibleLocationHistory = computed(() => locationHistory.value.slice(-MAX_VISIBLE_FOOTPRINTS))
+const hasTruncatedLocationHistory = computed(() => locationHistory.value.length > MAX_VISIBLE_FOOTPRINTS)
 const activeSpeakerId = computed(() => activeSession.value.activeSpeakerId)
 const draftMessage = computed({
   get: () => activeSession.value.draftText,
@@ -1818,14 +1821,21 @@ onBeforeUnmount(() => {
                 </div>
               </div>
             </div>
-            <div v-if="locationHistory.length" class="footprint-trail" :aria-label="m.sidebar.footprintsLabel">
+            <div v-if="visibleLocationHistory.length" class="footprint-trail" :aria-label="m.sidebar.footprintsLabel">
               <span class="footprint-label">{{ m.sidebar.footprintsLabel }}</span>
               <ol class="footprint-list">
                 <li
-                  v-for="(loc, idx) in locationHistory"
+                  v-if="hasTruncatedLocationHistory"
+                  class="footprint-step footprint-ellipsis"
+                  aria-hidden="true"
+                >
+                  <span>…</span>
+                </li>
+                <li
+                  v-for="(loc, idx) in visibleLocationHistory"
                   :key="`${loc}-${idx}`"
                   class="footprint-step"
-                  :class="{ current: idx === locationHistory.length - 1 }"
+                  :class="{ current: idx === visibleLocationHistory.length - 1 }"
                 >
                   <span>{{ displayLocation(loc) }}</span>
                 </li>
@@ -4182,6 +4192,11 @@ onBeforeUnmount(() => {
 .footprint-step.current {
   color: #f9e8be;
   font-weight: 600;
+}
+
+.footprint-step.footprint-ellipsis {
+  opacity: 0.65;
+  user-select: none;
 }
 
 .npc-avatar-monogram {
