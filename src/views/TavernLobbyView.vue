@@ -24,8 +24,6 @@ import {
   translateCardField,
   translateCharacterName,
   translateEquipment,
-  translateKnowledgeCategory,
-  translateKnowledgeSource,
   translateLocationDisplay,
   translateLocationStatus,
   translateNpcInfo,
@@ -45,7 +43,6 @@ import {
   type CreationTimePeriod,
   type LLMStatusSnapshot,
   type NpcAvatar,
-  type NpcCharacterKnowledge,
   type NpcProfile,
   type SceneSnapshot,
   type StarTime,
@@ -300,7 +297,6 @@ let reconnectTimer: number | null = null
 
 const cardModalOpen = ref(false)
 const cardModalMode = ref<'view' | 'create'>('view')
-const expandedNpcId = ref<string | null>(null)
 const cardUpdateNotice = ref<string | null>(null)
 let noticeTimer: number | null = null
 
@@ -518,22 +514,8 @@ function handleCloseTab(characterId: string): void {
   }
 }
 
-function knowledgeForNpc(npcId: string): NpcCharacterKnowledge[] {
-  return npcKnowledge.value.filter((k) => k.npc_id === npcId)
-}
-
-function toggleNpcKnowledge(npcId: string): void {
-  expandedNpcId.value = expandedNpcId.value === npcId ? null : npcId
-}
-
-function formatLearnedAt(input?: NpcCharacterKnowledge | string | null): string {
+function formatLearnedAt(input?: string | null): string {
   if (!input) return ''
-  if (typeof input !== 'string') {
-    if (input.learned_star_time) {
-      return formatStarTimeShort(input.learned_star_time, locale.value)
-    }
-    return formatLearnedAt(input.learned_at)
-  }
   const d = new Date(input)
   if (Number.isNaN(d.getTime())) return input
   return d.toLocaleString(locale.value, {
@@ -1882,44 +1864,6 @@ onBeforeUnmount(() => {
                   <p v-if="localizedNpc(npc).bio" class="npc-bio">{{ localizedNpc(npc).bio }}</p>
                 </div>
               </div>
-
-              <div class="npc-knowledge-bar">
-                <button
-                  type="button"
-                  class="btn-knowledge-toggle"
-                  :aria-expanded="expandedNpcId === npc.id"
-                  @click="toggleNpcKnowledge(npc.id)"
-                >
-                  <span>{{ m.sidebar.npcKnowledgeToggle.replace('{n}', String(knowledgeForNpc(npc.id).length)) }}</span>
-                  <span>{{ expandedNpcId === npc.id ? m.sidebar.collapse : m.sidebar.expand }}</span>
-                </button>
-
-                <div v-if="expandedNpcId === npc.id" class="npc-knowledge-drawer">
-                  <ul v-if="knowledgeForNpc(npc.id).length" class="knowledge-list">
-                    <li
-                      v-for="fact in knowledgeForNpc(npc.id)"
-                      :key="fact.id"
-                      class="knowledge-item"
-                      :class="{ 'is-suspicion': fact.fact_category === 'suspicion' || fact.is_suspected }"
-                    >
-                      <div class="knowledge-meta">
-                        <span class="k-cat" :class="{ 'is-suspicion': fact.fact_category === 'suspicion' }">
-                          {{ translateKnowledgeCategory(fact.fact_category, locale) }}
-                        </span>
-                        <span class="k-src">{{ translateKnowledgeSource(fact.source_type, locale) }} · {{ fact.source_actor_name }}</span>
-                        <time class="k-time">{{ formatLearnedAt(fact) }}</time>
-                      </div>
-                      <p class="k-content">
-                        {{ fact.fact_content }}
-                        <em v-if="fact.is_suspected" class="k-suspected-tag">{{ m.sidebar.suspectedTag }}</em>
-                      </p>
-                    </li>
-                  </ul>
-                  <p v-else class="knowledge-empty">
-                    {{ m.sidebar.npcKnowledgeEmpty.replace('{name}', localizedNpc(npc).name) }}
-                  </p>
-                </div>
-              </div>
             </article>
           </div>
         </section>
@@ -2772,17 +2716,6 @@ onBeforeUnmount(() => {
   margin-top: 0.1rem;
 }
 
-.knowledge-item.is-suspicion {
-  background: rgba(156, 163, 175, 0.12);
-  border-style: dashed;
-  border-color: rgba(240, 173, 78, 0.45);
-}
-
-.k-cat.is-suspicion {
-  background: rgba(240, 173, 78, 0.2);
-  color: #f6c97a;
-}
-
 .mini-more {
   font-size: 0.7rem;
   color: var(--text-muted);
@@ -2793,138 +2726,6 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 0.72rem;
   color: #f0ad4e;
-}
-
-.npc-knowledge-bar {
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  padding-top: 0.45rem;
-}
-
-.btn-knowledge-toggle {
-  width: 100%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 0.3rem 0.5rem;
-  border-radius: 0.45rem;
-  border: 1px solid rgba(76, 201, 240, 0.25);
-  background: rgba(76, 201, 240, 0.08);
-  color: #bceeff;
-  font-size: 0.73rem;
-  cursor: pointer;
-}
-
-.npc-knowledge-drawer {
-  margin-top: 0.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.knowledge-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
-}
-
-.knowledge-item {
-  padding: 0.45rem 0.55rem;
-  border-radius: 0.5rem;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-}
-
-.knowledge-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3rem;
-  font-size: 0.68rem;
-  color: var(--text-muted);
-}
-
-.k-cat {
-  padding: 0.05rem 0.35rem;
-  border-radius: 999px;
-  background: rgba(214, 168, 86, 0.16);
-  color: var(--accent-gold);
-}
-
-.k-src {
-  color: #cdeeff;
-}
-
-.k-time {
-  margin-left: auto;
-}
-
-.k-del {
-  border: 0;
-  background: transparent;
-  color: #ff9c9c;
-  cursor: pointer;
-  padding: 0 0.2rem;
-  font-size: 0.85rem;
-}
-
-.k-content {
-  margin: 0.25rem 0 0;
-  font-size: 0.76rem;
-  color: var(--text-parchment);
-}
-
-.knowledge-empty {
-  margin: 0;
-  font-size: 0.72rem;
-  color: var(--text-muted);
-}
-
-.knowledge-add-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  padding-top: 0.35rem;
-  border-top: 1px dashed rgba(255, 255, 255, 0.1);
-}
-
-.k-form-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.3rem;
-}
-
-.k-form-submit-row {
-  display: flex;
-  gap: 0.3rem;
-}
-
-.k-select,
-.k-input {
-  width: 100%;
-  padding: 0.32rem 0.45rem;
-  border-radius: 0.42rem;
-  border: 1px solid rgba(214, 168, 86, 0.28);
-  background: rgba(10, 8, 14, 0.9);
-  font-size: 0.74rem;
-}
-
-.k-btn-add {
-  padding: 0 0.65rem;
-  border-radius: 0.42rem;
-  border: 1px solid var(--border-gold);
-  background: rgba(214, 168, 86, 0.2);
-  color: var(--text-parchment);
-  font-size: 0.74rem;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.k-btn-add:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 .npc-card.speaking {
@@ -3960,18 +3761,6 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.45rem;
-}
-
-.knowledge-item.is-suspected {
-  filter: grayscale(100%);
-  opacity: 0.7;
-  border-style: dashed;
-}
-
-.k-suspected-tag {
-  font-style: normal;
-  font-size: 0.68rem;
-  color: #cfcfcf;
 }
 
 .calendar-switch-label {
