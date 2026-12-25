@@ -53,12 +53,22 @@ const props = defineProps<{
   mode: 'view' | 'create'
   character: PlayerCharacter | null
   saving: boolean
+  resolvingSuspected?: boolean
   worldRaces?: WorldRaceConfig[]
   worldLocations?: WorldLocationOption[]
   previewing?: boolean
   previewError?: string | null
   previewResult?: AdvancedCreationPreview | null
 }>()
+
+type SuspectedSection =
+  | 'visible_equipment'
+  | 'names'
+  | 'origins'
+  | 'titles'
+  | 'skills'
+  | 'passives'
+  | 'items'
 
 const emit = defineEmits<{
   close: []
@@ -86,6 +96,13 @@ const emit = defineEmits<{
       starting_location?: string
       visibility_profile?: VisibilityProfile
       preview_token?: string
+    },
+  ]
+  'resolve-suspected': [
+    payload: {
+      section: SuspectedSection
+      value: string
+      action: 'keep' | 'delete'
     },
   ]
 }>()
@@ -153,6 +170,7 @@ const advancedOpen = ref(false)
 const advancedDescription = ref('')
 const advancedValidationError = ref<string | null>(null)
 const showHistoricalRecords = ref(false)
+const confirmingDeleteKey = ref<string | null>(null)
 const dirtyFlags = reactive({
   race: false,
   gender: false,
@@ -249,8 +267,33 @@ function displayedSectionEntries(key: 'names' | 'origins' | 'titles' | 'skills' 
   return showHistoricalRecords.value ? list : list.filter((e) => e.status !== 'historical')
 }
 
+const totalSuspectedCount = computed(() => {
+  const char = props.character
+  if (!char) return 0
+  let count = char.visibility_profile.visible_equipment.filter((e) => e.status === 'suspected').length
+  for (const sec of CARD_SECTIONS.value) {
+    count += char.identity_card[sec.key].filter((e) => e.status === 'suspected').length
+  }
+  return count
+})
+
+function suspectedItemKey(section: SuspectedSection, value: string): string {
+  return `${section}::${value}`
+}
+
+function requestKeepSuspected(section: SuspectedSection, value: string): void {
+  confirmingDeleteKey.value = null
+  emit('resolve-suspected', { section, value, action: 'keep' })
+}
+
+function confirmDeleteSuspected(section: SuspectedSection, value: string): void {
+  confirmingDeleteKey.value = null
+  emit('resolve-suspected', { section, value, action: 'delete' })
+}
+
 function syncFromProps(): void {
   showHistoricalRecords.value = false
+  confirmingDeleteKey.value = null
   if (props.mode === 'create') {
     formAge.value = 20
     formStartPeriod.value = 'morning'
@@ -892,6 +935,10 @@ onBeforeUnmount(() => {
           <span>{{ tm.readonlyBanner }}</span>
         </div>
 
+        <div v-if="totalSuspectedCount > 0" class="suspected-pending-banner" role="status">
+          <span>{{ tm.suspectedPendingBanner.replace('{n}', String(totalSuspectedCount)) }}</span>
+        </div>
+
         <div v-if="hasPastRecords" class="past-records-toggle-row">
           <button
             type="button"
@@ -965,13 +1012,57 @@ onBeforeUnmount(() => {
                 v-for="(entry, idx) in displayedVisibleEquipment"
                 :key="`${entry.value}-${idx}`"
                 class="timeline-item is-public"
-                :class="`status-${entry.status}`"
+                :class="[
+                  `status-${entry.status}`,
+                  { 'is-confirming-delete': confirmingDeleteKey === suspectedItemKey('visible_equipment', entry.value) },
+                ]"
                 :title="entryTooltip(entry)"
               >
                 <div class="entry-main">
-                  <span class="entry-val">{{ translateEquipment(entry.value, locale) }}</span>
-                  <span v-if="entry.status === 'suspected'" class="status-pill is-suspected">{{ sm.suspectedBadge }}</span>
-                  <span v-else-if="entry.status === 'historical'" class="status-pill is-historical">{{ sm.historicalBadge }}</span>
+                  <div class="entry-label-wrap">
+                    <span class="entry-val">{{ translateEquipment(entry.value, locale) }}</span>
+                    <span v-if="entry.status === 'suspected'" class="status-pill is-suspected">{{ sm.suspectedBadge }}</span>
+                    <span v-else-if="entry.status === 'historical'" class="status-pill is-historical">{{ sm.historicalBadge }}</span>
+                  </div>
+                  <div v-if="entry.status === 'suspected'" class="suspected-entry-actions">
+                    <template v-if="confirmingDeleteKey === suspectedItemKey('visible_equipment', entry.value)">
+                      <span class="suspected-confirm-prompt">{{ tm.suspectedDeleteConfirmPrompt }}</span>
+                      <button
+                        type="button"
+                        class="btn-suspected-confirm-delete"
+                        :disabled="resolvingSuspected"
+                        @click="confirmDeleteSuspected('visible_equipment', entry.value)"
+                      >
+                        {{ tm.suspectedConfirmDeleteBtn }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-suspected-cancel"
+                        :disabled="resolvingSuspected"
+                        @click="confirmingDeleteKey = null"
+                      >
+                        {{ tm.suspectedCancelBtn }}
+                      </button>
+                    </template>
+                    <template v-else>
+                      <button
+                        type="button"
+                        class="btn-suspected-keep"
+                        :disabled="resolvingSuspected"
+                        @click="requestKeepSuspected('visible_equipment', entry.value)"
+                      >
+                        {{ tm.suspectedKeepBtn }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-suspected-delete"
+                        :disabled="resolvingSuspected"
+                        @click="confirmingDeleteKey = suspectedItemKey('visible_equipment', entry.value)"
+                      >
+                        {{ tm.suspectedDeleteBtn }}
+                      </button>
+                    </template>
+                  </div>
                 </div>
                 <div v-if="formatEntryTime(entry) || entry.note" class="entry-sub">
                   <time v-if="formatEntryTime(entry)">{{ formatEntryTime(entry) }}</time>
@@ -1030,13 +1121,57 @@ onBeforeUnmount(() => {
                 v-for="(entry, idx) in displayedSectionEntries(sec.key)"
                 :key="`${entry.value}-${idx}`"
                 class="timeline-item"
-                :class="`status-${entry.status}`"
+                :class="[
+                  `status-${entry.status}`,
+                  { 'is-confirming-delete': confirmingDeleteKey === suspectedItemKey(sec.key, entry.value) },
+                ]"
                 :title="entryTooltip(entry)"
               >
                 <div class="entry-main">
-                  <span class="entry-val">{{ formatEntryValue(sec.key, entry.value) }}</span>
-                  <span v-if="entry.status === 'suspected'" class="status-pill is-suspected">{{ sm.suspectedBadge }}</span>
-                  <span v-else-if="entry.status === 'historical'" class="status-pill is-historical">{{ sm.historicalBadge }}</span>
+                  <div class="entry-label-wrap">
+                    <span class="entry-val">{{ formatEntryValue(sec.key, entry.value) }}</span>
+                    <span v-if="entry.status === 'suspected'" class="status-pill is-suspected">{{ sm.suspectedBadge }}</span>
+                    <span v-else-if="entry.status === 'historical'" class="status-pill is-historical">{{ sm.historicalBadge }}</span>
+                  </div>
+                  <div v-if="entry.status === 'suspected'" class="suspected-entry-actions">
+                    <template v-if="confirmingDeleteKey === suspectedItemKey(sec.key, entry.value)">
+                      <span class="suspected-confirm-prompt">{{ tm.suspectedDeleteConfirmPrompt }}</span>
+                      <button
+                        type="button"
+                        class="btn-suspected-confirm-delete"
+                        :disabled="resolvingSuspected"
+                        @click="confirmDeleteSuspected(sec.key, entry.value)"
+                      >
+                        {{ tm.suspectedConfirmDeleteBtn }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-suspected-cancel"
+                        :disabled="resolvingSuspected"
+                        @click="confirmingDeleteKey = null"
+                      >
+                        {{ tm.suspectedCancelBtn }}
+                      </button>
+                    </template>
+                    <template v-else>
+                      <button
+                        type="button"
+                        class="btn-suspected-keep"
+                        :disabled="resolvingSuspected"
+                        @click="requestKeepSuspected(sec.key, entry.value)"
+                      >
+                        {{ tm.suspectedKeepBtn }}
+                      </button>
+                      <button
+                        type="button"
+                        class="btn-suspected-delete"
+                        :disabled="resolvingSuspected"
+                        @click="confirmingDeleteKey = suspectedItemKey(sec.key, entry.value)"
+                      >
+                        {{ tm.suspectedDeleteBtn }}
+                      </button>
+                    </template>
+                  </div>
                 </div>
                 <div v-if="formatEntryTime(entry) || entry.note" class="entry-sub">
                   <time v-if="formatEntryTime(entry)">{{ formatEntryTime(entry) }}</time>
@@ -1550,7 +1685,87 @@ onBeforeUnmount(() => {
 .entry-main {
   display: flex;
   align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
   gap: 0.45rem;
+}
+
+.entry-label-wrap {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.suspected-pending-banner {
+  padding: 0.55rem 0.8rem;
+  border-radius: 0.6rem;
+  border: 1px dashed rgba(214, 168, 86, 0.42);
+  background: rgba(214, 168, 86, 0.08);
+  font-size: 0.78rem;
+  color: #f3dfb8;
+}
+
+.timeline-item.is-confirming-delete {
+  border-color: rgba(239, 68, 68, 0.65);
+  background: rgba(127, 29, 29, 0.24);
+}
+
+.suspected-entry-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.suspected-confirm-prompt {
+  font-size: 0.72rem;
+  color: #fca5a5;
+  margin-right: 0.15rem;
+}
+
+.btn-suspected-keep,
+.btn-suspected-delete,
+.btn-suspected-confirm-delete,
+.btn-suspected-cancel {
+  padding: 0.22rem 0.55rem;
+  border-radius: 0.42rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s ease, background 0.15s ease;
+}
+
+.btn-suspected-keep {
+  border: 1px solid rgba(52, 211, 153, 0.48);
+  background: rgba(16, 185, 129, 0.16);
+  color: #a7f3d0;
+}
+
+.btn-suspected-delete {
+  border: 1px solid rgba(248, 113, 113, 0.45);
+  background: rgba(239, 68, 68, 0.14);
+  color: #fecaca;
+}
+
+.btn-suspected-confirm-delete {
+  border: 1px solid rgba(248, 113, 113, 0.85);
+  background: rgba(220, 38, 38, 0.85);
+  color: #ffffff;
+}
+
+.btn-suspected-cancel {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+}
+
+.btn-suspected-keep:disabled,
+.btn-suspected-delete:disabled,
+.btn-suspected-confirm-delete:disabled,
+.btn-suspected-cancel:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .entry-val {

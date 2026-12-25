@@ -98,12 +98,14 @@ const {
   worldLocations,
   loadingCharacters,
   savingCharacter,
+  resolvingSuspected,
   previewingCharacter,
   characterError,
   loadCharacters,
   previewAdvancedCharacter,
   createCharacter,
   activateCharacter,
+  resolveSuspectedEntry,
   syncCharacterStarTime,
   knowledgeForCharacter,
   applyCharacterCardUpdated,
@@ -477,7 +479,18 @@ const activeVisibleEquipment = computed(() =>
   ),
 )
 
+type SuspectedSection =
+  | 'visible_equipment'
+  | 'names'
+  | 'origins'
+  | 'titles'
+  | 'skills'
+  | 'passives'
+  | 'items'
+
 type HiddenTagSummaryItem = {
+  section: 'names' | 'origins' | 'titles' | 'skills' | 'passives' | 'items'
+  rawValue: string
   group: string
   text: string
   status: CardEntryStatus
@@ -488,6 +501,62 @@ type HiddenTagSummaryItem = {
   wallTs: number | null
   localIndex: number
   groupOrder: number
+}
+
+const activeSuspectedQuickItem = ref<{
+  section: SuspectedSection
+  rawValue: string
+  displayTitle: string
+} | null>(null)
+const confirmDeleteQuick = ref(false)
+
+watch(activeCharacterId, () => {
+  activeSuspectedQuickItem.value = null
+  confirmDeleteQuick.value = false
+})
+
+const pendingSuspectedCount = computed(() => {
+  const char = activeCharacter.value
+  if (!char) return 0
+  const equipCount = (char.visibility_profile.visible_equipment ?? []).filter((e) => e.status === 'suspected').length
+  const card = char.identity_card
+  const cardCount =
+    card.names.filter((e) => e.status === 'suspected').length +
+    card.origins.filter((e) => e.status === 'suspected').length +
+    card.titles.filter((e) => e.status === 'suspected').length +
+    card.skills.filter((e) => e.status === 'suspected').length +
+    card.passives.filter((e) => e.status === 'suspected').length +
+    card.items.filter((e) => e.status === 'suspected').length
+  return equipCount + cardCount
+})
+
+function toggleQuickSuspected(section: SuspectedSection, rawValue: string, displayTitle: string): void {
+  const cur = activeSuspectedQuickItem.value
+  if (cur && cur.section === section && cur.rawValue === rawValue) {
+    activeSuspectedQuickItem.value = null
+    confirmDeleteQuick.value = false
+    return
+  }
+  activeSuspectedQuickItem.value = { section, rawValue, displayTitle }
+  confirmDeleteQuick.value = false
+}
+
+async function handleResolveSuspected(payload: {
+  section: SuspectedSection
+  value: string
+  action: 'keep' | 'delete'
+}): Promise<void> {
+  const char = activeCharacter.value
+  if (!char) return
+  const ok = await resolveSuspectedEntry(char.id, payload.section, payload.value, payload.action)
+  if (!ok) return
+  activeSuspectedQuickItem.value = null
+  confirmDeleteQuick.value = false
+  const tpl =
+    payload.action === 'keep'
+      ? m.value.sidebar.suspectedKeptToast
+      : m.value.sidebar.suspectedDeletedToast
+  cardUpdateNotice.value = tpl.replace('{val}', payload.value)
 }
 
 const hiddenTagsSummary = computed<HiddenTagSummaryItem[]>(() => {
@@ -515,6 +584,8 @@ const hiddenTagsSummary = computed<HiddenTagSummaryItem[]>(() => {
       const parsedWall = e.recorded_at ? Date.parse(e.recorded_at) : Number.NaN
       const wallTs = Number.isFinite(parsedWall) ? parsedWall : null
       collected.push({
+        section: g.key,
+        rawValue: e.value,
         group: groupLabel,
         text: g.mapText(e.value),
         status: e.status,
@@ -2824,22 +2895,101 @@ onBeforeUnmount(() => {
                 }}
               </p>
               <div v-if="activeVisibleEquipment.length" class="mini-tags">
-                <span
-                  v-for="(eq, idx) in activeVisibleEquipment"
-                  :key="`${eq.value}-${idx}`"
-                  class="mini-tag is-public"
-                  :class="{ 'is-suspected': eq.status === 'suspected' }"
-                  :title="
-                    eq.recorded_star_time
-                      ? `${m.sidebar.recordedAtPrefix}${formatStarTimeShort(eq.recorded_star_time, locale)}`
-                      : eq.recorded_at
-                        ? `${m.sidebar.recordedAtPrefix}${formatLearnedAt(eq.recorded_at)}`
-                        : undefined
-                  "
-                >
-                  {{ translateEquipment(eq.value, locale) }}
-                  <sup v-if="eq.status === 'suspected'">{{ m.sidebar.suspectedShort }}</sup>
-                </span>
+                <template v-for="(eq, idx) in activeVisibleEquipment" :key="`${eq.value}-${idx}`">
+                  <button
+                    v-if="eq.status === 'suspected'"
+                    type="button"
+                    class="mini-tag is-public is-suspected is-interactive"
+                    :aria-expanded="
+                      activeSuspectedQuickItem?.section === 'visible_equipment' &&
+                      activeSuspectedQuickItem?.rawValue === eq.value
+                    "
+                    :title="
+                      eq.recorded_star_time
+                        ? `${m.sidebar.recordedAtPrefix}${formatStarTimeShort(eq.recorded_star_time, locale)}`
+                        : eq.recorded_at
+                          ? `${m.sidebar.recordedAtPrefix}${formatLearnedAt(eq.recorded_at)}`
+                          : undefined
+                    "
+                    @click="toggleQuickSuspected('visible_equipment', eq.value, translateEquipment(eq.value, locale))"
+                  >
+                    {{ translateEquipment(eq.value, locale) }}
+                    <sup>{{ m.sidebar.suspectedShort }} ▾</sup>
+                  </button>
+                  <span
+                    v-else
+                    class="mini-tag is-public"
+                    :title="
+                      eq.recorded_star_time
+                        ? `${m.sidebar.recordedAtPrefix}${formatStarTimeShort(eq.recorded_star_time, locale)}`
+                        : eq.recorded_at
+                          ? `${m.sidebar.recordedAtPrefix}${formatLearnedAt(eq.recorded_at)}`
+                          : undefined
+                    "
+                  >
+                    {{ translateEquipment(eq.value, locale) }}
+                  </span>
+                </template>
+              </div>
+              <div
+                v-if="activeSuspectedQuickItem && activeSuspectedQuickItem.section === 'visible_equipment'"
+                class="suspected-quick-popover"
+                role="region"
+              >
+                <div class="suspected-quick-title">
+                  {{ activeSuspectedQuickItem.displayTitle }}（{{ m.sidebar.suspectedBadge }}）
+                </div>
+                <p class="suspected-quick-hint">✦ {{ m.sidebar.suspectedQuickHint }}</p>
+                <div class="suspected-quick-actions">
+                  <template v-if="confirmDeleteQuick">
+                    <button
+                      type="button"
+                      class="btn-quick-confirm-delete"
+                      :disabled="resolvingSuspected"
+                      @click="
+                        handleResolveSuspected({
+                          section: activeSuspectedQuickItem.section,
+                          value: activeSuspectedQuickItem.rawValue,
+                          action: 'delete',
+                        })
+                      "
+                    >
+                      {{ m.sidebar.suspectedConfirmDeleteBtn }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-quick-cancel"
+                      :disabled="resolvingSuspected"
+                      @click="confirmDeleteQuick = false"
+                    >
+                      {{ m.sidebar.suspectedCancelBtn }}
+                    </button>
+                  </template>
+                  <template v-else>
+                    <button
+                      type="button"
+                      class="btn-quick-keep"
+                      :disabled="resolvingSuspected"
+                      @click="
+                        handleResolveSuspected({
+                          section: activeSuspectedQuickItem.section,
+                          value: activeSuspectedQuickItem.rawValue,
+                          action: 'keep',
+                        })
+                      "
+                    >
+                      {{ m.sidebar.suspectedKeepBtn }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-quick-delete"
+                      :disabled="resolvingSuspected"
+                      @click="confirmDeleteQuick = true"
+                    >
+                      {{ m.sidebar.suspectedDeleteBtn }}
+                    </button>
+                  </template>
+                </div>
               </div>
             </div>
 
@@ -2870,27 +3020,111 @@ onBeforeUnmount(() => {
             </div>
 
             <div class="preview-zone">
-              <span class="zone-label is-private">{{ m.sidebar.privateHistoryLabel }}</span>
-              <div v-if="hiddenTagsSummary.length" class="mini-tags">
-                <span
-                  v-for="(item, idx) in hiddenTagsSummary.slice(0, 10)"
-                  :key="`${item.group}-${item.text}-${idx}`"
-                  class="mini-tag"
-                  :class="{ 'is-suspected': item.status === 'suspected' }"
-                  :title="
-                    item.recordedStarTime
-                      ? `${formatStarTimeShort(item.recordedStarTime, locale)}${item.note ? ' · ' + item.note : ''}`
-                      : item.recordedAt
-                        ? `${formatLearnedAt(item.recordedAt)}${item.note ? ' · ' + item.note : ''}`
-                        : item.note || undefined
-                  "
-                >
-                  <em>{{ item.group }}</em> {{ item.text }}
-                  <sup v-if="item.status === 'suspected'">{{ m.sidebar.suspectedBadge }}</sup>
+              <div class="zone-header-row">
+                <span class="zone-label is-private">{{ m.sidebar.privateHistoryLabel }}</span>
+                <span v-if="pendingSuspectedCount > 0" class="pending-suspected-badge">
+                  {{ m.sidebar.pendingConfirmCount.replace('{n}', String(pendingSuspectedCount)) }}
                 </span>
+              </div>
+              <div v-if="hiddenTagsSummary.length" class="mini-tags">
+                <template v-for="(item, idx) in hiddenTagsSummary.slice(0, 10)" :key="`${item.section}-${item.rawValue}-${idx}`">
+                  <button
+                    v-if="item.status === 'suspected'"
+                    type="button"
+                    class="mini-tag is-suspected is-interactive"
+                    :aria-expanded="
+                      activeSuspectedQuickItem?.section === item.section &&
+                      activeSuspectedQuickItem?.rawValue === item.rawValue
+                    "
+                    :title="
+                      item.recordedStarTime
+                        ? `${formatStarTimeShort(item.recordedStarTime, locale)}${item.note ? ' · ' + item.note : ''}`
+                        : item.recordedAt
+                          ? `${formatLearnedAt(item.recordedAt)}${item.note ? ' · ' + item.note : ''}`
+                          : item.note || undefined
+                    "
+                    @click="toggleQuickSuspected(item.section, item.rawValue, `${item.group}：${item.text}`)"
+                  >
+                    <em>{{ item.group }}</em> {{ item.text }}
+                    <sup>{{ m.sidebar.suspectedBadge }} ▾</sup>
+                  </button>
+                  <span
+                    v-else
+                    class="mini-tag"
+                    :title="
+                      item.recordedStarTime
+                        ? `${formatStarTimeShort(item.recordedStarTime, locale)}${item.note ? ' · ' + item.note : ''}`
+                        : item.recordedAt
+                          ? `${formatLearnedAt(item.recordedAt)}${item.note ? ' · ' + item.note : ''}`
+                          : item.note || undefined
+                    "
+                  >
+                    <em>{{ item.group }}</em> {{ item.text }}
+                  </span>
+                </template>
                 <span v-if="hiddenTagsSummary.length > 10" class="mini-more">{{ m.sidebar.moreCount.replace('{n}', String(hiddenTagsSummary.length - 10)) }}</span>
               </div>
               <p v-else class="zone-empty">{{ m.sidebar.emptyIdentityHint }}</p>
+              <div
+                v-if="activeSuspectedQuickItem && activeSuspectedQuickItem.section !== 'visible_equipment'"
+                class="suspected-quick-popover"
+                role="region"
+              >
+                <div class="suspected-quick-title">
+                  {{ activeSuspectedQuickItem.displayTitle }}（{{ m.sidebar.suspectedBadge }}）
+                </div>
+                <p class="suspected-quick-hint">✦ {{ m.sidebar.suspectedQuickHint }}</p>
+                <div class="suspected-quick-actions">
+                  <template v-if="confirmDeleteQuick">
+                    <button
+                      type="button"
+                      class="btn-quick-confirm-delete"
+                      :disabled="resolvingSuspected"
+                      @click="
+                        handleResolveSuspected({
+                          section: activeSuspectedQuickItem.section,
+                          value: activeSuspectedQuickItem.rawValue,
+                          action: 'delete',
+                        })
+                      "
+                    >
+                      {{ m.sidebar.suspectedConfirmDeleteBtn }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-quick-cancel"
+                      :disabled="resolvingSuspected"
+                      @click="confirmDeleteQuick = false"
+                    >
+                      {{ m.sidebar.suspectedCancelBtn }}
+                    </button>
+                  </template>
+                  <template v-else>
+                    <button
+                      type="button"
+                      class="btn-quick-keep"
+                      :disabled="resolvingSuspected"
+                      @click="
+                        handleResolveSuspected({
+                          section: activeSuspectedQuickItem.section,
+                          value: activeSuspectedQuickItem.rawValue,
+                          action: 'keep',
+                        })
+                      "
+                    >
+                      {{ m.sidebar.suspectedKeepBtn }}
+                    </button>
+                    <button
+                      type="button"
+                      class="btn-quick-delete"
+                      :disabled="resolvingSuspected"
+                      @click="confirmDeleteQuick = true"
+                    >
+                      {{ m.sidebar.suspectedDeleteBtn }}
+                    </button>
+                  </template>
+                </div>
+              </div>
               <p v-if="activeCharacter.identity_card.backstory" class="zone-backstory">
                 {{ activeCharacter.identity_card.backstory }}
               </p>
@@ -3684,6 +3918,7 @@ onBeforeUnmount(() => {
       :mode="cardModalMode"
       :character="activeCharacter"
       :saving="savingCharacter"
+      :resolving-suspected="resolvingSuspected"
       :world-races="worldRaces"
       :world-locations="worldLocations"
       :previewing="previewingCharacter"
@@ -3693,6 +3928,7 @@ onBeforeUnmount(() => {
       @preview="handlePreviewCard"
       @reset-preview="handleResetPreview"
       @create="handleCreateCard"
+      @resolve-suspected="handleResolveSuspected"
     />
 
     <!-- Full-Body NPC Portrait Lightbox (Click avatar to expand full vertical portrait) -->
@@ -4270,6 +4506,103 @@ onBeforeUnmount(() => {
 .mini-tag sup {
   font-size: 0.62rem;
   opacity: 0.85;
+}
+
+.zone-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.pending-suspected-badge {
+  padding: 0.08rem 0.45rem;
+  border-radius: 999px;
+  border: 1px dashed rgba(214, 168, 86, 0.45);
+  background: rgba(214, 168, 86, 0.1);
+  color: #f0d7a2;
+  font-size: 0.66rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.mini-tag.is-interactive {
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.mini-tag.is-interactive:hover {
+  border-color: rgba(214, 168, 86, 0.68);
+  background: rgba(154, 159, 174, 0.24);
+}
+
+.suspected-quick-popover {
+  margin-top: 0.35rem;
+  padding: 0.6rem 0.68rem;
+  border-radius: 0.6rem;
+  border: 1px solid rgba(214, 168, 86, 0.48);
+  background: rgba(18, 14, 26, 0.96);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+  display: flex;
+  flex-direction: column;
+  gap: 0.38rem;
+}
+
+.suspected-quick-title {
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--accent-gold);
+}
+
+.suspected-quick-hint {
+  margin: 0;
+  font-size: 0.7rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.suspected-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.15rem;
+}
+
+.btn-quick-keep,
+.btn-quick-delete,
+.btn-quick-confirm-delete,
+.btn-quick-cancel {
+  flex: 1 1 auto;
+  padding: 0.28rem 0.5rem;
+  border-radius: 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-quick-keep {
+  border: 1px solid rgba(52, 211, 153, 0.5);
+  background: rgba(16, 185, 129, 0.18);
+  color: #a7f3d0;
+}
+
+.btn-quick-delete {
+  border: 1px solid rgba(248, 113, 113, 0.46);
+  background: rgba(239, 68, 68, 0.15);
+  color: #fecaca;
+}
+
+.btn-quick-confirm-delete {
+  border: 1px solid rgba(248, 113, 113, 0.85);
+  background: rgba(220, 38, 38, 0.85);
+  color: #ffffff;
+}
+
+.btn-quick-cancel {
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
 }
 
 .card-toast {

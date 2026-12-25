@@ -47,6 +47,7 @@ const worldRaces = ref<WorldRaceConfig[]>([])
 const worldLocations = ref<WorldLocationOption[]>([])
 const loadingCharacters = ref(false)
 const savingCharacter = ref(false)
+const resolvingSuspected = ref(false)
 const previewingCharacter = ref(false)
 const apiSynced = ref(false)
 const characterError = ref<string | null>(null)
@@ -574,6 +575,49 @@ export function useCharacters() {
     }
   }
 
+  async function resolveSuspectedEntry(
+    characterId: string,
+    section: 'visible_equipment' | 'names' | 'origins' | 'titles' | 'skills' | 'passives' | 'items',
+    value: string,
+    action: 'keep' | 'delete',
+  ): Promise<boolean> {
+    const current = user.value
+    if (!current || !characterId || !value.trim()) return false
+
+    resolvingSuspected.value = true
+    characterError.value = null
+    try {
+      const res = await fetch(
+        `${apiBaseUrl}/v1/characters/${encodeURIComponent(characterId)}/suspected-entries/resolve`,
+        {
+          method: 'POST',
+          headers: authHeaders(),
+          body: JSON.stringify({ section, value, action }),
+        },
+      )
+      const json = (await res.json().catch(() => ({}))) as {
+        data?: PlayerCharacter
+        message?: string
+      }
+      if (!res.ok || !json.data) {
+        characterError.value = json.message || tavernMessages.value.sidebar.suspectedResolveError
+        return false
+      }
+      const updated = normalizePlayerCharacter(json.data)
+      characters.value = characters.value.map((c) => (c.id === updated.id ? updated : c))
+      saveLocalCache(current.sub, characters.value)
+      if (action === 'delete') {
+        void loadNpcKnowledge(characterId)
+      }
+      return true
+    } catch {
+      characterError.value = tavernMessages.value.sidebar.suspectedResolveError
+      return false
+    } finally {
+      resolvingSuspected.value = false
+    }
+  }
+
   return {
     characters,
     activeCharacter,
@@ -585,6 +629,7 @@ export function useCharacters() {
     worldLocations,
     loadingCharacters,
     savingCharacter,
+    resolvingSuspected,
     previewingCharacter,
     apiSynced,
     characterError,
@@ -594,6 +639,7 @@ export function useCharacters() {
     previewAdvancedCharacter,
     createCharacter,
     activateCharacter,
+    resolveSuspectedEntry,
     syncCharacterStarTime,
     syncActiveCharacterStarTime,
     loadNpcKnowledge,
