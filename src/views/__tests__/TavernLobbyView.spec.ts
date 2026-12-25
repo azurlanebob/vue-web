@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 import TavernLobbyView from '@/views/TavernLobbyView.vue'
+import { useCharacters } from '@/composables/useCharacters'
 import { useLocale } from '@/composables/useLocale'
 
 vi.mock('vue-router', () => ({
@@ -54,17 +55,60 @@ class MockWebSocket {
   }
 }
 
+function makeTestCharacter(id = 'char-default-1', name = '無名旅人', startingLocation = '港邊酒館') {
+  return {
+    id,
+    user_sub: 'sub-test-1',
+    name,
+    is_active: true,
+    age: 20,
+    starting_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+    current_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+    current_star_timestamp: 570240480,
+    starting_location: startingLocation,
+    visibility_profile: {
+      race: '人類',
+      gender: '未指定',
+      body_type: '一般體型',
+      appearance_template: 'ordinary',
+      appearance_notes: '一般長相',
+      visible_equipment: [],
+    },
+    identity_card: {
+      names: [],
+      origins: [{ value: '旅人', status: 'confirmed' }],
+      titles: [],
+      skills: [],
+      passives: [],
+      items: [],
+      backstory: '',
+    },
+  }
+}
+
 describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
   beforeEach(() => {
     localStorage.clear()
     useLocale().setLocale('zh-TW', false)
+    const charState = useCharacters()
+    charState.characters.value = []
+    charState.activeCharacterId.value = ''
     MockWebSocket.instances = []
     vi.stubGlobal('WebSocket', MockWebSocket)
     vi.stubGlobal(
       'fetch',
-      vi.fn().mockResolvedValue({
-        ok: true,
-        json: async () => ({ data: [], calendars: [] }),
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/v1/characters') && !url.includes('/npc-knowledge') && !url.includes('/activate')) {
+          return {
+            ok: true,
+            json: async () => ({ data: [makeTestCharacter()], active_character_id: 'char-default-1' }),
+          }
+        }
+        return {
+          ok: true,
+          json: async () => ({ data: [], calendars: [] }),
+        }
       }),
     )
   })
@@ -87,10 +131,51 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.text()).not.toContain('切換冒險據點')
     expect(wrapper.findAll('.room-btn')).toHaveLength(0)
     expect(wrapper.text()).toContain('當前章節與冒險足跡')
-    expect(wrapper.text()).toContain('港邊酒館')
+    // Before backend scene.snapshot arrives, must NOT flash hardcoded tavern or NPCs
+    expect(wrapper.text()).toContain('定位旅途所在中')
+    expect(wrapper.text()).toContain('探查周遭動靜中')
+    expect(wrapper.text()).not.toContain('港邊酒館')
+    expect(wrapper.text()).not.toContain('老闆娘・艾琳')
+    expect(wrapper.text()).not.toContain('流浪劍士・雷恩')
 
     const ws = MockWebSocket.instances[0]
     expect(ws).toBeTruthy()
+    expect(ws.url).toContain('character_id=char-default-1')
+
+    // Initial scene.snapshot places character at 港邊酒館
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      character_id: 'char-default-1',
+      scene: {
+        location: '港邊酒館',
+        weather: '晴朗微風',
+        time_of_day: '黃昏',
+        atmosphere: '溫暖熱鬧',
+      },
+      npcs: [
+        {
+          id: 'npc-innkeeper',
+          name: '老闆娘・艾琳',
+          race: '人類',
+          mobility: 'anchored',
+          home_location: '港邊酒館',
+          is_active: true,
+          is_engaged: true,
+        },
+        {
+          id: 'npc-knight',
+          name: '流浪劍士・雷恩',
+          race: '半精靈',
+          mobility: 'anchored',
+          home_location: '港邊酒館',
+          is_active: true,
+          is_engaged: true,
+        },
+      ],
+    })
+    await nextTick()
+    expect(wrapper.text()).toContain('港邊酒館')
 
     // Simulate backend narrative scene transition to 迷霧森林 with companion knight only
     ws.emitServerEvent({
@@ -242,6 +327,12 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
   it('supports 11-locale UI switching, original/translated toggle, custom location hints, and async translation backfill', async () => {
     useLocale().setLocale('en', false)
     const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/v1/characters') && !url.includes('/npc-knowledge') && !url.includes('/activate')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ data: [makeTestCharacter()], active_character_id: 'char-default-1' }),
+        })
+      }
       if (url.includes('/messages')) {
         return Promise.resolve({
           ok: true,
@@ -281,12 +372,36 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Traveler Ledger')
-    expect(wrapper.text()).toContain('Harbor Tavern')
-    expect(wrapper.text()).toContain('Clear Breeze')
-    expect(wrapper.text()).toContain('Innkeeper · Irene')
+    expect(wrapper.text()).toContain('Locating your journey')
 
     const ws = MockWebSocket.instances[0]
     expect(ws.url).toContain('locale=en')
+
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      character_id: 'char-default-1',
+      scene: {
+        location: '港邊酒館',
+        weather: '晴朗微風',
+        time_of_day: '黃昏',
+        atmosphere: '溫暖熱鬧',
+      },
+      npcs: [
+        {
+          id: 'npc-innkeeper',
+          name: '老闆娘・艾琳',
+          race: '人類',
+          mobility: 'anchored',
+          is_active: true,
+          is_engaged: true,
+        },
+      ],
+    })
+    await nextTick()
+    expect(wrapper.text()).toContain('Harbor Tavern')
+    expect(wrapper.text()).toContain('Clear Breeze')
+    expect(wrapper.text()).toContain('Innkeeper · Irene')
 
     // Custom scene location displays parenthetical translation in active locale
     ws.emitServerEvent({
@@ -801,6 +916,28 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.find('.left-panel').text()).not.toContain('custom')
 
     const ws = MockWebSocket.instances[0]!
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      character_id: 'char-hidden-name',
+      scene: {
+        location: '港邊酒館',
+        weather: '晴朗微風',
+        time_of_day: '黃昏',
+        atmosphere: '溫暖熱鬧',
+      },
+      npcs: [
+        {
+          id: 'npc-innkeeper',
+          name: '老闆娘・艾琳',
+          race: '人類',
+          mobility: 'anchored',
+          is_active: true,
+          is_engaged: true,
+        },
+      ],
+    })
+    await nextTick()
     const input = wrapper.find('#rpg-chat-input')
     await input.setValue('老闆娘，來碗熱湯')
     await wrapper.find('.composer').trigger('submit')
@@ -989,6 +1126,29 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
 
       const ws = MockWebSocket.instances[0]
       expect(ws).toBeTruthy()
+
+      ws.emitServerEvent({
+        type: 'scene.snapshot',
+        room_id: 'tavern-1',
+        character_id: 'char-wait-1',
+        scene: {
+          location: '港邊酒館',
+          weather: '晴朗微風',
+          time_of_day: '黃昏',
+          atmosphere: '溫暖熱鬧',
+        },
+        npcs: [
+          {
+            id: 'npc-innkeeper',
+            name: '老闆娘・艾琳',
+            race: '人類',
+            mobility: 'anchored',
+            is_active: true,
+            is_engaged: true,
+          },
+        ],
+      })
+      await nextTick()
 
       // Send a message
       const textarea = wrapper.find('#rpg-chat-input')
@@ -1190,6 +1350,30 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     await new Promise((r) => setTimeout(r, 10))
     await flushPromises()
 
+    const ws = MockWebSocket.instances[0]!
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      character_id: 'char-A',
+      scene: {
+        location: '港邊酒館',
+        weather: '晴朗微風',
+        time_of_day: '黃昏',
+        atmosphere: '溫暖熱鬧',
+      },
+      npcs: [
+        {
+          id: 'npc-innkeeper',
+          name: '老闆娘・艾琳',
+          race: '人類',
+          mobility: 'anchored',
+          is_active: true,
+          is_engaged: true,
+        },
+      ],
+    })
+    await nextTick()
+
     // 1. No engineering jargon toolbar in main UI; auto-loaded limit=50 for char-A
     expect(wrapper.find('.history-toolbar').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('熱點歷史引擎')
@@ -1231,8 +1415,6 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
 
     const msgCallsAfterB = messageCalls.filter((u) => u.includes('character_id=char-A')).length
 
-    // Background WS stream finishes for char-A while user is viewing char-B
-    const ws = MockWebSocket.instances[0]!
     ws.emitServerEvent({
       type: 'message.stream.start',
       room_id: 'tavern-1',
@@ -1371,6 +1553,31 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     })
     await flushPromises()
 
+    const ws = MockWebSocket.instances[0]
+    expect(ws).toBeTruthy()
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      character_id: 'char-hidden',
+      scene: {
+        location: '港邊酒館',
+        weather: '晴朗微風',
+        time_of_day: '黃昏',
+        atmosphere: '溫暖熱鬧',
+      },
+      npcs: [
+        {
+          id: 'npc-innkeeper',
+          name: '老闆娘・艾琳',
+          race: '人類',
+          mobility: 'anchored',
+          is_active: true,
+          is_engaged: true,
+        },
+      ],
+    })
+    await nextTick()
+
     expect(wrapper.find('.npc-list').exists()).toBe(true)
     expect(wrapper.findAll('.npc-card').length).toBeGreaterThan(0)
     expect(wrapper.find('.npc-knowledge-bar').exists()).toBe(false)
@@ -1380,8 +1587,6 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.text()).not.toContain('Known About You')
 
     // Silent background name disclosure still works on WS wire without any visible UI
-    const ws = MockWebSocket.instances[0]
-    expect(ws).toBeTruthy()
     await wrapper.find('#rpg-chat-input').setValue('艾琳老闆娘，早安')
     await wrapper.find('form.composer').trigger('submit.prevent')
     await nextTick()
@@ -1503,5 +1708,142 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(identityZone.text()).not.toContain('舊名一')
     // Backstory remains intact at the bottom
     expect(identityZone.find('.zone-backstory').text()).toContain('母親是森林部族的族長，曾經歷成年禮。')
+  })
+
+  it('never flashes tavern or tavern NPCs on initial load or tab switch for non-tavern characters (BOB-33)', async () => {
+    const forestChar = makeTestCharacter('char-forest', '維亞', '森林部落帳篷')
+    const mountainChar = makeTestCharacter('char-mountain', '卡爾', '北境雪原營地')
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/v1/characters') && !url.includes('/npc-knowledge') && !url.includes('/activate')) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: [forestChar, mountainChar],
+              active_character_id: 'char-forest',
+            }),
+          }
+        }
+        return {
+          ok: true,
+          json: async () => ({ data: [], calendars: [] }),
+        }
+      }),
+    )
+
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    // 1. Before scene.snapshot arrives: loading skeleton shown, zero tavern/NPC flash
+    expect(wrapper.find('.scene-banner').text()).toContain('定位旅途所在中')
+    expect(wrapper.find('.left-panel').text()).toContain('探查當前章節與旅途所在中')
+    expect(wrapper.find('.left-panel').text()).toContain('探查周遭動靜中')
+    expect(wrapper.text()).not.toContain('港邊酒館')
+    expect(wrapper.text()).not.toContain('老闆娘・艾琳')
+    expect(wrapper.text()).not.toContain('流浪劍士・雷恩')
+
+    // 2. WebSocket URL includes active character_id
+    const ws = MockWebSocket.instances[0]!
+    expect(ws).toBeTruthy()
+    expect(ws.url).toContain('character_id=char-forest')
+
+    // 3. Backend sends scene.snapshot for 森林部落帳篷 with npcs omitted (0 NPCs)
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      character_id: 'char-forest',
+      scene: {
+        location: '森林部落帳篷',
+        weather: '薄霧瀰漫',
+        time_of_day: '清晨',
+        atmosphere: '松木與營火微煙交織',
+      },
+    })
+    await nextTick()
+
+    expect(wrapper.find('.scene-banner').text()).toContain('森林部落帳篷')
+    expect(wrapper.find('.left-panel').text()).toContain('在場 NPC（0）')
+    expect(wrapper.find('.left-panel').text()).toContain('周遭暫無其他旅人或駐足者')
+    expect(wrapper.text()).not.toContain('港邊酒館')
+    expect(wrapper.text()).not.toContain('老闆娘・艾琳')
+    expect(wrapper.text()).not.toContain('流浪劍士・雷恩')
+
+    // 4. Switch to second character via drawer -> shows loading skeleton before scene.updated arrives
+    await wrapper.find('.btn-character-drawer').trigger('click')
+    await nextTick()
+    await wrapper.findAll('.drawer-character-item')[1]!.trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('.scene-banner').text()).toContain('定位旅途所在中')
+    expect(wrapper.text()).not.toContain('港邊酒館')
+    expect(wrapper.text()).not.toContain('老闆娘・艾琳')
+
+    ws.emitServerEvent({
+      type: 'scene.updated',
+      room_id: 'tavern-1',
+      character_id: 'char-mountain',
+      scene: {
+        location: '北境雪原營地',
+        weather: '初雪飄落',
+        time_of_day: '深夜',
+        atmosphere: '寒風呼嘯',
+      },
+      npcs: [
+        {
+          id: 'npc-scout',
+          name: '雪原斥候',
+          race: '人類',
+          mobility: 'anchored',
+          is_active: true,
+          is_engaged: true,
+        },
+      ],
+    })
+    await nextTick()
+
+    expect(wrapper.find('.scene-banner').text()).toContain('北境雪原營地')
+    expect(wrapper.find('.left-panel').text()).toContain('雪原斥候')
+    expect(wrapper.text()).not.toContain('老闆娘・艾琳')
+  })
+
+  it('shows empty traveler stage and opens creation modal without connecting WS when account has 0 characters (BOB-33)', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({ data: [], calendars: [] }),
+      }),
+    )
+
+    const wrapper = mount(TavernLobbyView, {
+      global: {
+        stubs: {
+          CharacterCardModal: {
+            props: ['open', 'mode'],
+            template: '<div data-test="card-modal-stub" :data-open="String(open)" :data-mode="mode"></div>',
+          },
+        },
+      },
+    })
+    await flushPromises()
+
+    expect(MockWebSocket.instances).toHaveLength(0)
+    expect(wrapper.find('.empty-traveler-stage').exists()).toBe(true)
+    expect(wrapper.find('.empty-traveler-stage').text()).toContain('尚未建立旅人身份卡')
+    expect(wrapper.find('.btn-create-first-traveler').text()).toContain('建立旅人身份卡')
+    expect(wrapper.find('[data-test="card-modal-stub"]').attributes('data-open')).toBe('true')
+    expect(wrapper.find('[data-test="card-modal-stub"]').attributes('data-mode')).toBe('create')
+    expect(wrapper.text()).not.toContain('港邊酒館')
+    expect(wrapper.text()).not.toContain('老闆娘・艾琳')
+    expect(wrapper.text()).not.toContain('流浪劍士・雷恩')
   })
 })

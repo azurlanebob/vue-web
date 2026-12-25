@@ -1,6 +1,5 @@
 import { computed, ref } from 'vue'
 import {
-  TAVERN_NPCS,
   type ChatMessageItem,
   type NpcAvatar,
   type NpcProfile,
@@ -26,6 +25,7 @@ export interface CharacterChatSession {
   characterId: string
   messages: ChatMessageItem[]
   hasLoadedInitial: boolean
+  sceneLoaded: boolean
   lastLoadedStarTimestamp: number
   loadingHistory: boolean
   loadingMoreHistory: boolean
@@ -49,15 +49,14 @@ export interface CharacterChatSession {
   unreadCount: number
 }
 
-function createDefaultScene(initialStarTime?: StarTime, initialLocation?: string | null): SceneSnapshot {
-  const loc = initialLocation?.trim() || '港邊酒館'
+function createUnloadedScene(initialStarTime?: StarTime): SceneSnapshot {
   return {
-    location: loc,
-    weather: '晴朗微風',
-    time_of_day: '黃昏',
-    atmosphere: loc === '港邊酒館' ? '溫暖熱鬧' : '靜謐微涼',
+    location: '',
+    weather: '',
+    time_of_day: '',
+    atmosphere: '',
     star_time: initialStarTime ? { ...initialStarTime } : { ...DEFAULT_STAR_TIME },
-    season: '冬',
+    season: '',
     calendar_id: 'orion',
     calendar_name: '奧瑞恩曆',
     calendar_year_offset: -1000,
@@ -67,26 +66,21 @@ function createDefaultScene(initialStarTime?: StarTime, initialLocation?: string
 export function createCharacterSession(
   characterId: string,
   initialStarTime?: StarTime,
-  initialLocation?: string | null,
 ): CharacterChatSession {
-  const loc = initialLocation?.trim() || '港邊酒館'
-  const isDefaultTavern = loc === '港邊酒館'
   return {
     characterId,
     messages: [],
     hasLoadedInitial: false,
+    sceneLoaded: false,
     lastLoadedStarTimestamp: 0,
     loadingHistory: false,
     loadingMoreHistory: false,
     nextCursor: null,
     hasMore: false,
-    scene: createDefaultScene(initialStarTime, loc),
-    npcs: isDefaultTavern ? TAVERN_NPCS.map((n) => ({ ...n })) : [],
-    npcAvatarTimelineById: {
-      'npc-innkeeper': TAVERN_NPCS[0]?.avatars ?? [],
-      'npc-knight': TAVERN_NPCS[1]?.avatars ?? [],
-    },
-    locationHistory: [loc],
+    scene: createUnloadedScene(initialStarTime),
+    npcs: [],
+    npcAvatarTimelineById: {},
+    locationHistory: [],
     chapterNotice: null,
     pendingTimeConfirmation: null,
     pendingScenePatch: {},
@@ -134,14 +128,13 @@ export function useCharacterSessions() {
   function getOrCreateSession(
     charId: string,
     initialStarTime?: StarTime,
-    initialLocation?: string | null,
   ): CharacterChatSession {
     const key = charId || DEFAULT_SESSION_KEY
     const existing = sessions.value[key]
     if (existing) {
       return existing
     }
-    const created = createCharacterSession(key, initialStarTime, initialLocation)
+    const created = createCharacterSession(key, initialStarTime)
     sessions.value = {
       ...sessions.value,
       [key]: created,
@@ -161,12 +154,11 @@ export function useCharacterSessions() {
   function openAndActivateTab(
     charId: string,
     initialStarTime?: StarTime,
-    initialLocation?: string | null,
   ): CharacterChatSession {
     if (!charId) {
-      return getOrCreateSession(DEFAULT_SESSION_KEY, initialStarTime, initialLocation)
+      return getOrCreateSession(DEFAULT_SESSION_KEY, initialStarTime)
     }
-    const session = getOrCreateSession(charId, initialStarTime, initialLocation)
+    const session = getOrCreateSession(charId, initialStarTime)
     if (!openTabIds.value.includes(charId)) {
       openTabIds.value = [...openTabIds.value, charId]
     }
@@ -174,32 +166,6 @@ export function useCharacterSessions() {
     activeSessionKey.value = charId
     session.unreadCount = 0
     return session
-  }
-
-  function migrateDefaultSessionToCharacter(charId: string, initialStarTime?: StarTime): CharacterChatSession {
-    if (!charId) {
-      return getOrCreateSession(DEFAULT_SESSION_KEY, initialStarTime)
-    }
-    const existingTarget = sessions.value[charId]
-    const defaultSession = sessions.value[DEFAULT_SESSION_KEY]
-    if (!existingTarget && defaultSession && activeSessionKey.value === DEFAULT_SESSION_KEY) {
-      const migrated: CharacterChatSession = {
-        ...defaultSession,
-        characterId: charId,
-        unreadCount: 0,
-      }
-      if (initialStarTime && !defaultSession.scene.star_timestamp) {
-        migrated.scene = {
-          ...migrated.scene,
-          star_time: { ...initialStarTime },
-        }
-      }
-      sessions.value = {
-        ...sessions.value,
-        [charId]: migrated,
-      }
-    }
-    return openAndActivateTab(charId, initialStarTime)
   }
 
   function closeTab(charId: string): string | null {
@@ -242,7 +208,6 @@ export function useCharacterSessions() {
     subscribedCharacterIds,
     getOrCreateSession,
     openAndActivateTab,
-    migrateDefaultSessionToCharacter,
     closeTab,
     resetSessions,
   }

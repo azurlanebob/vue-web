@@ -184,7 +184,7 @@ defineExpose({
     <div v-if="session.chapterNotice" class="chapter-transition-pill" role="status">
       {{ session.chapterNotice }}
     </div>
-    <div v-if="session.messages.length === 0 && !session.loadingHistory" class="empty-chronicle">
+    <div v-if="session.messages.length === 0 && !session.loadingHistory && session.sceneLoaded" class="empty-chronicle">
       <p class="empty-rune">{{ messagesCopy.emptyChronicleTitle }}</p>
       <p>{{ messagesCopy.emptyChronicleBody }}</p>
     </div>

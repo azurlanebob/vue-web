@@ -17,6 +17,7 @@ export interface TavernMessages {
     llmPrimaryStatus: string
     llmStandbyStatus: string
     llmPanelTitle: string
+    locatingScene: string
   }
   sidebar: {
     identityCardHeading: string
@@ -52,6 +53,11 @@ export interface TavernMessages {
     assetsUpdatedToast: string
     sceneInsightHeading: string
     sceneObjectsLabel: string
+    locatingChapterHint: string
+    scoutingNpcsHint: string
+    presentNpcsLoadingHeading: string
+    noNpcsPresentHint: string
+    noCharacterChapterHint: string
   }
   chat: {
     loadOlderChronicleBtn: string
@@ -83,6 +89,9 @@ export interface TavernMessages {
     turnWaitingLongText: string
     turnBusyBtn: string
     turnBusyHint: string
+    noTravelerStageTitle: string
+    noTravelerStageBody: string
+    createFirstTravelerBtn: string
   }
   director: {
     weatherHeading: string
@@ -100,6 +109,7 @@ export interface TavernMessages {
     customLocationPlaceholder: string
     switchLocationBtn: string
     atmosphereHeading: string
+    emptyAtmosphereHint: string
   }
   modal: {
     createTitle: string
@@ -221,6 +231,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       llmPrimaryStatus: 'Primary',
       llmStandbyStatus: 'Standby',
       llmPanelTitle: '🧠 Live Story Engine',
+      locatingScene: 'Locating your journey…',
     },
     sidebar: {
       identityCardHeading: '🪪 Traveler Ledger',
@@ -256,6 +267,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       assetsUpdatedToast: '💰 Purse & satchel updated from story',
       sceneInsightHeading: 'Scene Observations',
       sceneObjectsLabel: 'Visible Nearby',
+      locatingChapterHint: 'Tracing your current chapter and surroundings…',
+      scoutingNpcsHint: 'Sensing nearby figures and movements…',
+      presentNpcsLoadingHeading: '🧙 NPCs Present',
+      noNpcsPresentHint: 'No other travelers or locals are nearby at the moment.',
+      noCharacterChapterHint: 'Create your first traveler ledger to step into the world.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Read Earlier Chronicles',
@@ -287,6 +303,9 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       turnWaitingLongText: 'A distant scribe is consulting the ancient archives—please wait a moment…',
       turnBusyBtn: 'Writing…',
       turnBusyHint: 'The current passage is still unfolding; please wait a moment before acting again.',
+      noTravelerStageTitle: '✦ No Traveler in Your Ledger Yet ✦',
+      noTravelerStageBody: 'Shape your first traveler’s starting Star Date, age, appearance, and starting scene to begin weaving your chronicle.',
+      createFirstTravelerBtn: '＋ Create Traveler Ledger',
     },
     director: {
       weatherHeading: '🌩️ Weather Shift',
@@ -304,6 +323,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       customLocationPlaceholder: 'e.g. Ancient Dungeon Gate',
       switchLocationBtn: 'Travel Here',
       atmosphereHeading: '✨ Current Atmosphere',
+      emptyAtmosphereHint: 'Awaiting the scene’s unfolding mood…',
     },
     modal: {
       createTitle: '✨ Create New Traveler (Starts as Nameless Traveler)',
@@ -423,6 +443,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       llmPrimaryStatus: '主力運作',
       llmStandbyStatus: '備援待命',
       llmPanelTitle: '🧠 即時 AI 模型引擎',
+      locatingScene: '定位旅途所在中…',
     },
     sidebar: {
       identityCardHeading: '🪪 玩家身份卡',
@@ -458,6 +479,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       assetsUpdatedToast: '💰 錢袋與行囊已隨故事更新',
       sceneInsightHeading: '現場見聞',
       sceneObjectsLabel: '現場可見物件',
+      locatingChapterHint: '探查當前章節與旅途所在中…',
+      scoutingNpcsHint: '探查周遭動靜中…',
+      presentNpcsLoadingHeading: '🧙 在場 NPC',
+      noNpcsPresentHint: '周遭暫無其他旅人或駐足者。',
+      noCharacterChapterHint: '建立首位旅人身份卡後，即可踏入世界展開冒險。',
     },
     chat: {
       loadOlderChronicleBtn: '📜 翻閱更早的冒險紀事',
@@ -489,6 +515,9 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       turnWaitingLongText: '遠方書記正翻閱典籍準備回應，請稍候片刻…',
       turnBusyBtn: '述說中…',
       turnBusyHint: '當前章節尚在執筆中，請待回應落筆後再行動。',
+      noTravelerStageTitle: '✦ 尚未建立旅人身份卡 ✦',
+      noTravelerStageBody: '選擇起始星歷、年紀、公開外觀與踏足之地，建立你的首位旅人身份卡並展開冒險篇章。',
+      createFirstTravelerBtn: '＋ 建立旅人身份卡',
     },
     director: {
       weatherHeading: '🌩️ 觸發天氣變化',
@@ -506,6 +535,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       customLocationPlaceholder: '例如：古老地下城入口',
       switchLocationBtn: '切換場景',
       atmosphereHeading: '✨ 當前世界氛圍',
+      emptyAtmosphereHint: '靜候周遭氛圍顯露…',
     },
     modal: {
       createTitle: '✨ 建立新冒險角色（開局：無名旅人）',
@@ -625,6 +655,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       llmPrimaryStatus: '主力运作',
       llmStandbyStatus: '备援待命',
       llmPanelTitle: '🧠 实时 AI 模型引擎',
+      locatingScene: '定位旅途所在中…',
     },
     sidebar: {
       identityCardHeading: '🪪 玩家身份卡',
@@ -660,6 +691,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       assetsUpdatedToast: '💰 钱袋与行囊已随故事更新',
       sceneInsightHeading: '现场见闻',
       sceneObjectsLabel: '现场可见物件',
+      locatingChapterHint: '探查当前章节与旅途所在中…',
+      scoutingNpcsHint: '探查周遭动静中…',
+      presentNpcsLoadingHeading: '🧙 在场 NPC',
+      noNpcsPresentHint: '周遭暂无其他旅人或驻足者。',
+      noCharacterChapterHint: '建立首位旅人身份卡后，即可踏入世界展开冒险。',
     },
     chat: {
       loadOlderChronicleBtn: '📜 翻阅更早的冒险纪事',
@@ -691,6 +727,9 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       turnWaitingLongText: '远方书记正翻阅典籍准备回应，请稍候片刻…',
       turnBusyBtn: '述说中…',
       turnBusyHint: '当前章节尚在执笔中，请待回应落笔后再行动。',
+      noTravelerStageTitle: '✦ 尚未建立旅人身份卡 ✦',
+      noTravelerStageBody: '选择起始星历、年纪、公开外观与踏足之地，建立你的首位旅人身份卡并展开冒险篇章。',
+      createFirstTravelerBtn: '＋ 建立旅人身份卡',
     },
     director: {
       weatherHeading: '🌩️ 触发天气变化',
@@ -708,6 +747,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       customLocationPlaceholder: '例如：古老地下城入口',
       switchLocationBtn: '切换场景',
       atmosphereHeading: '✨ 当前世界氛围',
+      emptyAtmosphereHint: '静候周遭氛围显露…',
     },
     modal: {
       createTitle: '✨ 创建新冒险角色（开局：无名旅人）',
@@ -827,6 +867,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       llmPrimaryStatus: '主系統',
       llmStandbyStatus: '予備待機',
       llmPanelTitle: '🧠 物語生成エンジン',
+      locatingScene: '現在地を確認中…',
     },
     sidebar: {
       identityCardHeading: '🪪 旅人の履歴書',
@@ -862,6 +903,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       assetsUpdatedToast: '💰 所持金と携帯品が物語により更新されました',
       sceneInsightHeading: '現場の様子',
       sceneObjectsLabel: '周囲の見える物',
+      locatingChapterHint: '現在の章と周囲の様子を辿っています…',
+      scoutingNpcsHint: '周囲の気配と動きを窺っています…',
+      presentNpcsLoadingHeading: '🧙 その場のNPC',
+      noNpcsPresentHint: '今は周囲に他の旅人や滞在者はいません。',
+      noCharacterChapterHint: '最初の旅人台帳を作成して、世界への旅を始めましょう。',
     },
     chat: {
       loadOlderChronicleBtn: '📜 過去の冒険記を遡る',
@@ -893,6 +939,9 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       turnWaitingLongText: '遠方の書記が古文書を紐解いて返答を準備しています…',
       turnBusyBtn: '記述中…',
       turnBusyHint: 'この一節が紡がれるまで、少しお待ちください。',
+      noTravelerStageTitle: '✦ まだ旅人が登録されていません ✦',
+      noTravelerStageBody: '開始星暦・年齢・外見・出発地を選び、最初の旅人台帳を作成して物語を始めましょう。',
+      createFirstTravelerBtn: '＋ 旅人台帳を作成する',
     },
     director: {
       weatherHeading: '🌩️ 天候の変化',
@@ -910,6 +959,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       customLocationPlaceholder: '例：古びた地下迷宮の入口',
       switchLocationBtn: '場面移動',
       atmosphereHeading: '✨ 現在の雰囲気',
+      emptyAtmosphereHint: '周囲の気配が定まるのを待っています…',
     },
     modal: {
       createTitle: '✨ 新規旅人の作成（開始：名もなき旅人）',
@@ -1029,6 +1079,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       llmPrimaryStatus: '주력',
       llmStandbyStatus: '예비',
       llmPanelTitle: '🧠 실시간 이야기 엔진',
+      locatingScene: '여정의 위치를 확인하는 중…',
     },
     sidebar: {
       identityCardHeading: '🪪 여행자 신분증',
@@ -1064,6 +1115,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       assetsUpdatedToast: '💰 이야기에 따라 돈주머니와 소지품이 갱신되었습니다',
       sceneInsightHeading: '현장 견문',
       sceneObjectsLabel: '주변에 보이는 물건',
+      locatingChapterHint: '현재 장과 주변 상황을 살피는 중…',
+      scoutingNpcsHint: '주변의 인기척을 살피는 중…',
+      presentNpcsLoadingHeading: '🧙 주변 NPC',
+      noNpcsPresentHint: '지금은 주변에 다른 여행자나 주민이 없습니다.',
+      noCharacterChapterHint: '첫 여행자 신분증을 만들어 세계로의 모험을 시작하세요.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 이전 모험 기록 펼치기',
@@ -1095,6 +1151,9 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       turnWaitingLongText: '먼 곳의 서기관이 고문서를 살피며 응답을 준비하고 있습니다…',
       turnBusyBtn: '집필 중…',
       turnBusyHint: '현재 장면이 이어지는 동안 잠시만 기다려 주세요.',
+      noTravelerStageTitle: '✦ 아직 등록된 여행자가 없습니다 ✦',
+      noTravelerStageBody: '시작 성력, 나이, 겉모습, 출발 장소를 정해 첫 여행자를 만들고 모험을 시작하세요.',
+      createFirstTravelerBtn: '＋ 여행자 신분증 만들기',
     },
     director: {
       weatherHeading: '🌩️ 날씨 변화',
@@ -1112,6 +1171,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       customLocationPlaceholder: '예: 고대 지하 던전 입구',
       switchLocationBtn: '장소 이동',
       atmosphereHeading: '✨ 현재 세계 분위기',
+      emptyAtmosphereHint: '주변 분위기가 드러나기를 기다리는 중…',
     },
     modal: {
       createTitle: '✨ 새 여행자 생성 (시작: 이름 없는 여행자)',
@@ -1231,6 +1291,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       llmPrimaryStatus: 'Principal',
       llmStandbyStatus: 'Respaldo',
       llmPanelTitle: '🧠 Motor Narrativo en Vivo',
+      locatingScene: 'Localizando tu paradero…',
     },
     sidebar: {
       identityCardHeading: '🪪 Registro del Viajero',
@@ -1266,6 +1327,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       assetsUpdatedToast: '💰 Bolsa y pertenencias actualizadas por la historia',
       sceneInsightHeading: 'Observaciones del Lugar',
       sceneObjectsLabel: 'Objetos Visibles',
+      locatingChapterHint: 'Rastreando el capítulo actual y el entorno…',
+      scoutingNpcsHint: 'Percibiendo presencias y movimientos cercanos…',
+      presentNpcsLoadingHeading: '🧙 PNJ presentes',
+      noNpcsPresentHint: 'No hay otros viajeros ni lugareños cerca en este momento.',
+      noCharacterChapterHint: 'Crea tu primera ficha de viajero para adentrarte en el mundo.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Leer Crónicas Anteriores',
@@ -1297,6 +1363,9 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       turnWaitingLongText: 'Un escriba lejano consulta los archivos antiguos; aguarda un instante…',
       turnBusyBtn: 'Escribiendo…',
       turnBusyHint: 'Espera a que concluya este pasaje antes de realizar otra acción.',
+      noTravelerStageTitle: '✦ Aún no tienes ningún viajero ✦',
+      noTravelerStageBody: 'Elige tu fecha estelar inicial, edad, aspecto y lugar de partida para crear a tu primer viajero y comenzar tu crónica.',
+      createFirstTravelerBtn: '＋ Crear ficha de viajero',
     },
     director: {
       weatherHeading: '🌩️ Cambio Climático',
@@ -1314,6 +1383,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       customLocationPlaceholder: 'Ej.: Entrada a Mazmorra Antigua',
       switchLocationBtn: 'Ir allí',
       atmosphereHeading: '✨ Atmósfera Actual',
+      emptyAtmosphereHint: 'Esperando a que se revele el ambiente…',
     },
     modal: {
       createTitle: '✨ Crear Nuevo Viajero (Inicio: Viajero Sin Nombre)',
@@ -1433,6 +1503,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       llmPrimaryStatus: 'Principal',
       llmStandbyStatus: 'Reserva',
       llmPanelTitle: '🧠 Motor Narrativo ao Vivo',
+      locatingScene: 'Localizando sua jornada…',
     },
     sidebar: {
       identityCardHeading: '🪪 Ficha do Viajante',
@@ -1468,6 +1539,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       assetsUpdatedToast: '💰 Bolsa e pertences atualizados pela história',
       sceneInsightHeading: 'Observações do Local',
       sceneObjectsLabel: 'Objetos Visíveis',
+      locatingChapterHint: 'Rastreando o capítulo atual e os arredores…',
+      scoutingNpcsHint: 'Observando presenças e movimentos ao redor…',
+      presentNpcsLoadingHeading: '🧙 NPCs presentes',
+      noNpcsPresentHint: 'Não há outros viajantes ou moradores por perto no momento.',
+      noCharacterChapterHint: 'Crie sua primeira ficha de viajante para entrar no mundo.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Ler Crônicas Anteriores',
@@ -1499,6 +1575,9 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       turnWaitingLongText: 'Um escriba distante consulta os arquivos antigos; aguarde um instante…',
       turnBusyBtn: 'Escrevendo…',
       turnBusyHint: 'Aguarde este trecho terminar antes de agir novamente.',
+      noTravelerStageTitle: '✦ Nenhum viajante registrado ainda ✦',
+      noTravelerStageBody: 'Escolha a data estelar inicial, idade, aparência e local de partida para criar seu primeiro viajante e iniciar sua crônica.',
+      createFirstTravelerBtn: '＋ Criar ficha de viajante',
     },
     director: {
       weatherHeading: '🌩️ Mudança Climática',
@@ -1516,6 +1595,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       customLocationPlaceholder: 'Ex.: Entrada da Masmorra Antiga',
       switchLocationBtn: 'Ir para lá',
       atmosphereHeading: '✨ Atmosfera Atual',
+      emptyAtmosphereHint: 'Aguardando o clima do cenário se revelar…',
     },
     modal: {
       createTitle: '✨ Criar Novo Viajante (Início: Viajante Sem Nome)',
@@ -1635,6 +1715,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       llmPrimaryStatus: 'Principal',
       llmStandbyStatus: 'Relais',
       llmPanelTitle: '🧠 Moteur Narratif en Direct',
+      locatingScene: 'Localisation de votre étape…',
     },
     sidebar: {
       identityCardHeading: '🪪 Fiche du Voyageur',
@@ -1670,6 +1751,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       assetsUpdatedToast: '💰 Bourse et besace mises à jour par le récit',
       sceneInsightHeading: 'Aperçu du Lieu',
       sceneObjectsLabel: 'Objets Visibles',
+      locatingChapterHint: 'Repérage du chapitre actuel et des environs…',
+      scoutingNpcsHint: 'Observation des présences et mouvements alentour…',
+      presentNpcsLoadingHeading: '🧙 PNJ présents',
+      noNpcsPresentHint: 'Aucun autre voyageur ni habitant ne se trouve à proximité pour le moment.',
+      noCharacterChapterHint: 'Créez votre première fiche de voyageur pour entrer dans le monde.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Lire les Chroniques Précédentes',
@@ -1701,6 +1787,9 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       turnWaitingLongText: 'Un scribe lointain consulte les archives anciennes, veuillez patienter…',
       turnBusyBtn: 'Rédaction…',
       turnBusyHint: 'Veuillez attendre la fin de ce passage avant d’agir à nouveau.',
+      noTravelerStageTitle: '✦ Aucun voyageur dans votre registre ✦',
+      noTravelerStageBody: 'Choisissez la date stellaire de départ, l’âge, l’apparence et le lieu initial pour créer votre premier voyageur et commencer votre chronique.',
+      createFirstTravelerBtn: '＋ Créer une fiche de voyageur',
     },
     director: {
       weatherHeading: '🌩️ Changement Météo',
@@ -1718,6 +1807,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       customLocationPlaceholder: 'Ex. : Entrée du Donjon Ancien',
       switchLocationBtn: 'S’y rendre',
       atmosphereHeading: '✨ Atmosphère Actuelle',
+      emptyAtmosphereHint: 'En attente de l’atmosphère du lieu…',
     },
     modal: {
       createTitle: '✨ Créer un Voyageur (Départ : Voyageur Sans Nom)',
@@ -1837,6 +1927,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       llmPrimaryStatus: 'Hauptsystem',
       llmStandbyStatus: 'Reserve',
       llmPanelTitle: '🧠 Live-Erzähl-Engine',
+      locatingScene: 'Aufenthaltsort wird bestimmt…',
     },
     sidebar: {
       identityCardHeading: '🪪 Reisenden-Akte',
@@ -1872,6 +1963,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       assetsUpdatedToast: '💰 Geldbeutel & Gepäck durch die Geschichte aktualisiert',
       sceneInsightHeading: 'Beobachtungen vor Ort',
       sceneObjectsLabel: 'Sichtbare Gegenstände',
+      locatingChapterHint: 'Aktuelles Kapitel und Umgebung werden erkundet…',
+      scoutingNpcsHint: 'Umgebung und Anwesende werden wahrgenommen…',
+      presentNpcsLoadingHeading: '🧙 Anwesende NSCs',
+      noNpcsPresentHint: 'Derzeit befinden sich keine weiteren Reisenden oder Bewohner in der Nähe.',
+      noCharacterChapterHint: 'Erstelle deinen ersten Reisenden-Steckbrief, um die Welt zu betreten.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Frühere Chroniken lesen',
@@ -1903,6 +1999,9 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       turnWaitingLongText: 'Ein ferner Schreiber prüft die alten Archive – bitte einen Moment Geduld…',
       turnBusyBtn: 'Schreibt…',
       turnBusyHint: 'Bitte warte, bis dieser Abschnitt vollendet ist.',
+      noTravelerStageTitle: '✦ Noch kein Reisender im Verzeichnis ✦',
+      noTravelerStageBody: 'Wähle Sternendatum, Alter, Aussehen und Startort, um deinen ersten Reisenden zu erschaffen und deine Chronik zu beginnen.',
+      createFirstTravelerBtn: '＋ Reisenden-Steckbrief erstellen',
     },
     director: {
       weatherHeading: '🌩️ Wetterumschwung',
@@ -1920,6 +2019,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       customLocationPlaceholder: 'z. B. Altes Verlies-Tor',
       switchLocationBtn: 'Reisen',
       atmosphereHeading: '✨ Aktuelle Atmosphäre',
+      emptyAtmosphereHint: 'Die Stimmung des Ortes zeichnet sich noch ab…',
     },
     modal: {
       createTitle: '✨ Neuen Reisenden erstellen (Start: Namenloser Reisender)',
@@ -2039,6 +2139,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       llmPrimaryStatus: 'Основной',
       llmStandbyStatus: 'Резерв',
       llmPanelTitle: '🧠 Живой движок историй',
+      locatingScene: 'Определяем ваше местоположение…',
     },
     sidebar: {
       identityCardHeading: '🪪 Карта путника',
@@ -2074,6 +2175,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       assetsUpdatedToast: '💰 Кошель и поклажа обновлены по ходу истории',
       sceneInsightHeading: 'Обстановка на месте',
       sceneObjectsLabel: 'Видимые предметы',
+      locatingChapterHint: 'Определяем текущую главу и обстановку…',
+      scoutingNpcsHint: 'Прислушиваемся к окружению…',
+      presentNpcsLoadingHeading: '🧙 Присутствующие НИП',
+      noNpcsPresentHint: 'Поблизости сейчас нет других путников или местных жителей.',
+      noCharacterChapterHint: 'Создайте первую карточку путника, чтобы отправиться в мир.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Открыть ранние главы',
@@ -2105,6 +2211,9 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       turnWaitingLongText: 'Далёкий писец сверяется с древними свитками — подождите немного…',
       turnBusyBtn: 'Пишет…',
       turnBusyHint: 'Дождитесь завершения этого отрывка перед следующим действием.',
+      noTravelerStageTitle: '✦ У вас пока нет карточки путника ✦',
+      noTravelerStageBody: 'Выберите начальную звёздную дату, возраст, внешность и место старта, чтобы создать первого путника и начать хронику.',
+      createFirstTravelerBtn: '＋ Создать карточку путника',
     },
     director: {
       weatherHeading: '🌩️ Смена погоды',
@@ -2122,6 +2231,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       customLocationPlaceholder: 'Напр.: Вход в древнее подземелье',
       switchLocationBtn: 'Перейти',
       atmosphereHeading: '✨ Текущая атмосфера',
+      emptyAtmosphereHint: 'Ожидаем, пока проявится атмосфера места…',
     },
     modal: {
       createTitle: '✨ Новый путник (Начало: Безымянный путник)',
@@ -2241,6 +2351,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       llmPrimaryStatus: 'Utama',
       llmStandbyStatus: 'Cadangan',
       llmPanelTitle: '🧠 Mesin Cerita Langsung',
+      locatingScene: 'Menentukan lokasi perjalanan…',
     },
     sidebar: {
       identityCardHeading: '🪪 Catatan Pengelana',
@@ -2276,6 +2387,11 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       assetsUpdatedToast: '💰 Kantong koin & bawaan diperbarui dari kisah',
       sceneInsightHeading: 'Pengamatan Lokasi',
       sceneObjectsLabel: 'Benda Terlihat',
+      locatingChapterHint: 'Menelusuri bab saat ini dan keadaan sekitar…',
+      scoutingNpcsHint: 'Mengamati sosok dan gerak-gerik di sekitar…',
+      presentNpcsLoadingHeading: '🧙 NPC di Sekitar',
+      noNpcsPresentHint: 'Belum ada pengelana atau warga lain di sekitar saat ini.',
+      noCharacterChapterHint: 'Buat kartu pengelana pertamamu untuk melangkah ke dunia ini.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Baca Kisah Sebelumnya',
@@ -2307,6 +2423,9 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       turnWaitingLongText: 'Juru tulis di kejauhan sedang membuka arsip kuno, mohon tunggu sebentar…',
       turnBusyBtn: 'Menulis…',
       turnBusyHint: 'Mohon tunggu hingga bagian ini selesai sebelum bertindak lagi.',
+      noTravelerStageTitle: '✦ Belum Ada Pengelana di Catatan ✦',
+      noTravelerStageBody: 'Pilih tanggal bintang awal, usia, penampilan, dan lokasi awal untuk membuat pengelana pertamamu dan memulai kisah.',
+      createFirstTravelerBtn: '＋ Buat Kartu Pengelana',
     },
     director: {
       weatherHeading: '🌩️ Ubah Cuaca',
@@ -2324,6 +2443,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       customLocationPlaceholder: 'Cth: Gerbang Penjara Bawah Tanah Kuno',
       switchLocationBtn: 'Pindah ke Sini',
       atmosphereHeading: '✨ Suasana Saat Ini',
+      emptyAtmosphereHint: 'Menanti suasana sekitar terungkap…',
     },
     modal: {
       createTitle: '✨ Buat Pengelana Baru (Awal: Pengelana Tanpa Nama)',

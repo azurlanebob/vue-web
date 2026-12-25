@@ -100,9 +100,14 @@ const {
   subscribedCharacterIds,
   getOrCreateSession,
   openAndActivateTab,
-  migrateDefaultSessionToCharacter,
   closeTab,
 } = useCharacterSessions()
+
+const initializingLobby = ref(true)
+const hasActiveCharacter = computed(() => Boolean(activeCharacter.value && activeCharacterId.value))
+const isScenePending = computed(
+  () => initializingLobby.value || loadingCharacters.value || (hasActiveCharacter.value && !activeSession.value.sceneLoaded),
+)
 
 const wsBaseUrl = (import.meta.env.VITE_WS_BASE_URL as string) || 'wss://ws-uat.azurlane.uk'
 const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL as string) || 'https://api-uat.azurlane.uk'
@@ -533,8 +538,12 @@ async function handleCreateCard(payload: {
     cardModalOpen.value = false
     advancedPreview.value = null
     advancedPreviewError.value = null
-    openAndActivateTab(created.id, created.current_star_time, created.starting_location)
-    syncCharacterToSocket(created.id)
+    openAndActivateTab(created.id, created.current_star_time)
+    if (!socket || socket.readyState === WebSocket.CLOSED || socket.readyState === WebSocket.CLOSING) {
+      connectWebSocket(currentRoomId.value)
+    } else {
+      syncCharacterToSocket(created.id)
+    }
     void ensureInitialHistoryLoaded(created.id)
     showCardNotice(m.value.sidebar.newTravelerCreatedNotice)
   }
@@ -553,7 +562,7 @@ function showCardNotice(message: string): void {
 function switchToCharacter(characterId: string): void {
   if (!characterId) return
   const targetChar = characters.value.find((c) => c.id === characterId)
-  openAndActivateTab(characterId, targetChar?.current_star_time, targetChar?.starting_location)
+  openAndActivateTab(characterId, targetChar?.current_star_time)
   characterDrawerOpen.value = false
   void activateCharacter(characterId)
   syncCharacterToSocket(characterId)
@@ -786,7 +795,7 @@ function connectWebSocket(roomId: string): void {
     wsStatus.value = 'disconnected'
     subscribedCharacterIds.value = new Set()
     clearAllTurnBusy()
-    if (socket === ws) {
+    if (socket === ws && activeCharacterId.value) {
       reconnectTimer = window.setTimeout(() => {
         connectWebSocket(currentRoomId.value)
       }, 3000)
@@ -811,8 +820,9 @@ function handleWsEvent(evt: WSEventPayload): void {
       const session = getOrCreateSession(targetCharId)
       const prevLocation = session.scene.location
       const incomingStarTs = evt.scene?.star_timestamp ?? 0
+      let locChanged = false
       if (evt.scene) {
-        const locChanged = Boolean(evt.scene.location && evt.scene.location !== prevLocation)
+        locChanged = Boolean(evt.scene.location && evt.scene.location !== prevLocation)
         session.scene = {
           ...session.scene,
           ...(locChanged
@@ -859,16 +869,23 @@ function handleWsEvent(evt: WSEventPayload): void {
         }
         session.npcAvatarTimelineById = nextTimeline
         session.npcs = normalized
+      } else if (evt.type === 'scene.snapshot' || locChanged) {
+        session.npcs = []
       }
       if (Array.isArray(evt.location_history) && evt.location_history.length > 0) {
         session.locationHistory = evt.location_history
       } else if (evt.scene?.location) {
-        const last = session.locationHistory[session.locationHistory.length - 1]
-        if (last !== evt.scene.location) {
-          session.locationHistory = [...session.locationHistory, evt.scene.location].slice(-20)
+        if (evt.type === 'scene.snapshot' && session.locationHistory.length === 0) {
+          session.locationHistory = [evt.scene.location]
+        } else {
+          const last = session.locationHistory[session.locationHistory.length - 1]
+          if (last !== evt.scene.location) {
+            session.locationHistory = [...session.locationHistory, evt.scene.location].slice(-20)
+          }
         }
       }
-      if (evt.type === 'scene.updated' && evt.scene?.location && evt.scene.location !== prevLocation) {
+      session.sceneLoaded = true
+      if (evt.type === 'scene.updated' && prevLocation && evt.scene?.location && evt.scene.location !== prevLocation) {
         showChapterNoticeFor(
           targetCharId,
           `${m.value.chat.chapterEnteredPrefix}${displayLocation(evt.scene.location, evt.scene.location_translations)}`,
@@ -1573,15 +1590,19 @@ onMounted(async () => {
     const invokerPolyfillUrl = 'https://esm.run/invokers-polyfill'
     void import(/* @vite-ignore */ invokerPolyfillUrl).catch(() => {})
   }
-  connectWebSocket(currentRoomId.value)
+  wsStatus.value = 'disconnected'
   void fetchLLMStatus()
-  await loadCharacters()
-  if (activeCharacterId.value) {
-    migrateDefaultSessionToCharacter(activeCharacterId.value, activeCharacter.value?.current_star_time)
-    syncCharacterToSocket(activeCharacterId.value)
-    void ensureInitialHistoryLoaded(activeCharacterId.value)
-  } else {
-    void ensureInitialHistoryLoaded(DEFAULT_SESSION_KEY)
+  try {
+    await loadCharacters()
+    if (activeCharacterId.value) {
+      openAndActivateTab(activeCharacterId.value, activeCharacter.value?.current_star_time)
+      connectWebSocket(currentRoomId.value)
+      void ensureInitialHistoryLoaded(activeCharacterId.value)
+    } else {
+      handleCreateNewTraveler()
+    }
+  } finally {
+    initializingLobby.value = false
   }
   window.addEventListener('keydown', handleGlobalKeydown)
 })
@@ -1616,12 +1637,15 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="scene-banner" aria-live="polite">
-        <span class="scene-chip is-calendar">📅 {{ displayedStarBanner }}</span>
-        <span class="scene-chip">
-          📍 {{ displayLocation(scene.location, scene.location_translations) }}<template v-if="displayedLocationStatus">（{{ displayedLocationStatus }}）</template>
-        </span>
-        <span class="scene-chip">🌤️ {{ translateWeather(scene.weather, locale) }}</span>
-        <span class="scene-chip">🕰️ {{ translateTimeOfDay(scene.time_of_day, locale) }}</span>
+        <span v-if="isScenePending" class="scene-chip is-loading">🧭 {{ m.header.locatingScene }}</span>
+        <template v-else-if="hasActiveCharacter && activeSession.sceneLoaded">
+          <span class="scene-chip is-calendar">📅 {{ displayedStarBanner }}</span>
+          <span class="scene-chip">
+            📍 {{ displayLocation(scene.location, scene.location_translations) }}<template v-if="displayedLocationStatus">（{{ displayedLocationStatus }}）</template>
+          </span>
+          <span v-if="scene.weather" class="scene-chip">🌤️ {{ translateWeather(scene.weather, locale) }}</span>
+          <span v-if="scene.time_of_day" class="scene-chip">🕰️ {{ translateTimeOfDay(scene.time_of_day, locale) }}</span>
+        </template>
         <button
           v-if="activeLLMModel"
           type="button"
@@ -1839,7 +1863,12 @@ onBeforeUnmount(() => {
 
         <section class="panel-block">
           <h2 class="panel-heading">{{ m.sidebar.currentChapterHeading }}</h2>
-          <div class="chapter-card">
+          <div v-if="isScenePending" class="chapter-card is-loading-skeleton" aria-busy="true">
+            <div class="skeleton-line is-wide"></div>
+            <div class="skeleton-line is-medium"></div>
+            <p class="scene-loading-hint">{{ m.sidebar.locatingChapterHint }}</p>
+          </div>
+          <div v-else-if="hasActiveCharacter && activeSession.sceneLoaded" class="chapter-card">
             <div v-if="usableSceneVisualUrl" class="chapter-visual-frame">
               <img
                 :src="usableSceneVisualUrl"
@@ -1896,11 +1925,30 @@ onBeforeUnmount(() => {
               </ol>
             </div>
           </div>
+          <div v-else class="chapter-card is-empty">
+            <p class="scene-empty-hint">{{ m.sidebar.noCharacterChapterHint }}</p>
+          </div>
         </section>
 
         <section class="panel-block">
-          <h2 class="panel-heading">{{ m.sidebar.presentNpcsHeading.replace('{n}', String(activeNpcs.length)) }}</h2>
-          <div class="npc-list">
+          <h2 class="panel-heading">
+            {{
+              isScenePending
+                ? m.sidebar.presentNpcsLoadingHeading
+                : m.sidebar.presentNpcsHeading.replace('{n}', String(activeNpcs.length))
+            }}
+          </h2>
+          <div v-if="isScenePending" class="npc-list" aria-busy="true">
+            <div class="skeleton-npc-card">
+              <div class="skeleton-avatar"></div>
+              <div class="skeleton-npc-lines">
+                <div class="skeleton-line is-medium"></div>
+                <div class="skeleton-line is-wide"></div>
+              </div>
+            </div>
+            <p class="scene-loading-hint">{{ m.sidebar.scoutingNpcsHint }}</p>
+          </div>
+          <div v-else-if="activeNpcs.length > 0" class="npc-list">
             <article
               v-for="npc in activeNpcs"
               :key="npc.id"
@@ -1938,6 +1986,7 @@ onBeforeUnmount(() => {
               </div>
             </article>
           </div>
+          <p v-else class="scene-empty-hint">{{ m.sidebar.noNpcsPresentHint }}</p>
         </section>
       </aside>
 
@@ -2028,9 +2077,20 @@ onBeforeUnmount(() => {
           </div>
         </div>
 
+        <!-- Empty Traveler Stage (when account has 0 characters) -->
+        <div v-if="!initializingLobby && !loadingCharacters && !hasActiveCharacter" class="empty-traveler-stage">
+          <div class="empty-traveler-card">
+            <p class="empty-rune">{{ m.chat.noTravelerStageTitle }}</p>
+            <p class="empty-traveler-body">{{ m.chat.noTravelerStageBody }}</p>
+            <button type="button" class="btn-create-first-traveler" @click="handleCreateNewTraveler">
+              {{ m.chat.createFirstTravelerBtn }}
+            </button>
+          </div>
+        </div>
+
         <!-- Persistent Multi-Character Chat Panes (LRU DOM retention with v-show) -->
         <CharacterChatPane
-          v-if="mountedTabIds.length === 0"
+          v-else-if="mountedTabIds.length === 0"
           :ref="(el) => setChatPaneRef(activeSessionKey, el)"
           :session="activeSession"
           :active="true"
@@ -2101,6 +2161,7 @@ onBeforeUnmount(() => {
             v-model="draftMessage"
             rows="2"
             class="composer-input"
+            :disabled="!hasActiveCharacter || !activeSession.sceneLoaded"
             :placeholder="m.chat.inputPlaceholder"
             @compositionend="handleCompositionEnd"
             @keydown="handleTextareaKeydown"
@@ -2108,7 +2169,7 @@ onBeforeUnmount(() => {
           <button
             type="submit"
             class="btn-send"
-            :disabled="wsStatus !== 'connected' || (!draftMessage.trim() && !hasPendingScenePatch) || isTurnBusy"
+            :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || (!draftMessage.trim() && !hasPendingScenePatch) || isTurnBusy"
           >
             <template v-if="isTurnBusy">
               <svg class="btn-send-spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true">
@@ -2142,7 +2203,7 @@ onBeforeUnmount(() => {
               type="button"
               class="director-btn"
               :class="{ active: scene.weather === w && !pendingScenePatch.weather, 'is-staged': pendingScenePatch.weather === w }"
-              :disabled="wsStatus !== 'connected' || isTurnBusy"
+              :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy"
               @click="stageWeather(w)"
             >
               {{ translateWeather(w, locale) }}
@@ -2154,19 +2215,19 @@ onBeforeUnmount(() => {
           <h2 class="panel-heading">{{ m.director.calendarHeading }}</h2>
           <p class="director-hint">{{ m.director.calendarHint }}</p>
           <div class="chip-grid">
-            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1h' }" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1h')">
+            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1h' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1h')">
               {{ m.director.plusOneHour }}
             </button>
-            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'nextMorning' }" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('nextMorning')">
+            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'nextMorning' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('nextMorning')">
               {{ m.director.nextMorning }}
             </button>
-            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1d' }" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1d')">
+            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1d' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1d')">
               {{ m.director.plusOneDay }}
             </button>
-            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1m' }" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1m')">
+            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus1m' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus1m')">
               {{ m.director.plusOneMonth }}
             </button>
-            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus3m' }" :disabled="wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus3m')">
+            <button type="button" class="director-btn" :class="{ 'is-staged': pendingScenePatch.timeAdvanceKey === 'plus3m' }" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy" @click="stageTimeAdvance('plus3m')">
               {{ m.director.plusThreeMonths }}
             </button>
           </div>
@@ -2189,7 +2250,7 @@ onBeforeUnmount(() => {
               type="button"
               class="director-btn"
               :class="{ active: scene.time_of_day === t && !pendingScenePatch.timeOfDay, 'is-staged': pendingScenePatch.timeOfDay === t }"
-              :disabled="wsStatus !== 'connected' || isTurnBusy"
+              :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || isTurnBusy"
               @click="stageTimeOfDay(t)"
             >
               {{ translateTimeOfDay(t, locale) }}
@@ -2208,7 +2269,7 @@ onBeforeUnmount(() => {
               class="rpg-input"
               :placeholder="m.director.customLocationPlaceholder"
             />
-            <button type="submit" class="btn-secondary" :disabled="wsStatus !== 'connected' || !customLocation.trim() || isTurnBusy">
+            <button type="submit" class="btn-secondary" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || !customLocation.trim() || isTurnBusy">
               {{ m.director.switchLocationBtn }}
             </button>
           </form>
@@ -2216,7 +2277,15 @@ onBeforeUnmount(() => {
 
         <section class="panel-block atmosphere-box">
           <h2 class="panel-heading">{{ m.director.atmosphereHeading }}</h2>
-          <p class="atmosphere-text">{{ translateAtmosphere(scene.atmosphere, locale) }}</p>
+          <p class="atmosphere-text">
+            {{
+              isScenePending
+                ? m.sidebar.scoutingNpcsHint
+                : scene.atmosphere
+                  ? translateAtmosphere(scene.atmosphere, locale)
+                  : m.director.emptyAtmosphereHint
+            }}
+          </p>
         </section>
 
         <section v-if="llmStatus" class="panel-block llm-panel-box">
@@ -3915,6 +3984,117 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 0.55rem;
+}
+
+.scene-chip.is-loading {
+  color: var(--accent-gold);
+  border-style: dashed;
+}
+
+.skeleton-line {
+  height: 0.75rem;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(214, 168, 86, 0.08), rgba(214, 168, 86, 0.22), rgba(214, 168, 86, 0.08));
+  background-size: 200% 100%;
+  animation: scene-shimmer 1.6s ease-in-out infinite;
+}
+
+.skeleton-line.is-wide {
+  width: 85%;
+}
+
+.skeleton-line.is-medium {
+  width: 58%;
+}
+
+.skeleton-npc-card {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.65rem;
+  border-radius: 0.75rem;
+  border: 1px solid rgba(214, 168, 86, 0.16);
+  background: rgba(13, 10, 18, 0.55);
+}
+
+.skeleton-avatar {
+  width: 3.2rem;
+  height: 3.2rem;
+  border-radius: 0.65rem;
+  flex-shrink: 0;
+  background: linear-gradient(90deg, rgba(214, 168, 86, 0.08), rgba(214, 168, 86, 0.22), rgba(214, 168, 86, 0.08));
+  background-size: 200% 100%;
+  animation: scene-shimmer 1.6s ease-in-out infinite;
+}
+
+.skeleton-npc-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.scene-loading-hint,
+.scene-empty-hint {
+  margin: 0.15rem 0 0;
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+
+.empty-traveler-stage {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1.25rem;
+}
+
+.empty-traveler-card {
+  max-width: 28rem;
+  text-align: center;
+  padding: 1.8rem 1.5rem;
+  border-radius: 1rem;
+  border: 1px dashed rgba(214, 168, 86, 0.4);
+  background: rgba(16, 13, 22, 0.72);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.empty-traveler-body {
+  margin: 0;
+  font-size: 0.86rem;
+  line-height: 1.55;
+  color: var(--text-muted);
+}
+
+.btn-create-first-traveler {
+  margin-top: 0.35rem;
+  padding: 0.58rem 1.15rem;
+  border-radius: 0.65rem;
+  border: 1px solid var(--accent-gold);
+  background: linear-gradient(135deg, rgba(214, 168, 86, 0.26), rgba(214, 168, 86, 0.12));
+  color: var(--text-parchment);
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s, transform 0.15s;
+}
+
+.btn-create-first-traveler:hover {
+  background: linear-gradient(135deg, rgba(214, 168, 86, 0.38), rgba(214, 168, 86, 0.2));
+  transform: translateY(-1px);
+}
+
+@keyframes scene-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
 }
 
 .chapter-current {
