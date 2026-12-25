@@ -2617,6 +2617,95 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     wrapper.unmount()
   })
 
+  it('prevents duplicate suspected API calls and displays loading indicator while request is in flight (BOB-38)', async () => {
+    const initialChar = {
+      id: 'char-bob38-inflight',
+      user_sub: 'user-bob38',
+      name: '維亞',
+      age: 17,
+      is_active: true,
+      starting_star_time: { year: 1101, month: 1, day: 1, hour: 8, minute: 0 },
+      current_star_time: { year: 1101, month: 1, day: 29, hour: 14, minute: 34 },
+      current_star_timestamp: 570804874,
+      visibility_profile: {
+        race: '人類',
+        body_type: '勻稱',
+        gender: '女性',
+        appearance_notes: '小麥色皮膚',
+        visible_equipment: [],
+      },
+      identity_card: {
+        names: [{ value: '支亞', status: 'suspected' }],
+        origins: [],
+        titles: [{ value: '誤判稱號', status: 'suspected' }],
+        skills: [],
+        passives: [],
+        items: [],
+        backstory: '',
+      },
+      suspected_fields: { name: ['支亞'], titles: ['誤判稱號'] },
+    }
+
+    let resolveApi!: (val: unknown) => void
+    let resolveFetchCalls = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/suspected-entries/resolve') && init?.method === 'POST') {
+          resolveFetchCalls += 1
+          return new Promise((resolve) => {
+            resolveApi = resolve
+          })
+        }
+        if (url.includes('/v1/characters') && !url.includes('/npc-knowledge') && !url.includes('/activate')) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ data: [initialChar], active_character_id: initialChar.id }),
+          })
+        }
+        return Promise.resolve({ ok: true, json: async () => ({ data: [], calendars: [] }) })
+      }),
+    )
+
+    const wrapper = mount(TavernLobbyView, {
+      global: { stubs: { CharacterCardModal: true } },
+    })
+    await flushPromises()
+
+    const zhiyaBtn = wrapper.findAll('.mini-tag.is-suspected.is-interactive').find((b) => b.text().includes('支亞'))
+    await zhiyaBtn!.trigger('click')
+    await wrapper.find('.btn-quick-delete').trigger('click')
+
+    // First click triggers in-flight request
+    await wrapper.find('.btn-quick-confirm-delete').trigger('click')
+    await nextTick()
+
+    expect(resolveFetchCalls).toBe(1)
+    const confirmBtn = wrapper.find('.btn-quick-confirm-delete')
+    expect(confirmBtn.text()).toContain('刪除中')
+    expect(confirmBtn.find('.suspected-quick-spinner').exists()).toBe(true)
+    expect((confirmBtn.element as HTMLButtonElement).disabled).toBe(true)
+    expect((wrapper.find('.btn-quick-cancel').element as HTMLButtonElement).disabled).toBe(true)
+
+    // Second click while in-flight must NOT trigger another API call
+    await confirmBtn.trigger('click')
+    expect(resolveFetchCalls).toBe(1)
+
+    resolveApi({
+      ok: true,
+      json: async () => ({
+        data: {
+          ...initialChar,
+          identity_card: { ...initialChar.identity_card, names: [] },
+        },
+      }),
+    })
+    await flushPromises()
+    expect(wrapper.find('.suspected-quick-popover').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
   it('defaults Enter to newline and smartly inserts, replaces, or locks prefixes when switching perspective pills', async () => {
     const char = makeTestCharacter('char-smart-prefix', '維亞', '港邊酒館')
     vi.stubGlobal(

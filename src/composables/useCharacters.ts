@@ -48,6 +48,12 @@ const worldLocations = ref<WorldLocationOption[]>([])
 const loadingCharacters = ref(false)
 const savingCharacter = ref(false)
 const resolvingSuspected = ref(false)
+const resolvingSuspectedTarget = ref<{
+  characterId: string
+  section: 'visible_equipment' | 'names' | 'origins' | 'titles' | 'skills' | 'passives' | 'items'
+  value: string
+  action: 'keep' | 'delete'
+} | null>(null)
 const previewingCharacter = ref(false)
 const apiSynced = ref(false)
 const characterError = ref<string | null>(null)
@@ -582,9 +588,10 @@ export function useCharacters() {
     action: 'keep' | 'delete',
   ): Promise<boolean> {
     const current = user.value
-    if (!current || !characterId || !value.trim()) return false
+    if (!current || !characterId || !value.trim() || resolvingSuspected.value) return false
 
     resolvingSuspected.value = true
+    resolvingSuspectedTarget.value = { characterId, section, value, action }
     characterError.value = null
     try {
       const res = await fetch(
@@ -615,6 +622,7 @@ export function useCharacters() {
       return false
     } finally {
       resolvingSuspected.value = false
+      resolvingSuspectedTarget.value = null
     }
   }
 
@@ -630,6 +638,7 @@ export function useCharacters() {
     loadingCharacters,
     savingCharacter,
     resolvingSuspected,
+    resolvingSuspectedTarget,
     previewingCharacter,
     apiSynced,
     characterError,
