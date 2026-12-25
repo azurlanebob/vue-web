@@ -101,6 +101,7 @@ const {
   loadingCharacters,
   savingCharacter,
   resolvingSuspected,
+  resolvingSuspectedTarget,
   previewingCharacter,
   characterError,
   loadCharacters,
@@ -511,10 +512,12 @@ const activeSuspectedQuickItem = ref<{
   displayTitle: string
 } | null>(null)
 const confirmDeleteQuick = ref(false)
+const pendingQuickAction = ref<'keep' | 'delete' | null>(null)
 
 watch(activeCharacterId, () => {
   activeSuspectedQuickItem.value = null
   confirmDeleteQuick.value = false
+  pendingQuickAction.value = null
 })
 
 const pendingSuspectedCount = computed(() => {
@@ -532,7 +535,18 @@ const pendingSuspectedCount = computed(() => {
   return equipCount + cardCount
 })
 
+function isQuickActionLoading(action: 'keep' | 'delete'): boolean {
+  if (!resolvingSuspected.value) return false
+  const target = resolvingSuspectedTarget.value
+  const active = activeSuspectedQuickItem.value
+  if (target && active) {
+    return target.action === action && target.section === active.section && target.value === active.rawValue
+  }
+  return pendingQuickAction.value === action
+}
+
 function toggleQuickSuspected(section: SuspectedSection, rawValue: string, displayTitle: string): void {
+  if (resolvingSuspected.value) return
   const cur = activeSuspectedQuickItem.value
   if (cur && cur.section === section && cur.rawValue === rawValue) {
     activeSuspectedQuickItem.value = null
@@ -549,16 +563,21 @@ async function handleResolveSuspected(payload: {
   action: 'keep' | 'delete'
 }): Promise<void> {
   const char = activeCharacter.value
-  if (!char) return
-  const ok = await resolveSuspectedEntry(char.id, payload.section, payload.value, payload.action)
-  if (!ok) return
-  activeSuspectedQuickItem.value = null
-  confirmDeleteQuick.value = false
-  const tpl =
-    payload.action === 'keep'
-      ? m.value.sidebar.suspectedKeptToast
-      : m.value.sidebar.suspectedDeletedToast
-  cardUpdateNotice.value = tpl.replace('{val}', payload.value)
+  if (!char || resolvingSuspected.value) return
+  pendingQuickAction.value = payload.action
+  try {
+    const ok = await resolveSuspectedEntry(char.id, payload.section, payload.value, payload.action)
+    if (!ok) return
+    activeSuspectedQuickItem.value = null
+    confirmDeleteQuick.value = false
+    const tpl =
+      payload.action === 'keep'
+        ? m.value.sidebar.suspectedKeptToast
+        : m.value.sidebar.suspectedDeletedToast
+    cardUpdateNotice.value = tpl.replace('{val}', payload.value)
+  } finally {
+    pendingQuickAction.value = null
+  }
 }
 
 const hiddenTagsSummary = computed<HiddenTagSummaryItem[]>(() => {
@@ -2931,6 +2950,7 @@ onBeforeUnmount(() => {
                     v-if="eq.status === 'suspected'"
                     type="button"
                     class="mini-tag is-public is-suspected is-interactive"
+                    :disabled="resolvingSuspected"
                     :aria-expanded="
                       activeSuspectedQuickItem?.section === 'visible_equipment' &&
                       activeSuspectedQuickItem?.rawValue === eq.value
@@ -2966,6 +2986,7 @@ onBeforeUnmount(() => {
                 v-if="activeSuspectedQuickItem && activeSuspectedQuickItem.section === 'visible_equipment'"
                 class="suspected-quick-popover"
                 role="region"
+                :aria-busy="resolvingSuspected ? 'true' : undefined"
               >
                 <div class="suspected-quick-title">
                   {{ activeSuspectedQuickItem.displayTitle }}（{{ m.sidebar.suspectedBadge }}）
@@ -2976,6 +2997,7 @@ onBeforeUnmount(() => {
                     <button
                       type="button"
                       class="btn-quick-confirm-delete"
+                      :class="{ 'is-loading': isQuickActionLoading('delete') }"
                       :disabled="resolvingSuspected"
                       @click="
                         handleResolveSuspected({
@@ -2985,7 +3007,12 @@ onBeforeUnmount(() => {
                         })
                       "
                     >
-                      {{ m.sidebar.suspectedConfirmDeleteBtn }}
+                      <span
+                        v-if="isQuickActionLoading('delete')"
+                        class="suspected-quick-spinner"
+                        aria-hidden="true"
+                      />
+                      {{ isQuickActionLoading('delete') ? m.sidebar.suspectedDeletingBtn : m.sidebar.suspectedConfirmDeleteBtn }}
                     </button>
                     <button
                       type="button"
@@ -3000,6 +3027,7 @@ onBeforeUnmount(() => {
                     <button
                       type="button"
                       class="btn-quick-keep"
+                      :class="{ 'is-loading': isQuickActionLoading('keep') }"
                       :disabled="resolvingSuspected"
                       @click="
                         handleResolveSuspected({
@@ -3009,7 +3037,12 @@ onBeforeUnmount(() => {
                         })
                       "
                     >
-                      {{ m.sidebar.suspectedKeepBtn }}
+                      <span
+                        v-if="isQuickActionLoading('keep')"
+                        class="suspected-quick-spinner"
+                        aria-hidden="true"
+                      />
+                      {{ isQuickActionLoading('keep') ? m.sidebar.suspectedKeepingBtn : m.sidebar.suspectedKeepBtn }}
                     </button>
                     <button
                       type="button"
@@ -3063,6 +3096,7 @@ onBeforeUnmount(() => {
                     v-if="item.status === 'suspected'"
                     type="button"
                     class="mini-tag is-suspected is-interactive"
+                    :disabled="resolvingSuspected"
                     :aria-expanded="
                       activeSuspectedQuickItem?.section === item.section &&
                       activeSuspectedQuickItem?.rawValue === item.rawValue
@@ -3100,6 +3134,7 @@ onBeforeUnmount(() => {
                 v-if="activeSuspectedQuickItem && activeSuspectedQuickItem.section !== 'visible_equipment'"
                 class="suspected-quick-popover"
                 role="region"
+                :aria-busy="resolvingSuspected ? 'true' : undefined"
               >
                 <div class="suspected-quick-title">
                   {{ activeSuspectedQuickItem.displayTitle }}（{{ m.sidebar.suspectedBadge }}）
@@ -3110,6 +3145,7 @@ onBeforeUnmount(() => {
                     <button
                       type="button"
                       class="btn-quick-confirm-delete"
+                      :class="{ 'is-loading': isQuickActionLoading('delete') }"
                       :disabled="resolvingSuspected"
                       @click="
                         handleResolveSuspected({
@@ -3119,7 +3155,12 @@ onBeforeUnmount(() => {
                         })
                       "
                     >
-                      {{ m.sidebar.suspectedConfirmDeleteBtn }}
+                      <span
+                        v-if="isQuickActionLoading('delete')"
+                        class="suspected-quick-spinner"
+                        aria-hidden="true"
+                      />
+                      {{ isQuickActionLoading('delete') ? m.sidebar.suspectedDeletingBtn : m.sidebar.suspectedConfirmDeleteBtn }}
                     </button>
                     <button
                       type="button"
@@ -3134,6 +3175,7 @@ onBeforeUnmount(() => {
                     <button
                       type="button"
                       class="btn-quick-keep"
+                      :class="{ 'is-loading': isQuickActionLoading('keep') }"
                       :disabled="resolvingSuspected"
                       @click="
                         handleResolveSuspected({
@@ -3143,7 +3185,12 @@ onBeforeUnmount(() => {
                         })
                       "
                     >
-                      {{ m.sidebar.suspectedKeepBtn }}
+                      <span
+                        v-if="isQuickActionLoading('keep')"
+                        class="suspected-quick-spinner"
+                        aria-hidden="true"
+                      />
+                      {{ isQuickActionLoading('keep') ? m.sidebar.suspectedKeepingBtn : m.sidebar.suspectedKeepBtn }}
                     </button>
                     <button
                       type="button"
@@ -3950,6 +3997,8 @@ onBeforeUnmount(() => {
       :character="activeCharacter"
       :saving="savingCharacter"
       :resolving-suspected="resolvingSuspected"
+      :resolving-suspected-target="resolvingSuspectedTarget"
+      :suspected-error="characterError"
       :world-races="worldRaces"
       :world-locations="worldLocations"
       :previewing="previewingCharacter"
@@ -4605,11 +4654,16 @@ onBeforeUnmount(() => {
 .btn-quick-confirm-delete,
 .btn-quick-cancel {
   flex: 1 1 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
   padding: 0.28rem 0.5rem;
   border-radius: 0.45rem;
   font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
+  transition: opacity 0.15s ease, background 0.15s ease;
 }
 
 .btn-quick-keep {
@@ -4634,6 +4688,38 @@ onBeforeUnmount(() => {
   border: 1px solid rgba(255, 255, 255, 0.22);
   background: rgba(255, 255, 255, 0.06);
   color: #e2e8f0;
+}
+
+.mini-tag.is-interactive:disabled,
+.btn-quick-keep:disabled,
+.btn-quick-delete:disabled,
+.btn-quick-confirm-delete:disabled,
+.btn-quick-cancel:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.btn-quick-keep.is-loading:disabled,
+.btn-quick-confirm-delete.is-loading:disabled {
+  opacity: 0.85;
+  cursor: wait;
+}
+
+.suspected-quick-spinner {
+  width: 0.7rem;
+  height: 0.7rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: suspected-quick-spin 0.7s linear infinite;
+}
+
+@keyframes suspected-quick-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .card-toast {

@@ -458,4 +458,65 @@ describe('CharacterCardModal', () => {
       action: 'delete',
     })
   })
+
+  it('shows loading spinner, disables action buttons to prevent double submit, and renders error banner when resolvingSuspected is active (BOB-38)', async () => {
+    const character: PlayerCharacter = {
+      id: 'char-bob38-loading',
+      user_sub: 'sub-1',
+      name: '維亞',
+      is_active: true,
+      age: 17,
+      birth_star_year: 1084,
+      starting_star_time: { year: 1101, month: 1, day: 1, hour: 8, minute: 0 },
+      current_star_time: { year: 1101, month: 1, day: 29, hour: 14, minute: 34 },
+      visibility_profile: {
+        race: '人類',
+        gender: '女性',
+        body_type: '勻稱',
+        appearance_template: 'ordinary',
+        appearance_notes: '小麥色皮膚',
+        visible_equipment: [],
+      },
+      identity_card: {
+        names: [{ value: '支亞', status: 'suspected' }],
+        origins: [],
+        titles: [{ value: '誤判稱號', status: 'suspected' }],
+        skills: [],
+        passives: [],
+        items: [],
+        backstory: '',
+      },
+      card_history: [],
+    }
+
+    const wrapper = mount(CharacterCardModal, {
+      props: {
+        open: true,
+        mode: 'view',
+        character,
+        saving: false,
+        resolvingSuspected: true,
+        resolvingSuspectedTarget: {
+          characterId: 'char-bob38-loading',
+          section: 'names',
+          value: '支亞',
+          action: 'keep',
+        },
+        suspectedError: '無法更新這筆待確認紀錄',
+      },
+    })
+
+    const keepButtons = wrapper.findAll('.btn-suspected-keep')
+    expect(keepButtons).toHaveLength(2)
+    expect(keepButtons[0]!.text()).toContain('保留中')
+    expect(keepButtons[0]!.find('.suspected-spinner').exists()).toBe(true)
+    expect((keepButtons[0]!.element as HTMLButtonElement).disabled).toBe(true)
+    expect((keepButtons[1]!.element as HTMLButtonElement).disabled).toBe(true)
+
+    // Clicking disabled keep button while resolving must not emit duplicate events
+    await keepButtons[0]!.trigger('click')
+    await keepButtons[1]!.trigger('click')
+    expect(wrapper.emitted('resolve-suspected')).toBeUndefined()
+    expect(wrapper.find('.suspected-error-banner').text()).toContain('無法更新這筆待確認紀錄')
+  })
 })
