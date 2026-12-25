@@ -85,6 +85,151 @@ const PERIOD_ALIASES: Record<string, string[]> = {
 
 export const STANDARD_PERIODS = ['清晨', '正午', '黃昏', '深夜'] as const
 
+export interface PerspectiveSwitchParams {
+  draftText: string
+  caretIndex: number
+  currentPerspective: string
+  targetOption: PerspectiveOption
+  perspectiveOptions: PerspectiveOption[]
+  locale: SupportedLocale
+  activeNpcs?: NpcProfile[]
+  publicProtagonistLabel?: string
+  worldRaces?: Array<{ key: string; label: string; translations?: Record<string, string>; public_description?: string }>
+}
+
+export interface PerspectiveSwitchResult {
+  nextDraftText: string
+  nextCaretIndex: number
+  nextPerspective: string
+}
+
+export function perspectivePrefixForOption(opt: PerspectiveOption, locale: SupportedLocale): string {
+  if (opt.kind === 'me') return '/me '
+  if (opt.kind === 'narrator') return '/narrator '
+  const colon = locale.startsWith('zh') || locale === 'ja' ? '：' : ': '
+  return `@${opt.label}${colon}`
+}
+
+function isPrefixOnlyLine(trimmedLine: string): boolean {
+  if (!trimmedLine) return false
+  if (/^\/(me|narrator|旁白|action|gm|導演)$/i.test(trimmedLine)) {
+    return true
+  }
+  const zhIdx = trimmedLine.indexOf('：')
+  const enIdx = trimmedLine.indexOf(':')
+  let idx = -1
+  if (zhIdx > 0 && enIdx > 0) {
+    idx = Math.min(zhIdx, enIdx)
+  } else {
+    idx = Math.max(zhIdx, enIdx)
+  }
+  if (idx <= 0) return false
+  const rawPrefix = trimmedLine.slice(0, idx).trim()
+  const rawBody = trimmedLine.slice(idx + 1).trim()
+  const maxLen = trimmedLine.startsWith('@') ? 64 : 24
+  if (!rawPrefix || rawBody !== '') return false
+  if (rawPrefix.length > maxLen || /[。，,!?！？/"]/.test(rawPrefix) || /^\d+$/.test(rawPrefix)) {
+    return false
+  }
+  return true
+}
+
+export function applyPerspectiveSwitch(params: PerspectiveSwitchParams): PerspectiveSwitchResult {
+  const text = params.draftText.replace(/\r\n/g, '\n')
+  const pos = Math.min(Math.max(params.caretIndex, 0), text.length)
+  const lineStart = text.lastIndexOf('\n', pos - 1) + 1
+  const nextNewline = text.indexOf('\n', pos)
+  const lineEnd = nextNewline === -1 ? text.length : nextNewline
+  const lineText = text.slice(lineStart, lineEnd)
+  const trimmed = lineText.trim()
+  const targetPrefix = perspectivePrefixForOption(params.targetOption, params.locale)
+
+  if (trimmed === '' || isPrefixOnlyLine(trimmed)) {
+    const nextDraftText = text.slice(0, lineStart) + targetPrefix + text.slice(lineEnd)
+    return {
+      nextDraftText,
+      nextCaretIndex: lineStart + targetPrefix.length,
+      nextPerspective: params.targetOption.key,
+    }
+  }
+
+  let hasExplicitPrefix = false
+  let effectiveLineKey = params.currentPerspective
+  const low = trimmed.toLowerCase()
+
+  if (low.startsWith('/me ')) {
+    hasExplicitPrefix = true
+    effectiveLineKey = 'me'
+  } else if (low.startsWith('/narrator ') || low.startsWith('/旁白 ')) {
+    hasExplicitPrefix = true
+    effectiveLineKey = 'narrator'
+  } else if (
+    low.startsWith('/action ') ||
+    low.startsWith('/gm ') ||
+    low.startsWith('/導演 ') ||
+    low === '/silent' ||
+    low.startsWith('/silent ')
+  ) {
+    hasExplicitPrefix = true
+    effectiveLineKey = '__explicit_other__'
+  } else {
+    const split = splitSpeakerColon(trimmed)
+    if (split) {
+      hasExplicitPrefix = true
+      const pLow = split.prefix.toLowerCase()
+      const cleanLow = pLow.replace(/^@+/, '').trim()
+      if (pLow === '旁白' || pLow === '故事旁白' || pLow === 'narrator' || pLow === '【旁白】') {
+        effectiveLineKey = 'narrator'
+      } else if (
+        pLow === '我' ||
+        pLow === 'me' ||
+        (params.publicProtagonistLabel && pLow === params.publicProtagonistLabel.toLowerCase())
+      ) {
+        effectiveLineKey = 'me'
+      } else if (pLow === 'gm' || pLow === '導演') {
+        effectiveLineKey = '__explicit_other__'
+      } else {
+        const matchedFromOpts = params.perspectiveOptions.find(
+          (o) =>
+            o.kind === 'npc' &&
+            (o.label.toLowerCase() === cleanLow || o.speakerName.toLowerCase() === cleanLow),
+        )
+        if (matchedFromOpts) {
+          effectiveLineKey = matchedFromOpts.key
+        } else if (params.activeNpcs) {
+          const matchedNpc = matchNpcByPrefix(split.prefix, params.activeNpcs, params.locale, params.worldRaces)
+          effectiveLineKey = matchedNpc ? `npc:${matchedNpc.id}` : '__explicit_other__'
+        } else {
+          effectiveLineKey = '__explicit_other__'
+        }
+      }
+    } else if (trimmed.length >= 3 && trimmed.startsWith('*') && trimmed.endsWith('*')) {
+      hasExplicitPrefix = true
+      effectiveLineKey = '__explicit_other__'
+    }
+  }
+
+  if (effectiveLineKey === params.targetOption.key) {
+    return {
+      nextDraftText: text,
+      nextCaretIndex: pos,
+      nextPerspective: params.targetOption.key,
+    }
+  }
+
+  const oldOpt =
+    params.perspectiveOptions.find((o) => o.key === params.currentPerspective) ?? params.perspectiveOptions[0]
+  const oldPrefix = oldOpt ? perspectivePrefixForOption(oldOpt, params.locale) : '/me '
+  const lockedLine = hasExplicitPrefix ? lineText.trimEnd() : `${oldPrefix}${lineText.trimStart()}`
+  const replacement = `${lockedLine}\n${targetPrefix}`
+  const nextDraftText = text.slice(0, lineStart) + replacement + text.slice(lineEnd)
+  return {
+    nextDraftText,
+    nextCaretIndex: lineStart + replacement.length,
+    nextPerspective: params.targetOption.key,
+  }
+}
+
 export function buildPerspectiveOptions(
   activeNpcs: NpcProfile[],
   locale: SupportedLocale,
@@ -439,8 +584,9 @@ function splitSpeakerColon(line: string): { prefix: string; body: string } | nul
   if (idx <= 0) return null
   const prefix = line.slice(0, idx).trim()
   const body = line.slice(idx + 1).trim()
+  const maxLen = line.startsWith('@') ? 64 : 24
   if (!prefix || !body) return null
-  if (prefix.length > 24 || /[。，,!?！？/"]/.test(prefix) || /^\d+$/.test(prefix)) {
+  if (prefix.length > maxLen || /[。，,!?！？/"]/.test(prefix) || /^\d+$/.test(prefix)) {
     return null
   }
   return { prefix, body }
@@ -496,7 +642,7 @@ export function parseComposerInput(
   lines.forEach((rawLine, idx) => {
     let trimmed = rawLine.trim()
     const lineNumber = idx + 1
-    if (!trimmed) return
+    if (!trimmed || isPrefixOnlyLine(trimmed)) return
 
     const lower = trimmed.toLowerCase()
     if (lower === '/silent') {

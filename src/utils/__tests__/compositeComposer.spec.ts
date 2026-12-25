@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { TAVERN_MESSAGES } from '@/i18n/tavernMessages'
 import type { NpcProfile } from '@/types/rpg'
 import {
+  applyPerspectiveSwitch,
   buildAtMentionCandidates,
   buildPerspectiveOptions,
   filterLocationChoices,
@@ -122,5 +123,93 @@ describe('compositeComposer utilities', () => {
 
     const locs = filterLocationChoices('秘境遺跡', [{ id: 'loc-1', name: '港邊酒館' }], 'zh-TW')
     expect(locs.some((l) => l.value === '秘境遺跡' && l.isCustom)).toBe(true)
+  })
+
+  it('inserts prefix when empty, replaces prefix when prefix-only, and locks line + newline when dialogue exists', () => {
+    const copy = TAVERN_MESSAGES['zh-TW'].chat
+    const options = buildPerspectiveOptions(SAMPLE_NPCS, 'zh-TW', copy)
+    const meOpt = options[0]!
+    const narratorOpt = options[1]!
+    const ireneOpt = options[2]!
+
+    // 1. Empty draft + switch to NPC -> inserts prefix
+    const s1 = applyPerspectiveSwitch({
+      draftText: '',
+      caretIndex: 0,
+      currentPerspective: 'me',
+      targetOption: ireneOpt,
+      perspectiveOptions: options,
+      locale: 'zh-TW',
+    })
+    expect(s1.nextDraftText).toBe('@老闆娘・艾琳：')
+    expect(s1.nextCaretIndex).toBe('@老闆娘・艾琳：'.length)
+    expect(s1.nextPerspective).toBe('npc:npc-innkeeper')
+
+    // 2. Prefix-only line + switch to Narrator -> replaces prefix only
+    const s2 = applyPerspectiveSwitch({
+      draftText: s1.nextDraftText,
+      caretIndex: s1.nextCaretIndex,
+      currentPerspective: s1.nextPerspective,
+      targetOption: narratorOpt,
+      perspectiveOptions: options,
+      locale: 'zh-TW',
+    })
+    expect(s2.nextDraftText).toBe('/narrator ')
+    expect(s2.nextPerspective).toBe('narrator')
+
+    // 3. Prefix-only line + switch to Me -> replaces prefix with /me
+    const s3 = applyPerspectiveSwitch({
+      draftText: s2.nextDraftText,
+      caretIndex: s2.nextCaretIndex,
+      currentPerspective: s2.nextPerspective,
+      targetOption: meOpt,
+      perspectiveOptions: options,
+      locale: 'zh-TW',
+    })
+    expect(s3.nextDraftText).toBe('/me ')
+    expect(s3.nextPerspective).toBe('me')
+
+    // 4. Dialogue typed under NPC prefix + switch back to Me -> locks NPC line and starts new line with /me
+    const s4 = applyPerspectiveSwitch({
+      draftText: '@老闆娘・艾琳：汪汪！',
+      caretIndex: '@老闆娘・艾琳：汪汪！'.length,
+      currentPerspective: 'npc:npc-innkeeper',
+      targetOption: meOpt,
+      perspectiveOptions: options,
+      locale: 'zh-TW',
+      activeNpcs: SAMPLE_NPCS,
+    })
+    expect(s4.nextDraftText).toBe('@老闆娘・艾琳：汪汪！\n/me ')
+    expect(s4.nextCaretIndex).toBe(s4.nextDraftText.length)
+    expect(s4.nextPerspective).toBe('me')
+
+    // 5. Un-prefixed dialogue under non-default perspective -> locks with old perspective prefix + newline
+    const s5 = applyPerspectiveSwitch({
+      draftText: '汪汪',
+      caretIndex: 2,
+      currentPerspective: 'npc:npc-innkeeper',
+      targetOption: meOpt,
+      perspectiveOptions: options,
+      locale: 'zh-TW',
+      activeNpcs: SAMPLE_NPCS,
+    })
+    expect(s5.nextDraftText).toBe('@老闆娘・艾琳：汪汪\n/me ')
+    expect(s5.nextPerspective).toBe('me')
+
+    // 6. Middle line replacement preserves subsequent lines
+    const s6 = applyPerspectiveSwitch({
+      draftText: '/narrator 門開了。\n@老闆娘・艾琳：\n/me 晚安',
+      caretIndex: '/narrator 門開了。\n@老闆娘・艾琳：'.length,
+      currentPerspective: 'npc:npc-innkeeper',
+      targetOption: meOpt,
+      perspectiveOptions: options,
+      locale: 'zh-TW',
+    })
+    expect(s6.nextDraftText).toBe('/narrator 門開了。\n/me \n/me 晚安')
+
+    // 7. Prefix-only lines are ignored by parseComposerInput until content is typed
+    const emptyPrefixOnly = parseComposerInput('@老闆娘・艾琳：', 'npc:npc-innkeeper', SAMPLE_NPCS, 'zh-TW', copy, '無名旅人')
+    expect(emptyPrefixOnly.segments).toEqual([])
+    expect(emptyPrefixOnly.hasStorySegments).toBe(false)
   })
 })

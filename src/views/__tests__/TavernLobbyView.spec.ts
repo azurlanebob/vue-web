@@ -2616,4 +2616,98 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.find('.card-toast').text()).toContain('已永久移除誤判「被強暴而沒有穿衣服」')
     wrapper.unmount()
   })
+
+  it('defaults Enter to newline and smartly inserts, replaces, or locks prefixes when switching perspective pills', async () => {
+    const char = makeTestCharacter('char-smart-prefix', '維亞', '港邊酒館')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/v1/characters') && !url.includes('/npc-knowledge') && !url.includes('/activate')) {
+          return { ok: true, json: async () => ({ data: [char], active_character_id: char.id }) }
+        }
+        return { ok: true, json: async () => ({ data: [], calendars: [] }) }
+      }),
+    )
+
+    const wrapper = mount(TavernLobbyView, {
+      global: { stubs: { CharacterCardModal: true } },
+    })
+    await flushPromises()
+    const ws = MockWebSocket.instances[0]!
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      character_id: char.id,
+      scene: {
+        location: '港邊酒館',
+        weather: '晴朗微風',
+        time_of_day: '黃昏',
+        atmosphere: '溫暖',
+        star_time: { year: 1100, month: 1, day: 1, hour: 18, minute: 30 },
+        season: '冬',
+      },
+      npcs: [
+        {
+          id: 'npc-dog',
+          name: '小白狗',
+          race: '狗',
+          mobility: 'transient',
+          is_active: true,
+          can_speak: true,
+        },
+      ],
+    })
+    await nextTick()
+
+    // 1. Default mode is Enter: New Line (Cmd/Ctrl+Enter Send)
+    expect(wrapper.find('.btn-enter-toggle').text()).toContain('Enter 換行')
+    const textarea = wrapper.find('#rpg-chat-input')
+    await textarea.setValue('先打第一句')
+    await textarea.trigger('keydown', { key: 'Enter' })
+    await nextTick()
+    expect(ws.sent.filter((raw) => raw.includes('"type":"user.message"'))).toHaveLength(0)
+
+    // 2. Switching perspective when dialogue exists locks the line and adds a newline + new prefix
+    const pills = wrapper.findAll('.perspective-pill')
+    const mePill = pills.find((p) => p.text().includes('主角'))!
+    const narratorPill = pills.find((p) => p.text().includes('故事旁白'))!
+    const dogPill = pills.find((p) => p.text().includes('小白狗'))!
+
+    await dogPill.trigger('click')
+    await nextTick()
+    expect((textarea.element as HTMLTextAreaElement).value).toBe('/me 先打第一句\n@小白狗：')
+
+    // 3. Typing dialogue for NPC then switching to Narrator locks NPC line and starts /narrator line
+    await textarea.setValue('/me 先打第一句\n@小白狗：汪汪')
+    await narratorPill.trigger('click')
+    await nextTick()
+    expect((textarea.element as HTMLTextAreaElement).value).toBe('/me 先打第一句\n@小白狗：汪汪\n/narrator ')
+
+    // 4. Switching again when current line is prefix-only replaces only the prefix
+    await dogPill.trigger('click')
+    await nextTick()
+    expect((textarea.element as HTMLTextAreaElement).value).toBe('/me 先打第一句\n@小白狗：汪汪\n@小白狗：')
+
+    // 5. Prefix-only draft disables Send button
+    await textarea.setValue('@小白狗：')
+    await nextTick()
+    expect((wrapper.find('.btn-send').element as HTMLButtonElement).disabled).toBe(true)
+
+    // 6. Empty draft + clicking pill inserts prefix; full multi-line submits on Ctrl+Enter
+    await textarea.setValue('')
+    await mePill.trigger('click')
+    await nextTick()
+    expect((textarea.element as HTMLTextAreaElement).value).toBe('/me ')
+
+    await textarea.setValue('/me 別叫\n@小白狗：汪汪')
+    await textarea.trigger('keydown', { key: 'Enter', ctrlKey: true })
+    await nextTick()
+    const sentMsgs = ws.sent.filter((raw) => raw.includes('"type":"user.message"'))
+    expect(sentMsgs).toHaveLength(1)
+    expect(sentMsgs[0]).toContain('"kind":"me"')
+    expect(sentMsgs[0]).toContain('"kind":"npc"')
+
+    wrapper.unmount()
+  })
 })

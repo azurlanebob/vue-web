@@ -60,6 +60,7 @@ import {
   resolveInventoryStatusLabel,
 } from '@/utils/currency'
 import {
+  applyPerspectiveSwitch,
   buildAtMentionCandidates,
   buildPerspectiveOptions,
   filterCalendarChoices,
@@ -71,6 +72,7 @@ import {
   parseComposerInput,
   parseCustomTimeDelta,
   STANDARD_PERIODS,
+  type PerspectiveOption,
   type SlashCommandName,
 } from '@/utils/compositeComposer'
 import {
@@ -148,7 +150,7 @@ const chatFormRef = ref<HTMLFormElement | null>(null)
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const composerPerspective = ref<string>('me')
 const silentMode = ref<boolean>(false)
-const enterToSend = ref<boolean>(true)
+const enterToSend = ref<boolean>(false)
 const WRITING_GUIDE_DISMISSED_KEY = 'storing_writing_guide_dismissed'
 
 function loadWritingGuideDismissed(): boolean {
@@ -1949,6 +1951,32 @@ function syncCaretFromTextarea(): void {
   caretIndex.value = el ? (el.selectionStart ?? draftMessage.value.length) : draftMessage.value.length
 }
 
+function handleSelectPerspective(opt: PerspectiveOption): void {
+  if (isTurnBusy.value) return
+  syncCaretFromTextarea()
+  const result = applyPerspectiveSwitch({
+    draftText: draftMessage.value,
+    caretIndex: caretIndex.value,
+    currentPerspective: composerPerspective.value,
+    targetOption: opt,
+    perspectiveOptions: perspectiveOptions.value,
+    locale: locale.value,
+    activeNpcs: activeNpcs.value,
+    publicProtagonistLabel: publicSenderLabelForWire(activeSessionKey.value),
+    worldRaces: worldRaces.value,
+  })
+  composerPerspective.value = result.nextPerspective
+  draftMessage.value = result.nextDraftText
+  caretIndex.value = result.nextCaretIndex
+  void nextTick(() => {
+    adjustTextareaHeight()
+    if (textareaRef.value) {
+      textareaRef.value.focus()
+      textareaRef.value.setSelectionRange(result.nextCaretIndex, result.nextCaretIndex)
+    }
+  })
+}
+
 const activeTrigger = computed<{
   mode: 'none' | 'at' | 'slash' | 'slash-sub'
   subCmd?: SlashCommandName
@@ -2324,6 +2352,9 @@ function sendChatMessage(): void {
 
   const parsed = parsedDraft.value
   const effectiveSilent = silentMode.value || parsed.inlineSilent
+  if (!parsed.hasStorySegments && !parsed.hasGmDirectives && !staged) {
+    return
+  }
   const targetCharacter = characters.value.find((c) => c.id === charId) ?? activeCharacter.value
   const wireSenderName = publicSenderLabelForWire(charId)
   socket.send(
@@ -2595,7 +2626,7 @@ function handleTextareaKeydown(event: KeyboardEvent): void {
       const opt = perspectiveOptions.value[digit - 1]
       if (opt) {
         event.preventDefault()
-        composerPerspective.value = opt.key
+        handleSelectPerspective(opt)
       }
       return
     }
@@ -3759,7 +3790,7 @@ onBeforeUnmount(() => {
                 class="perspective-pill"
                 :class="{ active: composerPerspective === opt.key, [`kind-${opt.kind}`]: true }"
                 :disabled="isTurnBusy"
-                @click="composerPerspective = opt.key"
+                @click="handleSelectPerspective(opt)"
               >
                 <span>{{ opt.label }}</span>
                 <kbd class="pill-kbd">{{ opt.hotkeyLabel }}</kbd>
@@ -3880,7 +3911,7 @@ onBeforeUnmount(() => {
               rows="2"
               class="composer-input"
               :disabled="!hasActiveCharacter || !activeSession.sceneLoaded"
-              :placeholder="m.chat.inputPlaceholder"
+              :placeholder="enterToSend ? m.chat.inputPlaceholder : m.chat.inputPlaceholderNewline"
               @compositionend="handleCompositionEnd"
               @input="syncCaretFromTextarea"
               @click="syncCaretFromTextarea"
@@ -3890,7 +3921,7 @@ onBeforeUnmount(() => {
             <button
               type="submit"
               class="btn-send"
-              :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || (!draftMessage.trim() && !hasPendingScenePatch) || isTurnBusy"
+              :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || (!(parsedDraft.hasStorySegments || parsedDraft.hasGmDirectives) && !hasPendingScenePatch) || isTurnBusy"
             >
               <template v-if="isTurnBusy">
                 <svg class="btn-send-spinner" viewBox="0 0 24 24" fill="none" aria-hidden="true">
