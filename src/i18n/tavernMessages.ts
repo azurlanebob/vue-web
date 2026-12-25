@@ -71,6 +71,15 @@ export interface TavernMessages {
     travelerDeclineBtn: string
     travelerCancelKnockBtn: string
     travelerLeaveCircleBtn: string
+    pendingConfirmCount: string
+    suspectedQuickHint: string
+    suspectedKeepBtn: string
+    suspectedDeleteBtn: string
+    suspectedConfirmDeleteBtn: string
+    suspectedCancelBtn: string
+    suspectedKeptToast: string
+    suspectedDeletedToast: string
+    suspectedResolveError: string
   }
   chat: {
     loadOlderChronicleBtn: string
@@ -263,6 +272,12 @@ export interface TavernMessages {
     previewUnavailableError: string
     showPastRecordsBtn: string
     hidePastRecordsBtn: string
+    suspectedPendingBanner: string
+    suspectedKeepBtn: string
+    suspectedDeleteBtn: string
+    suspectedDeleteConfirmPrompt: string
+    suspectedConfirmDeleteBtn: string
+    suspectedCancelBtn: string
   }
 }
 
@@ -338,6 +353,15 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       travelerDeclineBtn: 'Decline',
       travelerCancelKnockBtn: 'Withdraw',
       travelerLeaveCircleBtn: 'Step away',
+      pendingConfirmCount: 'Pending {n}',
+      suspectedQuickHint: 'Unconfirmed record. Keep it as official history or remove the misread.',
+      suspectedKeepBtn: '✓ Keep (Confirm)',
+      suspectedDeleteBtn: '✕ Remove Misread',
+      suspectedConfirmDeleteBtn: 'Confirm Removal',
+      suspectedCancelBtn: 'Cancel',
+      suspectedKeptToast: '✓ Confirmed "{val}" in your chronicle.',
+      suspectedDeletedToast: '✕ Removed misread "{val}".',
+      suspectedResolveError: 'Unable to update this unconfirmed record.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Read Earlier Chronicles',
@@ -530,6 +554,12 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewUnavailableError: 'The wandering bard is momentarily lost in thought. Please try again shortly or depart with the quick presets.',
       showPastRecordsBtn: 'View Past Records ({n})',
       hidePastRecordsBtn: 'Hide Past Records',
+      suspectedPendingBanner: '✦ {n} unconfirmed chronicle entries (dashed gray). You may confirm them or permanently remove misreads.',
+      suspectedKeepBtn: '✓ Keep (Confirm)',
+      suspectedDeleteBtn: '✕ Remove',
+      suspectedDeleteConfirmPrompt: 'Remove permanently?',
+      suspectedConfirmDeleteBtn: 'Confirm',
+      suspectedCancelBtn: 'Cancel',
     },
   },
   'zh-TW': {
@@ -603,6 +633,15 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       travelerDeclineBtn: '婉拒',
       travelerCancelKnockBtn: '收回敲門',
       travelerLeaveCircleBtn: '離開對話',
+      pendingConfirmCount: '待確認 {n}',
+      suspectedQuickHint: '此紀錄尚未確認。可保留為正式紀錄，或刪除錯誤判斷。',
+      suspectedKeepBtn: '✓ 保留（移除疑似）',
+      suspectedDeleteBtn: '✕ 刪除誤判',
+      suspectedConfirmDeleteBtn: '確認刪除',
+      suspectedCancelBtn: '取消',
+      suspectedKeptToast: '✓ 已確認保留「{val}」為正式紀錄',
+      suspectedDeletedToast: '✕ 已永久移除誤判「{val}」',
+      suspectedResolveError: '無法更新這筆待確認紀錄',
     },
     chat: {
       loadOlderChronicleBtn: '📜 翻閱更早的冒險紀事',
@@ -795,6 +834,12 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewUnavailableError: '吟遊詩人暫時失神，請稍後再試或先以快速旅人手札啟程。',
       showPastRecordsBtn: '查看過往紀錄（{n}）',
       hidePastRecordsBtn: '收合過往紀錄',
+      suspectedPendingBanner: '✦ 目前有 {n} 筆尚未確認的見聞紀錄（灰色虛線），可自行決定保留為正式紀錄或永久移除誤判。',
+      suspectedKeepBtn: '✓ 保留（移除疑似）',
+      suspectedDeleteBtn: '✕ 刪除',
+      suspectedDeleteConfirmPrompt: '確定永久刪除？',
+      suspectedConfirmDeleteBtn: '確認刪除',
+      suspectedCancelBtn: '取消',
     },
   },
   'zh-CN': {
@@ -868,6 +913,15 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       travelerDeclineBtn: '婉拒',
       travelerCancelKnockBtn: '收回敲门',
       travelerLeaveCircleBtn: '离开对话',
+      pendingConfirmCount: '待确认 {n}',
+      suspectedQuickHint: '此记录尚未确认。可保留为正式记录，或删除错误判断。',
+      suspectedKeepBtn: '✓ 保留（移除疑似）',
+      suspectedDeleteBtn: '✕ 删除误判',
+      suspectedConfirmDeleteBtn: '确认删除',
+      suspectedCancelBtn: '取消',
+      suspectedKeptToast: '✓ 已确认保留「{val}」为正式记录',
+      suspectedDeletedToast: '✕ 已永久移除误判「{val}」',
+      suspectedResolveError: '无法更新这条待确认记录',
     },
     chat: {
       loadOlderChronicleBtn: '📜 翻阅更早的冒险纪事',
@@ -1060,6 +1114,12 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewUnavailableError: '吟游诗人暂时失神，请稍后再试或先以快速旅人手札启程。',
       showPastRecordsBtn: '查看过往记录（{n}）',
       hidePastRecordsBtn: '收起过往记录',
+      suspectedPendingBanner: '✦ 当前有 {n} 条尚未确认的见闻记录（灰色虚线），可自行决定保留为正式记录或永久移除误判。',
+      suspectedKeepBtn: '✓ 保留（移除疑似）',
+      suspectedDeleteBtn: '✕ 删除',
+      suspectedDeleteConfirmPrompt: '确定永久删除？',
+      suspectedConfirmDeleteBtn: '确认删除',
+      suspectedCancelBtn: '取消',
     },
   },
   ja: {
@@ -1133,6 +1193,15 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       travelerDeclineBtn: '見送る',
       travelerCancelKnockBtn: '取り下げる',
       travelerLeaveCircleBtn: '輪を離れる',
+      pendingConfirmCount: '未確認 {n}',
+      suspectedQuickHint: '未確認の記録です。正式な記録として残すか、誤認を削除できます。',
+      suspectedKeepBtn: '✓ 残す（確定）',
+      suspectedDeleteBtn: '✕ 誤認を削除',
+      suspectedConfirmDeleteBtn: '削除を確定',
+      suspectedCancelBtn: 'キャンセル',
+      suspectedKeptToast: '✓ 「{val}」を正式記録として確定しました',
+      suspectedDeletedToast: '✕ 誤認「{val}」を削除しました',
+      suspectedResolveError: '未確認の記録を更新できませんでした',
     },
     chat: {
       loadOlderChronicleBtn: '📜 過去の冒険記を遡る',
@@ -1325,6 +1394,12 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewUnavailableError: '吟遊詩人が少し思案に沈んでいます。しばらくしてから試すか、簡易選択から旅立ってください。',
       showPastRecordsBtn: '過去の記録を見る（{n}）',
       hidePastRecordsBtn: '過去の記録を閉じる',
+      suspectedPendingBanner: '✦ 未確認の見聞記録が {n} 件あります（灰色の破線）。正式記録として残すか、誤認を完全に削除できます。',
+      suspectedKeepBtn: '✓ 残す（確定）',
+      suspectedDeleteBtn: '✕ 削除',
+      suspectedDeleteConfirmPrompt: '完全に削除しますか？',
+      suspectedConfirmDeleteBtn: '削除する',
+      suspectedCancelBtn: 'キャンセル',
     },
   },
   ko: {
@@ -1398,6 +1473,15 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       travelerDeclineBtn: '거절',
       travelerCancelKnockBtn: '취소',
       travelerLeaveCircleBtn: '대화 나가기',
+      pendingConfirmCount: '확인 대기 {n}',
+      suspectedQuickHint: '아직 확인되지 않은 기록입니다. 정식 기록으로 남기거나 오판을 삭제할 수 있습니다.',
+      suspectedKeepBtn: '✓ 유지(확정)',
+      suspectedDeleteBtn: '✕ 오판 삭제',
+      suspectedConfirmDeleteBtn: '삭제 확인',
+      suspectedCancelBtn: '취소',
+      suspectedKeptToast: '✓ 「{val}」 기록을 정식으로 확정했습니다',
+      suspectedDeletedToast: '✕ 오판 「{val}」을(를) 삭제했습니다',
+      suspectedResolveError: '미확인 기록을 업데이트할 수 없습니다',
     },
     chat: {
       loadOlderChronicleBtn: '📜 이전 모험 기록 펼치기',
@@ -1590,6 +1674,12 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewUnavailableError: '음유시인이 잠시 넋을 잃었습니다. 잠시 후 다시 시도하거나 빠른 선택으로 출발해 주세요.',
       showPastRecordsBtn: '과거 기록 보기 ({n})',
       hidePastRecordsBtn: '과거 기록 접기',
+      suspectedPendingBanner: '✦ 미확인 견문 기록이 {n}건 있습니다(회색 점선). 정식 기록으로 남기거나 오판을 영구 삭제할 수 있습니다.',
+      suspectedKeepBtn: '✓ 유지(확정)',
+      suspectedDeleteBtn: '✕ 삭제',
+      suspectedDeleteConfirmPrompt: '영구 삭제할까요?',
+      suspectedConfirmDeleteBtn: '삭제 확인',
+      suspectedCancelBtn: '취소',
     },
   },
   es: {
@@ -1663,6 +1753,15 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       travelerDeclineBtn: 'Rechazar',
       travelerCancelKnockBtn: 'Retirar',
       travelerLeaveCircleBtn: 'Apartarse',
+      pendingConfirmCount: 'Pendientes {n}',
+      suspectedQuickHint: 'Registro sin confirmar. Consérvalo como historial oficial o elimina el error.',
+      suspectedKeepBtn: '✓ Conservar',
+      suspectedDeleteBtn: '✕ Quitar error',
+      suspectedConfirmDeleteBtn: 'Confirmar',
+      suspectedCancelBtn: 'Cancelar',
+      suspectedKeptToast: '✓ "{val}" confirmado en tu crónica.',
+      suspectedDeletedToast: '✕ Error "{val}" eliminado.',
+      suspectedResolveError: 'No se pudo actualizar este registro pendiente.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Leer Crónicas Anteriores',
@@ -1855,6 +1954,12 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewUnavailableError: 'El bardo se ha quedado pensativo. Inténtalo en un momento o usa las opciones rápidas.',
       showPastRecordsBtn: 'Ver registros pasados ({n})',
       hidePastRecordsBtn: 'Ocultar registros pasados',
+      suspectedPendingBanner: '✦ Hay {n} registros sin confirmar (línea gris discontinua). Puedes confirmarlos o eliminar errores.',
+      suspectedKeepBtn: '✓ Conservar',
+      suspectedDeleteBtn: '✕ Eliminar',
+      suspectedDeleteConfirmPrompt: '¿Eliminar para siempre?',
+      suspectedConfirmDeleteBtn: 'Confirmar',
+      suspectedCancelBtn: 'Cancelar',
     },
   },
   'pt-BR': {
@@ -1928,6 +2033,15 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       travelerDeclineBtn: 'Recusar',
       travelerCancelKnockBtn: 'Cancelar',
       travelerLeaveCircleBtn: 'Sair da roda',
+      pendingConfirmCount: 'Pendentes {n}',
+      suspectedQuickHint: 'Registro não confirmado. Mantenha como crônica oficial ou remova o equívoco.',
+      suspectedKeepBtn: '✓ Manter',
+      suspectedDeleteBtn: '✕ Remover erro',
+      suspectedConfirmDeleteBtn: 'Confirmar',
+      suspectedCancelBtn: 'Cancelar',
+      suspectedKeptToast: '✓ "{val}" confirmado em sua crônica.',
+      suspectedDeletedToast: '✕ Equívoco "{val}" removido.',
+      suspectedResolveError: 'Não foi possível atualizar este registro pendente.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Ler Crônicas Anteriores',
@@ -2120,6 +2234,12 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewUnavailableError: 'O bardo está distraído no momento. Tente novamente em breve ou parta com as opções rápidas.',
       showPastRecordsBtn: 'Ver registros passados ({n})',
       hidePastRecordsBtn: 'Ocultar registros passados',
+      suspectedPendingBanner: '✦ Há {n} registros não confirmados (linha tracejada cinza). Você pode confirmá-los ou remover equívocos.',
+      suspectedKeepBtn: '✓ Manter',
+      suspectedDeleteBtn: '✕ Excluir',
+      suspectedDeleteConfirmPrompt: 'Remover de vez?',
+      suspectedConfirmDeleteBtn: 'Confirmar',
+      suspectedCancelBtn: 'Cancelar',
     },
   },
   fr: {
@@ -2193,6 +2313,15 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       travelerDeclineBtn: 'Décliner',
       travelerCancelKnockBtn: 'Retirer',
       travelerLeaveCircleBtn: 'Quitter le cercle',
+      pendingConfirmCount: 'En attente {n}',
+      suspectedQuickHint: 'Entrée non confirmée. Conservez-la dans votre chronique ou supprimez l’erreur.',
+      suspectedKeepBtn: '✓ Conserver',
+      suspectedDeleteBtn: '✕ Retirer l’erreur',
+      suspectedConfirmDeleteBtn: 'Confirmer',
+      suspectedCancelBtn: 'Annuler',
+      suspectedKeptToast: '✓ « {val} » confirmé dans votre chronique.',
+      suspectedDeletedToast: '✕ Erreur « {val} » supprimée.',
+      suspectedResolveError: 'Impossible de mettre à jour cette entrée.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Lire les Chroniques Précédentes',
@@ -2385,6 +2514,12 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewUnavailableError: 'Le barde est momentanément distrait. Réessayez plus tard ou utilisez les choix rapides.',
       showPastRecordsBtn: 'Voir les archives passées ({n})',
       hidePastRecordsBtn: 'Masquer les archives passées',
+      suspectedPendingBanner: '✦ {n} mentions en attente de confirmation (pointillés gris). Confirmez-les ou supprimez les erreurs.',
+      suspectedKeepBtn: '✓ Conserver',
+      suspectedDeleteBtn: '✕ Supprimer',
+      suspectedDeleteConfirmPrompt: 'Supprimer définitivement ?',
+      suspectedConfirmDeleteBtn: 'Confirmer',
+      suspectedCancelBtn: 'Annuler',
     },
   },
   de: {
@@ -2458,6 +2593,15 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       travelerDeclineBtn: 'Ablehnen',
       travelerCancelKnockBtn: 'Zurückziehen',
       travelerLeaveCircleBtn: 'Runde verlassen',
+      pendingConfirmCount: 'Offen {n}',
+      suspectedQuickHint: 'Unbestätigter Eintrag. Als Chronik behalten oder Fehldeutung entfernen.',
+      suspectedKeepBtn: '✓ Behalten',
+      suspectedDeleteBtn: '✕ Entfernen',
+      suspectedConfirmDeleteBtn: 'Bestätigen',
+      suspectedCancelBtn: 'Abbrechen',
+      suspectedKeptToast: '✓ „{val}“ in der Chronik bestätigt.',
+      suspectedDeletedToast: '✕ Fehldeutung „{val}“ entfernt.',
+      suspectedResolveError: 'Dieser unbestätigte Eintrag konnte nicht aktualisiert werden.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Frühere Chroniken lesen',
@@ -2650,6 +2794,12 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewUnavailableError: 'Der Barde ist kurz in Gedanken versunken. Versuche es gleich erneut oder nutze die Schnellwahl.',
       showPastRecordsBtn: 'Vergangene Einträge anzeigen ({n})',
       hidePastRecordsBtn: 'Vergangene Einträge ausblenden',
+      suspectedPendingBanner: '✦ {n} unbestätigte Einträge (grau gestrichelt). Du kannst sie bestätigen oder Fehldeutungen entfernen.',
+      suspectedKeepBtn: '✓ Behalten',
+      suspectedDeleteBtn: '✕ Löschen',
+      suspectedDeleteConfirmPrompt: 'Endgültig entfernen?',
+      suspectedConfirmDeleteBtn: 'Bestätigen',
+      suspectedCancelBtn: 'Abbrechen',
     },
   },
   ru: {
@@ -2723,6 +2873,15 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       travelerDeclineBtn: 'Отклонить',
       travelerCancelKnockBtn: 'Отозвать',
       travelerLeaveCircleBtn: 'Покинуть беседу',
+      pendingConfirmCount: 'Ожидают {n}',
+      suspectedQuickHint: 'Неподтверждённая запись. Можно оставить в хронике или удалить ошибку.',
+      suspectedKeepBtn: '✓ Оставить',
+      suspectedDeleteBtn: '✕ Удалить ошибку',
+      suspectedConfirmDeleteBtn: 'Подтвердить',
+      suspectedCancelBtn: 'Отмена',
+      suspectedKeptToast: '✓ Запись «{val}» подтверждена в хронике.',
+      suspectedDeletedToast: '✕ Ошибочная запись «{val}» удалена.',
+      suspectedResolveError: 'Не удалось обновить неподтверждённую запись.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Открыть ранние главы',
@@ -2915,6 +3074,12 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewUnavailableError: 'Бард на миг задумался. Повторите позже или отправьтесь в путь через быстрый выбор.',
       showPastRecordsBtn: 'Показать прошлые записи ({n})',
       hidePastRecordsBtn: 'Скрыть прошлые записи',
+      suspectedPendingBanner: '✦ Неподтверждённых записей: {n} (серый пунктир). Вы можете подтвердить их или навсегда удалить ошибки.',
+      suspectedKeepBtn: '✓ Оставить',
+      suspectedDeleteBtn: '✕ Удалить',
+      suspectedDeleteConfirmPrompt: 'Удалить навсегда?',
+      suspectedConfirmDeleteBtn: 'Подтвердить',
+      suspectedCancelBtn: 'Отмена',
     },
   },
   id: {
@@ -2988,6 +3153,15 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       travelerDeclineBtn: 'Tolak',
       travelerCancelKnockBtn: 'Tarik',
       travelerLeaveCircleBtn: 'Tinggalkan percakapan',
+      pendingConfirmCount: 'Menunggu {n}',
+      suspectedQuickHint: 'Catatan belum pasti. Simpan sebagai catatan resmi atau hapus kekeliruan.',
+      suspectedKeepBtn: '✓ Simpan (Pastikan)',
+      suspectedDeleteBtn: '✕ Hapus Kekeliruan',
+      suspectedConfirmDeleteBtn: 'Konfirmasi Hapus',
+      suspectedCancelBtn: 'Batal',
+      suspectedKeptToast: '✓ "{val}" dipastikan dalam catatanmu.',
+      suspectedDeletedToast: '✕ Kekeliruan "{val}" dihapus.',
+      suspectedResolveError: 'Tidak dapat memperbarui catatan yang belum pasti ini.',
     },
     chat: {
       loadOlderChronicleBtn: '📜 Baca Kisah Sebelumnya',
@@ -3180,6 +3354,12 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       previewUnavailableError: 'Penyair sedang melamun sejenak. Coba lagi sebentar atau mulai lewat pilihan cepat.',
       showPastRecordsBtn: 'Lihat Catatan Lampau ({n})',
       hidePastRecordsBtn: 'Sembunyikan Catatan Lampau',
+      suspectedPendingBanner: '✦ Ada {n} catatan yang belum pasti (garis putus abu-abu). Kamu dapat memastikannya atau menghapus kekeliruan secara permanen.',
+      suspectedKeepBtn: '✓ Simpan (Pastikan)',
+      suspectedDeleteBtn: '✕ Hapus',
+      suspectedDeleteConfirmPrompt: 'Hapus permanen?',
+      suspectedConfirmDeleteBtn: 'Konfirmasi',
+      suspectedCancelBtn: 'Batal',
     },
   },
 }

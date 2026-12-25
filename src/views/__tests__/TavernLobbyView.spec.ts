@@ -2499,4 +2499,121 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(wrapper2.find('.btn-writing-guide').classes()).toContain('is-highlighted')
     wrapper2.unmount()
   })
+
+  it('supports sidebar suspected tag quick popover to keep or delete misjudged entries (BOB-38)', async () => {
+    const initialChar = {
+      id: 'char-bob38-sidebar',
+      user_sub: 'user-bob38',
+      name: '維亞',
+      age: 17,
+      is_active: true,
+      starting_star_time: { year: 1101, month: 1, day: 1, hour: 8, minute: 0 },
+      current_star_time: { year: 1101, month: 1, day: 29, hour: 14, minute: 34 },
+      current_star_timestamp: 570804874,
+      visibility_profile: {
+        race: '人類',
+        body_type: '勻稱',
+        gender: '女性',
+        appearance_notes: '小麥色皮膚',
+        visible_equipment: [
+          { value: '弓', status: 'confirmed' },
+        ],
+      },
+      identity_card: {
+        names: [
+          { value: '支亞', status: 'suspected', recorded_star_time: { year: 1101, month: 1, day: 29, hour: 14, minute: 30 } },
+        ],
+        origins: [
+          { value: '森林部族', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 1, hour: 8, minute: 0 } },
+        ],
+        titles: [
+          { value: '被強暴而沒有穿衣服', status: 'suspected', recorded_star_time: { year: 1101, month: 1, day: 29, hour: 14, minute: 34 } },
+        ],
+        skills: [],
+        passives: [],
+        items: [],
+        backstory: '',
+      },
+      suspected_fields: {
+        name: ['支亞'],
+        titles: ['被強暴而沒有穿衣服'],
+      },
+    }
+
+    let currentChar = structuredClone(initialChar)
+    const resolveCalls: Array<{ section: string; value: string; action: string }> = []
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url.includes('/suspected-entries/resolve') && init?.method === 'POST') {
+          const payload = JSON.parse(String(init.body)) as {
+            section: string
+            value: string
+            action: 'keep' | 'delete'
+          }
+          resolveCalls.push(payload)
+          if (payload.section === 'names' && payload.action === 'keep') {
+            currentChar = {
+              ...currentChar,
+              identity_card: {
+                ...currentChar.identity_card,
+                names: [{ value: '支亞', status: 'confirmed', recorded_star_time: { year: 1101, month: 1, day: 29, hour: 14, minute: 30 } }],
+              },
+            }
+          }
+          if (payload.section === 'titles' && payload.action === 'delete') {
+            currentChar = {
+              ...currentChar,
+              identity_card: {
+                ...currentChar.identity_card,
+                titles: [],
+              },
+            }
+          }
+          return { ok: true, json: async () => ({ data: currentChar }) }
+        }
+        if (url.includes('/v1/characters') && !url.includes('/npc-knowledge') && !url.includes('/activate')) {
+          return { ok: true, json: async () => ({ data: [currentChar], active_character_id: currentChar.id }) }
+        }
+        return { ok: true, json: async () => ({ data: [], calendars: [] }) }
+      }),
+    )
+
+    const wrapper = mount(TavernLobbyView, {
+      global: { stubs: { CharacterCardModal: true } },
+    })
+    await flushPromises()
+
+    expect(wrapper.find('.pending-suspected-badge').text()).toContain('待確認 2')
+    const suspectedBtns = wrapper.findAll('.mini-tag.is-suspected.is-interactive')
+    expect(suspectedBtns).toHaveLength(2)
+
+    // 1. Click suspected name "支亞" -> opens quick popover -> keep
+    const zhiyaBtn = suspectedBtns.find((b) => b.text().includes('支亞'))
+    expect(zhiyaBtn).toBeTruthy()
+    await zhiyaBtn!.trigger('click')
+    expect(wrapper.find('.suspected-quick-popover').text()).toContain('支亞')
+    await wrapper.find('.btn-quick-keep').trigger('click')
+    await flushPromises()
+
+    expect(resolveCalls[0]).toEqual({ section: 'names', value: '支亞', action: 'keep' })
+    expect(wrapper.find('.pending-suspected-badge').text()).toContain('待確認 1')
+
+    // 2. Click suspected misread title -> delete -> confirm inline
+    const misreadBtn = wrapper.findAll('.mini-tag.is-suspected.is-interactive').find((b) => b.text().includes('被強暴而沒有穿衣服'))
+    expect(misreadBtn).toBeTruthy()
+    await misreadBtn!.trigger('click')
+    await wrapper.find('.btn-quick-delete').trigger('click')
+    await wrapper.find('.btn-quick-confirm-delete').trigger('click')
+    await flushPromises()
+
+    expect(resolveCalls[1]).toEqual({ section: 'titles', value: '被強暴而沒有穿衣服', action: 'delete' })
+    expect(wrapper.find('.pending-suspected-badge').exists()).toBe(false)
+    const privateTagsZone = wrapper.findAll('.identity-preview-card .preview-zone')[2]!.find('.mini-tags')
+    expect(privateTagsZone.text()).not.toContain('被強暴而沒有穿衣服')
+    expect(wrapper.find('.card-toast').text()).toContain('已永久移除誤判「被強暴而沒有穿衣服」')
+    wrapper.unmount()
+  })
 })

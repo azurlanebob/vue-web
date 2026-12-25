@@ -378,4 +378,84 @@ describe('CharacterCardModal', () => {
     emitted = wrapper.emitted('create')
     expect(emitted![2][0].starting_location).toBeUndefined()
   })
+
+  it('allows keeping or inline-confirmed deleting of suspected entries only, keeping confirmed and historical locked (BOB-38)', async () => {
+    const character: PlayerCharacter = {
+      id: 'char-bob38-modal',
+      user_sub: 'sub-1',
+      name: '維亞',
+      is_active: true,
+      age: 17,
+      birth_star_year: 1084,
+      starting_star_time: { year: 1101, month: 1, day: 1, hour: 8, minute: 0 },
+      current_star_time: { year: 1101, month: 1, day: 29, hour: 14, minute: 34 },
+      visibility_profile: {
+        race: '人類',
+        gender: '女性',
+        body_type: '勻稱',
+        appearance_template: 'ordinary',
+        appearance_notes: '小麥色皮膚',
+        visible_equipment: [
+          { value: '弓', status: 'confirmed' },
+          { value: '坦露的胸膛', status: 'suspected', note: '外觀疑點' },
+        ],
+      },
+      identity_card: {
+        names: [{ value: '支亞', status: 'suspected', note: '故事中自報姓名' }],
+        origins: [{ value: '森林部族', status: 'confirmed' }],
+        titles: [
+          { value: '森林部族族長之女', status: 'confirmed' },
+          { value: '被強暴而沒有穿衣服', status: 'suspected', note: '誤判稱號' },
+          { value: '舊港守夜人', status: 'historical' },
+        ],
+        skills: [],
+        passives: [],
+        items: [],
+        backstory: '',
+      },
+      card_history: [],
+    }
+
+    const wrapper = mount(CharacterCardModal, {
+      props: {
+        open: true,
+        mode: 'view',
+        character,
+        saving: false,
+      },
+    })
+
+    // Pending banner reports 3 suspected entries across public + private sections
+    expect(wrapper.find('.suspected-pending-banner').text()).toContain('3')
+
+    // Confirmed entries must have zero keep/delete action buttons; only 3 suspected entries have them
+    expect(wrapper.findAll('.btn-suspected-keep')).toHaveLength(3)
+    expect(wrapper.findAll('.btn-suspected-delete')).toHaveLength(3)
+
+    // Keep suspected name "支亞"
+    const keepButtons = wrapper.findAll('.btn-suspected-keep')
+    await keepButtons[1]!.trigger('click')
+    expect(wrapper.emitted('resolve-suspected')?.[0]?.[0]).toEqual({
+      section: 'names',
+      value: '支亞',
+      action: 'keep',
+    })
+
+    // Click delete on "被強暴而沒有穿衣服" -> opens inline confirmation, cancel closes without emitting
+    const deleteButtons = wrapper.findAll('.btn-suspected-delete')
+    await deleteButtons[2]!.trigger('click')
+    expect(wrapper.find('.suspected-confirm-prompt').text()).toContain('確定永久刪除')
+    await wrapper.find('.btn-suspected-cancel').trigger('click')
+    expect(wrapper.find('.suspected-confirm-prompt').exists()).toBe(false)
+    expect(wrapper.emitted('resolve-suspected')).toHaveLength(1)
+
+    // Confirm inline delete -> emits delete payload
+    await wrapper.findAll('.btn-suspected-delete')[2]!.trigger('click')
+    await wrapper.find('.btn-suspected-confirm-delete').trigger('click')
+    expect(wrapper.emitted('resolve-suspected')?.[1]?.[0]).toEqual({
+      section: 'titles',
+      value: '被強暴而沒有穿衣服',
+      action: 'delete',
+    })
+  })
 })
