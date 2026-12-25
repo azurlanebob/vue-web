@@ -54,6 +54,13 @@ const props = defineProps<{
   character: PlayerCharacter | null
   saving: boolean
   resolvingSuspected?: boolean
+  resolvingSuspectedTarget?: {
+    characterId: string
+    section: SuspectedSection
+    value: string
+    action: 'keep' | 'delete'
+  } | null
+  suspectedError?: string | null
   worldRaces?: WorldRaceConfig[]
   worldLocations?: WorldLocationOption[]
   previewing?: boolean
@@ -171,6 +178,7 @@ const advancedDescription = ref('')
 const advancedValidationError = ref<string | null>(null)
 const showHistoricalRecords = ref(false)
 const confirmingDeleteKey = ref<string | null>(null)
+const pendingSuspectedAction = ref<{ key: string; action: 'keep' | 'delete' } | null>(null)
 const dirtyFlags = reactive({
   race: false,
   gender: false,
@@ -281,19 +289,55 @@ function suspectedItemKey(section: SuspectedSection, value: string): string {
   return `${section}::${value}`
 }
 
+function isEntryActionLoading(section: SuspectedSection, value: string, action: 'keep' | 'delete'): boolean {
+  if (!props.resolvingSuspected) return false
+  if (props.resolvingSuspectedTarget) {
+    return (
+      props.resolvingSuspectedTarget.section === section &&
+      props.resolvingSuspectedTarget.value === value &&
+      props.resolvingSuspectedTarget.action === action
+    )
+  }
+  return (
+    pendingSuspectedAction.value?.key === suspectedItemKey(section, value) &&
+    pendingSuspectedAction.value?.action === action
+  )
+}
+
 function requestKeepSuspected(section: SuspectedSection, value: string): void {
+  if (props.resolvingSuspected) return
   confirmingDeleteKey.value = null
+  pendingSuspectedAction.value = { key: suspectedItemKey(section, value), action: 'keep' }
   emit('resolve-suspected', { section, value, action: 'keep' })
 }
 
+function openDeleteConfirmSuspected(section: SuspectedSection, value: string): void {
+  if (props.resolvingSuspected) return
+  confirmingDeleteKey.value = suspectedItemKey(section, value)
+}
+
 function confirmDeleteSuspected(section: SuspectedSection, value: string): void {
-  confirmingDeleteKey.value = null
+  if (props.resolvingSuspected) return
+  pendingSuspectedAction.value = { key: suspectedItemKey(section, value), action: 'delete' }
   emit('resolve-suspected', { section, value, action: 'delete' })
 }
+
+watch(
+  () => props.resolvingSuspected,
+  (next, prev) => {
+    if (!next) {
+      pendingSuspectedAction.value = null
+      if (prev && !props.suspectedError) {
+        confirmingDeleteKey.value = null
+      }
+    }
+  },
+)
 
 function syncFromProps(): void {
   showHistoricalRecords.value = false
   confirmingDeleteKey.value = null
+  pendingSuspectedAction.value = null
   if (props.mode === 'create') {
     formAge.value = 20
     formStartPeriod.value = 'morning'
@@ -939,6 +983,10 @@ onBeforeUnmount(() => {
           <span>{{ tm.suspectedPendingBanner.replace('{n}', String(totalSuspectedCount)) }}</span>
         </div>
 
+        <p v-if="suspectedError" class="suspected-error-banner" role="alert">
+          {{ suspectedError }}
+        </p>
+
         <div v-if="hasPastRecords" class="past-records-toggle-row">
           <button
             type="button"
@@ -1024,16 +1072,26 @@ onBeforeUnmount(() => {
                     <span v-if="entry.status === 'suspected'" class="status-pill is-suspected">{{ sm.suspectedBadge }}</span>
                     <span v-else-if="entry.status === 'historical'" class="status-pill is-historical">{{ sm.historicalBadge }}</span>
                   </div>
-                  <div v-if="entry.status === 'suspected'" class="suspected-entry-actions">
+                  <div
+                    v-if="entry.status === 'suspected'"
+                    class="suspected-entry-actions"
+                    :aria-busy="resolvingSuspected ? 'true' : undefined"
+                  >
                     <template v-if="confirmingDeleteKey === suspectedItemKey('visible_equipment', entry.value)">
                       <span class="suspected-confirm-prompt">{{ tm.suspectedDeleteConfirmPrompt }}</span>
                       <button
                         type="button"
                         class="btn-suspected-confirm-delete"
+                        :class="{ 'is-loading': isEntryActionLoading('visible_equipment', entry.value, 'delete') }"
                         :disabled="resolvingSuspected"
                         @click="confirmDeleteSuspected('visible_equipment', entry.value)"
                       >
-                        {{ tm.suspectedConfirmDeleteBtn }}
+                        <span
+                          v-if="isEntryActionLoading('visible_equipment', entry.value, 'delete')"
+                          class="suspected-spinner"
+                          aria-hidden="true"
+                        />
+                        {{ isEntryActionLoading('visible_equipment', entry.value, 'delete') ? tm.suspectedDeletingBtn : tm.suspectedConfirmDeleteBtn }}
                       </button>
                       <button
                         type="button"
@@ -1048,16 +1106,22 @@ onBeforeUnmount(() => {
                       <button
                         type="button"
                         class="btn-suspected-keep"
+                        :class="{ 'is-loading': isEntryActionLoading('visible_equipment', entry.value, 'keep') }"
                         :disabled="resolvingSuspected"
                         @click="requestKeepSuspected('visible_equipment', entry.value)"
                       >
-                        {{ tm.suspectedKeepBtn }}
+                        <span
+                          v-if="isEntryActionLoading('visible_equipment', entry.value, 'keep')"
+                          class="suspected-spinner"
+                          aria-hidden="true"
+                        />
+                        {{ isEntryActionLoading('visible_equipment', entry.value, 'keep') ? tm.suspectedKeepingBtn : tm.suspectedKeepBtn }}
                       </button>
                       <button
                         type="button"
                         class="btn-suspected-delete"
                         :disabled="resolvingSuspected"
-                        @click="confirmingDeleteKey = suspectedItemKey('visible_equipment', entry.value)"
+                        @click="openDeleteConfirmSuspected('visible_equipment', entry.value)"
                       >
                         {{ tm.suspectedDeleteBtn }}
                       </button>
@@ -1133,16 +1197,26 @@ onBeforeUnmount(() => {
                     <span v-if="entry.status === 'suspected'" class="status-pill is-suspected">{{ sm.suspectedBadge }}</span>
                     <span v-else-if="entry.status === 'historical'" class="status-pill is-historical">{{ sm.historicalBadge }}</span>
                   </div>
-                  <div v-if="entry.status === 'suspected'" class="suspected-entry-actions">
+                  <div
+                    v-if="entry.status === 'suspected'"
+                    class="suspected-entry-actions"
+                    :aria-busy="resolvingSuspected ? 'true' : undefined"
+                  >
                     <template v-if="confirmingDeleteKey === suspectedItemKey(sec.key, entry.value)">
                       <span class="suspected-confirm-prompt">{{ tm.suspectedDeleteConfirmPrompt }}</span>
                       <button
                         type="button"
                         class="btn-suspected-confirm-delete"
+                        :class="{ 'is-loading': isEntryActionLoading(sec.key, entry.value, 'delete') }"
                         :disabled="resolvingSuspected"
                         @click="confirmDeleteSuspected(sec.key, entry.value)"
                       >
-                        {{ tm.suspectedConfirmDeleteBtn }}
+                        <span
+                          v-if="isEntryActionLoading(sec.key, entry.value, 'delete')"
+                          class="suspected-spinner"
+                          aria-hidden="true"
+                        />
+                        {{ isEntryActionLoading(sec.key, entry.value, 'delete') ? tm.suspectedDeletingBtn : tm.suspectedConfirmDeleteBtn }}
                       </button>
                       <button
                         type="button"
@@ -1157,16 +1231,22 @@ onBeforeUnmount(() => {
                       <button
                         type="button"
                         class="btn-suspected-keep"
+                        :class="{ 'is-loading': isEntryActionLoading(sec.key, entry.value, 'keep') }"
                         :disabled="resolvingSuspected"
                         @click="requestKeepSuspected(sec.key, entry.value)"
                       >
-                        {{ tm.suspectedKeepBtn }}
+                        <span
+                          v-if="isEntryActionLoading(sec.key, entry.value, 'keep')"
+                          class="suspected-spinner"
+                          aria-hidden="true"
+                        />
+                        {{ isEntryActionLoading(sec.key, entry.value, 'keep') ? tm.suspectedKeepingBtn : tm.suspectedKeepBtn }}
                       </button>
                       <button
                         type="button"
                         class="btn-suspected-delete"
                         :disabled="resolvingSuspected"
-                        @click="confirmingDeleteKey = suspectedItemKey(sec.key, entry.value)"
+                        @click="openDeleteConfirmSuspected(sec.key, entry.value)"
                       >
                         {{ tm.suspectedDeleteBtn }}
                       </button>
@@ -1706,6 +1786,16 @@ onBeforeUnmount(() => {
   color: #f3dfb8;
 }
 
+.suspected-error-banner {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.55rem;
+  border: 1px solid rgba(248, 113, 113, 0.48);
+  background: rgba(127, 29, 29, 0.28);
+  font-size: 0.78rem;
+  color: #fecaca;
+}
+
 .timeline-item.is-confirming-delete {
   border-color: rgba(239, 68, 68, 0.65);
   background: rgba(127, 29, 29, 0.24);
@@ -1728,6 +1818,10 @@ onBeforeUnmount(() => {
 .btn-suspected-delete,
 .btn-suspected-confirm-delete,
 .btn-suspected-cancel {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.3rem;
   padding: 0.22rem 0.55rem;
   border-radius: 0.42rem;
   font-size: 0.72rem;
@@ -1766,6 +1860,29 @@ onBeforeUnmount(() => {
 .btn-suspected-cancel:disabled {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.btn-suspected-keep.is-loading:disabled,
+.btn-suspected-confirm-delete.is-loading:disabled {
+  opacity: 0.85;
+  cursor: wait;
+}
+
+.suspected-spinner {
+  width: 0.72rem;
+  height: 0.72rem;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+  animation: suspected-spin 0.7s linear infinite;
+}
+
+@keyframes suspected-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .entry-val {
