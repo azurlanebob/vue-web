@@ -156,6 +156,9 @@ const autocompleteDismissed = ref<boolean>(false)
 const autocompleteActiveIdx = ref<number>(0)
 const characterDrawerOpen = ref(false)
 const characterSearchQuery = ref('')
+const drawerSearchInputRef = ref<HTMLInputElement | null>(null)
+const drawerActiveIdx = ref(0)
+const tabRefs = ref<Record<string, HTMLElement | null>>({})
 const chatPaneRefs = ref<Record<string, InstanceType<typeof CharacterChatPane> | null>>({})
 
 const MAX_VISIBLE_FOOTPRINTS = 5
@@ -210,6 +213,24 @@ function setChatPaneRef(charId: string, el: unknown): void {
     delete chatPaneRefs.value[charId]
   }
 }
+
+function setTabRef(charId: string, el: unknown): void {
+  if (el) {
+    tabRefs.value[charId] = el as HTMLElement
+  } else {
+    delete tabRefs.value[charId]
+  }
+}
+
+watch(characterSearchQuery, () => {
+  drawerActiveIdx.value = 0
+})
+
+watch(filteredDrawerCharacters, (list) => {
+  if (drawerActiveIdx.value >= list.length) {
+    drawerActiveIdx.value = Math.max(0, list.length - 1)
+  }
+})
 
 function sessionStarTimestamp(session: CharacterChatSession): number {
   if (typeof session.scene.star_timestamp === 'number' && session.scene.star_timestamp > 0) {
@@ -618,6 +639,7 @@ function handleSwitchCharacter(event: Event): void {
 }
 
 function handleCloseTab(characterId: string): void {
+  if (isSessionTurnBusy(sessions.value[characterId])) return
   const nextId = closeTab(characterId)
   if (nextId && nextId !== DEFAULT_SESSION_KEY) {
     void activateCharacter(nextId)
@@ -962,9 +984,166 @@ function closeNpcPortraitLightbox(): void {
   inspectedPortrait.value = null
 }
 
+function parseShortcutDigit(event: KeyboardEvent): number | null {
+  const codeMatch = /^Digit([1-9])$/.exec(event.code || '')
+  if (codeMatch) return Number(codeMatch[1])
+  if (/^[1-9]$/.test(event.key)) return Number(event.key)
+  const shiftedDigits = '!@#$%^&*('
+  const shiftedIdx = shiftedDigits.indexOf(event.key)
+  if (shiftedIdx >= 0) return shiftedIdx + 1
+  return null
+}
+
+function focusComposerInput(): void {
+  void nextTick(() => {
+    textareaRef.value?.focus()
+  })
+}
+
+function switchCharacterByKeyboard(characterId: string): void {
+  switchToCharacter(characterId)
+  focusComposerInput()
+}
+
+function cycleCharacterTab(delta: -1 | 1): void {
+  const tabs = openTabIds.value
+  if (tabs.length <= 1) return
+  const idx = tabs.indexOf(activeSessionKey.value)
+  const baseIdx = idx >= 0 ? idx : 0
+  const nextIdx = (baseIdx + delta + tabs.length) % tabs.length
+  const nextId = tabs[nextIdx]
+  if (nextId) {
+    switchCharacterByKeyboard(nextId)
+  }
+}
+
+function toggleCharacterSearchDrawer(): void {
+  const opening = !characterDrawerOpen.value
+  characterDrawerOpen.value = opening
+  if (opening) {
+    sceneDrawerOpen.value = false
+    writingGuideOpen.value = false
+    characterSearchQuery.value = ''
+    const activeIdx = characters.value.findIndex((c) => c.id === activeCharacterId.value)
+    drawerActiveIdx.value = activeIdx >= 0 ? activeIdx : 0
+    void nextTick(() => {
+      drawerSearchInputRef.value?.focus()
+    })
+  } else {
+    focusComposerInput()
+  }
+}
+
+function handleTabKeydown(event: KeyboardEvent, idx: number): void {
+  const tabs = openTabIds.value
+  if (tabs.length === 0) return
+  let targetIdx: number | null = null
+  if (event.key === 'ArrowRight') {
+    targetIdx = (idx + 1) % tabs.length
+  } else if (event.key === 'ArrowLeft') {
+    targetIdx = (idx - 1 + tabs.length) % tabs.length
+  } else if (event.key === 'Home') {
+    targetIdx = 0
+  } else if (event.key === 'End') {
+    targetIdx = tabs.length - 1
+  } else if (event.key === 'Enter' || event.key === ' ') {
+    event.preventDefault()
+    const tabId = tabs[idx]
+    if (tabId) {
+      switchCharacterByKeyboard(tabId)
+    }
+    return
+  }
+  if (targetIdx !== null) {
+    event.preventDefault()
+    const targetId = tabs[targetIdx]
+    if (targetId) {
+      switchToCharacter(targetId)
+      void nextTick(() => {
+        tabRefs.value[targetId]?.focus()
+      })
+    }
+  }
+}
+
+function handleDrawerSearchKeydown(event: KeyboardEvent): void {
+  if (event.isComposing || event.keyCode === 229) {
+    return
+  }
+  if (lastCompositionEndAt !== null && Math.abs(event.timeStamp - lastCompositionEndAt) < 50) {
+    return
+  }
+  const list = filteredDrawerCharacters.value
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    characterDrawerOpen.value = false
+    focusComposerInput()
+    return
+  }
+  if (list.length === 0) return
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    drawerActiveIdx.value = (drawerActiveIdx.value + 1) % list.length
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    drawerActiveIdx.value = (drawerActiveIdx.value - 1 + list.length) % list.length
+  } else if (event.key === 'Enter') {
+    event.preventDefault()
+    const chosen = list[drawerActiveIdx.value] ?? list[0]
+    if (chosen) {
+      switchCharacterByKeyboard(chosen.id)
+    }
+  }
+}
+
 function handleGlobalKeydown(e: KeyboardEvent): void {
-  if (e.key === 'Escape' && inspectedPortrait.value) {
-    closeNpcPortraitLightbox()
+  if (e.key === 'Escape') {
+    if (inspectedPortrait.value) {
+      closeNpcPortraitLightbox()
+      return
+    }
+    if (characterDrawerOpen.value) {
+      e.preventDefault()
+      characterDrawerOpen.value = false
+      focusComposerInput()
+      return
+    }
+    if (sceneDrawerOpen.value || writingGuideOpen.value) {
+      e.preventDefault()
+      sceneDrawerOpen.value = false
+      writingGuideOpen.value = false
+      return
+    }
+  }
+  if (inspectedPortrait.value || cardModalOpen.value || !hasActiveCharacter.value) {
+    return
+  }
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    if (e.code === 'BracketLeft' || e.key === '[') {
+      e.preventDefault()
+      cycleCharacterTab(-1)
+      return
+    }
+    if (e.code === 'BracketRight' || e.key === ']') {
+      e.preventDefault()
+      cycleCharacterTab(1)
+      return
+    }
+    if (e.code === 'KeyK' || e.key.toLowerCase() === 'k') {
+      e.preventDefault()
+      toggleCharacterSearchDrawer()
+      return
+    }
+  }
+  if (e.altKey && e.shiftKey && !e.ctrlKey && !e.metaKey) {
+    const digit = parseShortcutDigit(e)
+    if (digit !== null) {
+      e.preventDefault()
+      const targetId = openTabIds.value[digit - 1]
+      if (targetId) {
+        switchCharacterByKeyboard(targetId)
+      }
+    }
   }
 }
 
@@ -2306,15 +2485,17 @@ function handleCompositionEnd(event: CompositionEvent): void {
 }
 
 function handleTextareaKeydown(event: KeyboardEvent): void {
-  // Alt + 1/2/3... switches default perspective quickly
-  if (event.altKey && !event.ctrlKey && !event.metaKey && /^[1-9]$/.test(event.key)) {
-    const idx = Number(event.key) - 1
-    const opt = perspectiveOptions.value[idx]
-    if (opt) {
-      event.preventDefault()
-      composerPerspective.value = opt.key
+  // Alt + 1/2/3... (without Shift) switches default perspective quickly
+  if (event.altKey && !event.shiftKey && !event.ctrlKey && !event.metaKey) {
+    const digit = parseShortcutDigit(event)
+    if (digit !== null) {
+      const opt = perspectiveOptions.value[digit - 1]
+      if (opt) {
+        event.preventDefault()
+        composerPerspective.value = opt.key
+      }
+      return
     }
-    return
   }
 
   // IME-safe guard (covers Chrome, Firefox, and Safari WebKit bug 165004)
@@ -2938,16 +3119,20 @@ onBeforeUnmount(() => {
       <main class="panel chat-stage">
         <div class="character-tabs-bar">
           <div class="character-tabs-scroll" role="tablist" :aria-label="m.sidebar.switchCharacterLabel">
-            <template v-for="tabId in openTabIds" :key="tabId">
+            <template v-for="(tabId, idx) in openTabIds" :key="tabId">
               <div
+                :ref="(el) => setTabRef(tabId, el)"
                 class="character-tab"
                 :class="{ active: tabId === activeSessionKey, streaming: isSessionTurnBusy(sessions[tabId]) }"
                 role="tab"
                 :aria-selected="tabId === activeSessionKey"
                 tabindex="0"
                 @click="switchToCharacter(tabId)"
-                @keydown.enter="switchToCharacter(tabId)"
+                @auxclick.middle.prevent="handleCloseTab(tabId)"
+                @mousedown.middle.prevent
+                @keydown="handleTabKeydown($event, idx)"
               >
+                <span v-if="idx < 9" class="tab-index-badge" aria-hidden="true">{{ idx + 1 }}</span>
                 <span class="tab-name">
                   {{ translateCharacterName(characters.find((c) => c.id === tabId)?.name, locale) }}
                 </span>
@@ -2966,7 +3151,7 @@ onBeforeUnmount(() => {
                   :title="m.chat.draftBadgeTitle"
                 >✎</span>
                 <button
-                  v-if="openTabIds.length > 1"
+                  v-if="openTabIds.length > 1 && !isSessionTurnBusy(sessions[tabId])"
                   type="button"
                   class="tab-close-btn"
                   :aria-label="m.chat.closeTabAria"
@@ -2983,24 +3168,28 @@ onBeforeUnmount(() => {
               type="button"
               class="btn-character-drawer"
               :aria-expanded="characterDrawerOpen"
-              @click="characterDrawerOpen = !characterDrawerOpen"
+              @click="toggleCharacterSearchDrawer"
             >
               ＋ {{ m.chat.searchCharactersBtn }} ({{ characters.length }})
+              <kbd class="pill-kbd tab-drawer-kbd">Alt+K</kbd>
             </button>
             <div v-if="characterDrawerOpen" class="character-drawer-popover" role="dialog">
               <input
+                ref="drawerSearchInputRef"
                 v-model="characterSearchQuery"
                 type="search"
                 class="rpg-input drawer-search-input"
                 :placeholder="m.chat.searchCharactersPlaceholder"
+                @keydown="handleDrawerSearchKeydown"
+                @compositionend="handleCompositionEnd"
               />
               <ul v-if="filteredDrawerCharacters.length" class="drawer-character-list">
-                <li v-for="char in filteredDrawerCharacters" :key="char.id">
+                <li v-for="(char, idx) in filteredDrawerCharacters" :key="char.id">
                   <button
                     type="button"
                     class="drawer-character-item"
-                    :class="{ active: char.id === activeCharacterId }"
-                    @click="switchToCharacter(char.id)"
+                    :class="{ active: char.id === activeCharacterId, highlighted: idx === drawerActiveIdx }"
+                    @click="switchCharacterByKeyboard(char.id)"
                   >
                     <span class="drawer-char-name">{{ translateCharacterName(char.name, locale) }}</span>
                     <span class="drawer-char-meta">
@@ -3261,6 +3450,7 @@ onBeforeUnmount(() => {
               <button type="button" class="scene-drawer-close" :aria-label="m.modal.closeAria" @click="writingGuideOpen = false">✕</button>
             </div>
             <p class="writing-guide-intro">{{ m.chat.writingGuideIntro }}</p>
+            <p class="writing-guide-shortcuts-hint">{{ m.chat.tabShortcutsHint }}</p>
             <div class="writing-guide-cols">
               <div class="writing-guide-commands">
                 <h3 class="writing-guide-sub">{{ m.chat.writingGuideCommandsTitle }}</h3>
@@ -4447,8 +4637,8 @@ onBeforeUnmount(() => {
 .character-tab {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.32rem 0.65rem;
+  gap: 0.42rem;
+  padding: 0.32rem 0.62rem;
   border-radius: 999px;
   border: 1px solid rgba(214, 168, 86, 0.24);
   background: rgba(255, 255, 255, 0.03);
@@ -4461,10 +4651,33 @@ onBeforeUnmount(() => {
 }
 
 .character-tab.active {
+  gap: 0.5rem;
   border-color: var(--accent-gold);
   background: rgba(214, 168, 86, 0.18);
   color: #f9e8be;
   font-weight: 600;
+}
+
+.tab-index-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0.95rem;
+  height: 0.95rem;
+  padding: 0 0.2rem;
+  border-radius: 999px;
+  background: rgba(214, 168, 86, 0.12);
+  border: 1px solid rgba(214, 168, 86, 0.25);
+  font-size: 0.64rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  color: rgba(244, 217, 152, 0.78);
+}
+
+.character-tab.active .tab-index-badge {
+  background: rgba(214, 168, 86, 0.28);
+  border-color: rgba(244, 217, 152, 0.55);
+  color: #fff2ce;
 }
 
 .character-tab:hover:not(.active) {
@@ -4503,26 +4716,60 @@ onBeforeUnmount(() => {
 }
 
 .tab-close-btn {
-  border: none;
-  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-left: 0.2rem;
+  border-radius: 999px;
+  border: 1px solid rgba(214, 168, 86, 0.28);
+  background: rgba(255, 255, 255, 0.08);
   color: inherit;
-  opacity: 0.68;
-  font-size: 0.85rem;
+  font-size: 0.84rem;
   line-height: 1;
-  padding: 0 0.12rem;
+  padding: 0;
   cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.16s, background 0.16s, border-color 0.16s, color 0.16s;
 }
 
-.tab-close-btn:hover {
+.character-tab:not(.active) .tab-close-btn {
+  width: 0;
+  height: 0;
+  margin-left: 0;
+  border: 0;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.character-tab.active:hover .tab-close-btn,
+.character-tab.active:focus-within .tab-close-btn {
+  opacity: 0.9;
+  pointer-events: auto;
+}
+
+.character-tab.active .tab-close-btn:hover,
+.character-tab.active .tab-close-btn:focus-visible {
   opacity: 1;
+  background: rgba(226, 98, 98, 0.28);
+  border-color: rgba(242, 132, 132, 0.72);
+  color: #ffd4d4;
 }
 
-.character-drawer-anchor {
-  position: relative;
-  flex-shrink: 0;
+@media (hover: none) {
+  .character-tab.active .tab-close-btn {
+    opacity: 0.85;
+    pointer-events: auto;
+  }
 }
 
 .btn-character-drawer {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   padding: 0.3rem 0.7rem;
   border-radius: 999px;
   border: 1px solid rgba(214, 168, 86, 0.36);
@@ -4531,6 +4778,16 @@ onBeforeUnmount(() => {
   font-size: 0.76rem;
   cursor: pointer;
   white-space: nowrap;
+}
+
+.tab-drawer-kbd {
+  font-size: 0.64rem;
+  opacity: 0.8;
+}
+
+.character-drawer-anchor {
+  position: relative;
+  flex-shrink: 0;
 }
 
 .btn-character-drawer:hover {
@@ -4580,6 +4837,7 @@ onBeforeUnmount(() => {
 }
 
 .drawer-character-item.active,
+.drawer-character-item.highlighted,
 .drawer-character-item:hover {
   border-color: var(--accent-gold);
   background: rgba(214, 168, 86, 0.14);
@@ -5962,10 +6220,21 @@ onBeforeUnmount(() => {
 }
 
 .writing-guide-intro {
-  margin: 0 0 0.65rem;
+  margin: 0 0 0.45rem;
   font-size: 0.8rem;
   color: #e5d8bd;
   line-height: 1.5;
+}
+
+.writing-guide-shortcuts-hint {
+  margin: 0 0 0.65rem;
+  padding: 0.38rem 0.6rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(214, 168, 86, 0.25);
+  background: rgba(214, 168, 86, 0.08);
+  font-size: 0.76rem;
+  color: #f4dfb0;
+  line-height: 1.45;
 }
 
 .writing-guide-cols {

@@ -2290,4 +2290,147 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(headerAccount.text()).not.toContain('龍裔')
     expect(headerAccount.text()).not.toContain('70 歲')
   })
+
+  it('supports Alt+[/], Alt+Shift+1..9, and Alt+K keyboard character switching and protects busy tabs from close', async () => {
+    const chars = [
+      {
+        id: 'char-1',
+        user_sub: 'sub-test-1',
+        name: '旅人一號',
+        age: 21,
+        is_active: true,
+        starting_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+        current_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+        current_star_timestamp: 570240480,
+        visibility_profile: { race: '人類', body_type: '中等', gender: '女', appearance_template: '一般長相', appearance_notes: '', visible_equipment: [] },
+        identity_card: { names: [], origins: [], titles: [], skills: [], passives: [], items: [], backstory: '' },
+      },
+      {
+        id: 'char-2',
+        user_sub: 'sub-test-1',
+        name: '旅人二號',
+        age: 24,
+        is_active: false,
+        starting_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+        current_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+        current_star_timestamp: 570240480,
+        visibility_profile: { race: '精靈', body_type: '纖細', gender: '男', appearance_template: '一般長相', appearance_notes: '', visible_equipment: [] },
+        identity_card: { names: [], origins: [], titles: [], skills: [], passives: [], items: [], backstory: '' },
+      },
+      {
+        id: 'char-3',
+        user_sub: 'sub-test-1',
+        name: '旅人三號',
+        age: 30,
+        is_active: false,
+        starting_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+        current_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+        current_star_timestamp: 570240480,
+        visibility_profile: { race: '矮人', body_type: '壯碩', gender: '男', appearance_template: '一般長相', appearance_notes: '', visible_equipment: [] },
+        identity_card: { names: [], origins: [], titles: [], skills: [], passives: [], items: [], backstory: '' },
+      },
+    ]
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/v1/characters') && !url.includes('/activate')) {
+          return { ok: true, json: async () => ({ data: chars }) }
+        }
+        if (url.includes('/activate')) {
+          return { ok: true, json: async () => ({ ok: true }) }
+        }
+        if (url.includes('/messages')) {
+          return { ok: true, json: async () => ({ data: [], has_more: false, next_cursor: null }) }
+        }
+        return { ok: true, json: async () => ({ data: [] }) }
+      }),
+    )
+
+    const wrapper = mount(TavernLobbyView)
+    await flushPromises()
+
+    // Open char-2 via Alt+K quick search panel + ArrowDown + Enter
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', altKey: true }))
+    await nextTick()
+    expect(wrapper.find('.character-drawer-popover').exists()).toBe(true)
+
+    const searchInput = wrapper.find('.drawer-search-input')
+    await searchInput.setValue('旅人二號')
+    await nextTick()
+    await searchInput.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(wrapper.find('.character-drawer-popover').exists()).toBe(false)
+    expect(wrapper.findAll('.character-tab')).toHaveLength(2)
+    expect(wrapper.find('.character-tab.active').text()).toContain('旅人二號')
+
+    // Open char-3 via Alt+K + ArrowDown
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', code: 'KeyK', altKey: true }))
+    await nextTick()
+    const searchInput2 = wrapper.find('.drawer-search-input')
+    await searchInput2.trigger('keydown', { key: 'ArrowDown' })
+    await searchInput2.trigger('keydown', { key: 'ArrowDown' })
+    await searchInput2.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(wrapper.findAll('.character-tab')).toHaveLength(3)
+    expect(wrapper.find('.character-tab.active').text()).toContain('旅人三號')
+
+    // Number badges 1, 2, 3 are shown on open tabs
+    const badges = wrapper.findAll('.tab-index-badge').map((b) => b.text())
+    expect(badges).toEqual(['1', '2', '3'])
+
+    // Alt+[ (with macOS Option key output '“') cycles backward to char-2
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '“', code: 'BracketLeft', altKey: true }))
+    await flushPromises()
+    expect(wrapper.find('.character-tab.active').text()).toContain('旅人二號')
+
+    // Alt+] (with macOS Option key output '‘') cycles forward to char-3
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '‘', code: 'BracketRight', altKey: true }))
+    await flushPromises()
+    expect(wrapper.find('.character-tab.active').text()).toContain('旅人三號')
+
+    // Alt+Shift+1 jumps directly to tab 1 (char-1) without altering perspective
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '!', code: 'Digit1', altKey: true, shiftKey: true }))
+    await flushPromises()
+    expect(wrapper.find('.character-tab.active').text()).toContain('旅人一號')
+
+    // Emit scene.snapshot so char-1 composer is enabled
+    const ws = MockWebSocket.instances[0]!
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      character_id: 'char-1',
+      scene: { location: '港邊酒館', weather: '晴朗微風', time_of_day: '清晨', atmosphere: '平靜', star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 }, season: '冬' },
+      npcs: [],
+    })
+    await nextTick()
+
+    // Alt+2 (without Shift) inside textarea still switches composer perspective (Narrator), not tabs
+    const textarea = wrapper.find('#rpg-chat-input')
+    await textarea.trigger('keydown', { key: '2', code: 'Digit2', altKey: true })
+    await nextTick()
+    expect(wrapper.find('.perspective-pill.active').text()).toContain('故事旁白')
+    expect(wrapper.find('.character-tab.active').text()).toContain('旅人一號')
+
+    // Busy tab hides .tab-close-btn and ignores middle-click close
+    await textarea.setValue('打招呼')
+    await wrapper.find('form.composer').trigger('submit.prevent')
+    await nextTick()
+    expect(wrapper.findAll('.character-tab')[0]!.find('.tab-close-btn').exists()).toBe(false)
+    await wrapper.findAll('.character-tab')[0]!.trigger('auxclick', { button: 1 })
+    await nextTick()
+    expect(wrapper.findAll('.character-tab')).toHaveLength(3)
+
+    // Non-busy active tab (char-3) can be closed via middle-click or .tab-close-btn
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: '3', code: 'Digit3', altKey: true, shiftKey: true }))
+    await flushPromises()
+    expect(wrapper.find('.character-tab.active').text()).toContain('旅人三號')
+    expect(wrapper.findAll('.character-tab')[2]!.find('.tab-close-btn').exists()).toBe(true)
+    await wrapper.findAll('.character-tab')[2]!.find('.tab-close-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.character-tab')).toHaveLength(2)
+
+    wrapper.unmount()
+  })
 })
