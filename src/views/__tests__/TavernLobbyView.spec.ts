@@ -2433,4 +2433,70 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
 
     wrapper.unmount()
   })
+
+  it('highlights the writing guide (?) button for newcomers and persists dismissing the reminder', async () => {
+    const char = makeTestCharacter('char-guide-1', '無名旅人', '港邊酒館')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/v1/characters') && !url.includes('/npc-knowledge') && !url.includes('/activate')) {
+          return { ok: true, json: async () => ({ data: [char], active_character_id: 'char-guide-1' }) }
+        }
+        return { ok: true, json: async () => ({ data: [], calendars: [] }) }
+      }),
+    )
+
+    const wrapper = mount(TavernLobbyView, {
+      global: { stubs: { CharacterCardModal: true } },
+    })
+    await flushPromises()
+
+    const guideBtn = wrapper.find('.btn-writing-guide')
+    expect(guideBtn.exists()).toBe(true)
+    expect(guideBtn.classes()).toContain('is-highlighted')
+
+    // Opening the guide pauses the glow while reading, and closing without checking keeps the reminder
+    await guideBtn.trigger('click')
+    await nextTick()
+    expect(wrapper.find('.writing-guide-panel').exists()).toBe(true)
+    expect(guideBtn.classes()).not.toContain('is-highlighted')
+
+    await guideBtn.trigger('click')
+    await nextTick()
+    expect(wrapper.find('.writing-guide-panel').exists()).toBe(false)
+    expect(guideBtn.classes()).toContain('is-highlighted')
+
+    // Re-open and check "Don't remind me again" -> persists and turns off highlight permanently
+    await guideBtn.trigger('click')
+    await nextTick()
+    const checkbox = wrapper.find('#writing-guide-dismiss-checkbox')
+    expect(checkbox.exists()).toBe(true)
+    await checkbox.setValue(true)
+    await nextTick()
+    expect(localStorage.getItem('storing_writing_guide_dismissed')).toBe('1')
+
+    await guideBtn.trigger('click')
+    await nextTick()
+    expect(guideBtn.classes()).not.toContain('is-highlighted')
+    wrapper.unmount()
+
+    // Remounting preserves dismissed state from localStorage
+    const wrapper2 = mount(TavernLobbyView, {
+      global: { stubs: { CharacterCardModal: true } },
+    })
+    await flushPromises()
+    expect(wrapper2.find('.btn-writing-guide').classes()).not.toContain('is-highlighted')
+
+    // Unchecking restores the highlight
+    await wrapper2.find('.btn-writing-guide').trigger('click')
+    await nextTick()
+    await wrapper2.find('#writing-guide-dismiss-checkbox').setValue(false)
+    await nextTick()
+    expect(localStorage.getItem('storing_writing_guide_dismissed')).toBeNull()
+    await wrapper2.find('.btn-writing-guide').trigger('click')
+    await nextTick()
+    expect(wrapper2.find('.btn-writing-guide').classes()).toContain('is-highlighted')
+    wrapper2.unmount()
+  })
 })

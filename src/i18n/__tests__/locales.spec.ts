@@ -122,6 +122,7 @@ describe('11-locale dictionary and browser detection', () => {
       expect(tm.chat.closeTabAria).toBeTruthy()
       expect(tm.chat.draftBadgeTitle).toBeTruthy()
       expect(tm.chat.tabShortcutsHint).toBeTruthy()
+      expect(tm.chat.writingGuideDismissReminder).toBeTruthy()
       expect(tm.modal.createSubmitBtn).toBeTruthy()
 
       const combined = JSON.stringify(tm)
