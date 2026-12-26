@@ -205,24 +205,26 @@ export function useCharacters() {
   async function loadWorldMap(
     worldId = 'world_medieval',
     asOfStarTs?: number,
-    centerX?: number,
-    centerY?: number,
-    radiusChunks = 4,
+    locale?: string,
+    chunkX?: number,
+    chunkY?: number,
+    radiusChunks?: number,
   ): Promise<WorldMapLocation[]> {
     loadingWorldMap.value = true
     try {
       const params = new URLSearchParams()
       if (asOfStarTs !== undefined && asOfStarTs > 0) {
-        params.set('as_of', String(Math.floor(asOfStarTs)))
+        params.set('as_of_star_timestamp', String(Math.floor(asOfStarTs)))
       }
-      if (centerX !== undefined && Number.isFinite(centerX)) {
-        params.set('center_x', String(Math.round(centerX)))
+      if (locale && locale.trim()) {
+        params.set('locale', locale.trim())
       }
-      if (centerY !== undefined && Number.isFinite(centerY)) {
-        params.set('center_y', String(Math.round(centerY)))
-      }
-      if (radiusChunks > 0) {
-        params.set('radius_chunks', String(radiusChunks))
+      if (chunkX !== undefined && Number.isFinite(chunkX) && chunkY !== undefined && Number.isFinite(chunkY)) {
+        params.set('chunk_x', String(Math.floor(chunkX)))
+        params.set('chunk_y', String(Math.floor(chunkY)))
+        if (radiusChunks !== undefined && radiusChunks >= 0) {
+          params.set('radius_chunks', String(radiusChunks))
+        }
       }
       const query = params.toString()
       const suffix = `/v1/worlds/${encodeURIComponent(worldId)}/map${query ? `?${query}` : ''}`
@@ -234,10 +236,17 @@ export function useCharacters() {
             headers: { Accept: 'application/json' },
           })
           if (!res.ok) continue
-          const json = (await res.json()) as { data?: WorldMapLocation[] }
-          if (Array.isArray(json.data)) {
-            worldMapLocations.value = json.data
-            return json.data
+          const json = (await res.json()) as {
+            data?: WorldMapLocation[] | { locations?: WorldMapLocation[] }
+          }
+          const list = Array.isArray(json.data)
+            ? json.data
+            : Array.isArray(json.data?.locations)
+              ? json.data.locations
+              : null
+          if (list) {
+            worldMapLocations.value = list
+            return list
           }
         } catch {
           // try next backend
@@ -251,14 +260,18 @@ export function useCharacters() {
 
   async function estimateRemoteTravel(opts: {
     worldId?: string
+    roomId?: string
     characterId?: string
     fromX?: number
     fromY?: number
     fromZ?: number
     toLocationId?: string
+    toLocationName?: string
     toX?: number
     toY?: number
     toZ?: number
+    travelMode?: string
+    locale?: string
     sprint?: boolean
   }): Promise<TravelEstimateResponse | null> {
     const worldId = opts.worldId || 'world_medieval'
@@ -268,20 +281,36 @@ export function useCharacters() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({
+          room_id: opts.roomId ?? 'tavern-1',
           character_id: opts.characterId ?? '',
-          from_x: opts.fromX ?? 0,
-          from_y: opts.fromY ?? 0,
-          from_z: opts.fromZ ?? 0,
-          to_location_id: opts.toLocationId ?? '',
-          to_x: opts.toX ?? 0,
-          to_y: opts.toY ?? 0,
-          to_z: opts.toZ ?? 0,
-          sprint: Boolean(opts.sprint),
+          target_location_id: opts.toLocationId ?? '',
+          target_location: opts.toLocationName ?? '',
+          travel_mode: opts.travelMode ?? '',
+          locale: opts.locale ?? '',
         }),
       })
       if (!res.ok) return null
-      const json = (await res.json()) as { data?: TravelEstimateResponse }
-      return json.data ?? null
+      const json = (await res.json()) as {
+        data?: TravelEstimateResponse & {
+          travel_mode?: string
+          estimated_minutes?: number
+          estimated_duration_label?: string
+          overnight_camps?: number
+        }
+      }
+      const raw = json.data
+      if (!raw) return null
+      const mins = raw.travel_minutes ?? raw.estimated_minutes ?? 0
+      return {
+        distance_meters: raw.distance_meters ?? 0,
+        travel_minutes: mins,
+        effective_mode: raw.effective_mode ?? raw.travel_mode ?? 'walk',
+        mode_label: raw.mode_label,
+        duration_label: raw.duration_label ?? raw.estimated_duration_label,
+        needs_overnight_camp:
+          raw.needs_overnight_camp ?? (typeof raw.overnight_camps === 'number' && raw.overnight_camps > 0),
+        will_exhaust_sprint: raw.will_exhaust_sprint,
+      }
     } catch {
       return null
     }

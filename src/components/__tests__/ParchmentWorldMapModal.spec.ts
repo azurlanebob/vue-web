@@ -1,6 +1,7 @@
 import { mount } from '@vue/test-utils'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import ParchmentWorldMapModal from '@/components/ParchmentWorldMapModal.vue'
+import { useCharacters } from '@/composables/useCharacters'
 import type { WorldMapLocation } from '@/types/rpg'
 
 const SAMPLE_LOCATIONS: WorldMapLocation[] = [
@@ -144,6 +145,211 @@ describe('ParchmentWorldMapModal', () => {
     expect(emitted?.[0]?.[0]).toMatchObject({
       location: expect.objectContaining({ id: 'loc-forge-build' }),
       sceneDescription: '繞過腳手架從東側進入',
+    })
+  })
+
+  it('renders backend lifecycle_status locations and separates same-Z legacy coordinates from floor tabs', async () => {
+    const backendLocations: WorldMapLocation[] = [
+      {
+        id: 'loc-harbor-tavern',
+        name: '港邊酒館',
+        display_name: '港邊酒館',
+        subtitle: '1F 大廳',
+        display_subtitle: '1F 大廳',
+        map_icon: '🍺',
+        location_kind: 'indoor_floor',
+        lifecycle_status: 'built',
+        status: 'intact',
+        center_x: 0,
+        center_y: 0,
+        center_z: 0,
+        min_x: -10,
+        max_x: 10,
+        min_y: -10,
+        max_y: 10,
+        min_z: 0,
+        max_z: 4,
+      },
+      {
+        id: 'loc-legacy-gate',
+        name: '港邊酒館門口',
+        display_name: '港邊酒館門口',
+        map_icon: '📍',
+        location_kind: 'landmark',
+        lifecycle_status: 'natural',
+        status: 'intact',
+        center_x: 0,
+        center_y: 0,
+        center_z: 0,
+        min_x: -500,
+        max_x: 500,
+        min_y: -500,
+        max_y: 500,
+        min_z: -10,
+        max_z: 30,
+      },
+      {
+        id: 'loc-dark-forest-1',
+        name: '黑暗森林・幽暗林緣',
+        display_name: '黑暗森林・幽暗林緣',
+        subtitle: '外圍 1 區',
+        display_subtitle: '外圍 1 區',
+        map_icon: '🌲',
+        location_kind: 'outskirts',
+        lifecycle_status: 'natural',
+        status: 'intact',
+        center_x: 1700,
+        center_y: 500,
+        center_z: 0,
+        min_x: 1200,
+        max_x: 2200,
+        min_y: 0,
+        max_y: 1000,
+        min_z: -10,
+        max_z: 90,
+      },
+      {
+        id: 'loc-grassland',
+        name: '草原',
+        display_name: '草原',
+        map_icon: '🌿',
+        location_kind: 'landmark',
+        lifecycle_status: 'natural',
+        status: 'intact',
+        center_x: 2900,
+        center_y: 1700,
+        center_z: 0,
+        min_x: 2400,
+        max_x: 3400,
+        min_y: 1200,
+        max_y: 2200,
+        min_z: -10,
+        max_z: 50,
+      },
+      {
+        id: 'loc-future-keep',
+        name: '未來要塞',
+        lifecycle_status: 'not_built',
+        status: 'intact',
+        center_x: 4000,
+        center_y: 4000,
+        center_z: 0,
+        min_x: 3900,
+        max_x: 4100,
+        min_y: 3900,
+        max_y: 4100,
+        min_z: 0,
+        max_z: 20,
+      },
+    ]
+
+    const wrapper = mount(ParchmentWorldMapModal, {
+      props: {
+        open: true,
+        locale: 'zh-TW',
+        locations: backendLocations,
+        currentLocationId: 'loc-grassland',
+        currentLocationName: '草原',
+        currentX: 2900,
+        currentY: 1700,
+        currentZ: 0,
+      },
+      global: {
+        stubs: { Teleport: true },
+      },
+    })
+
+    expect(wrapper.text()).toContain('黑暗森林・幽暗林緣')
+    expect(wrapper.text()).toContain('草原')
+    expect(wrapper.text()).not.toContain('未來要塞')
+    // Same-Z legacy location at (0,0,0) must not merge with harbor tavern into fake multi-floor tabs
+    const tavernCluster = wrapper.find('[data-cluster-key="0:0"]')
+    await tavernCluster.trigger('click')
+    expect(wrapper.findAll('[role="tab"]').length).toBe(0)
+  })
+})
+
+describe('useCharacters world map & travel estimate contract', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('parses { data: { locations } } payload with as_of_star_timestamp and maps travel-estimate fields', async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/map')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            data: {
+              locations: [
+                {
+                  id: 'loc-dark-forest',
+                  name: '黑暗森林・幽暗林緣',
+                  display_name: '黑暗森林・幽暗林緣',
+                  subtitle: '外圍 1 區',
+                  lifecycle_status: 'natural',
+                  status: 'intact',
+                  map_icon: '🌲',
+                  center_x: 1700,
+                  center_y: 500,
+                  center_z: 0,
+                  min_x: 1200,
+                  max_x: 2200,
+                  min_y: 0,
+                  max_y: 1000,
+                  min_z: -10,
+                  max_z: 90,
+                },
+              ],
+            },
+          }),
+        })
+      }
+      if (url.includes('/travel-estimate')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            data: {
+              target_location_id: 'loc-dark-forest',
+              target_location_name: '黑暗森林・幽暗林緣',
+              distance_meters: 1772,
+              travel_mode: 'horse',
+              estimated_minutes: 6,
+              estimated_duration_label: '約 6 分鐘',
+              overnight_camps: 0,
+              requires_confirmation: true,
+            },
+          }),
+        })
+      }
+      return Promise.resolve({ ok: false, status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { loadWorldMap, worldMapLocations, estimateRemoteTravel } = useCharacters()
+    const locs = await loadWorldMap('world_medieval', 570841355, 'zh-TW')
+    expect(locs).toHaveLength(1)
+    expect(worldMapLocations.value[0]?.id).toBe('loc-dark-forest')
+    const mapUrl = String(fetchMock.mock.calls[0]?.[0] ?? '')
+    expect(mapUrl).toContain('as_of_star_timestamp=570841355')
+    expect(mapUrl).toContain('locale=zh-TW')
+    expect(mapUrl).not.toContain('as_of=')
+    expect(mapUrl).not.toContain('center_x=')
+
+    const est = await estimateRemoteTravel({
+      worldId: 'world_medieval',
+      roomId: 'tavern-1',
+      characterId: 'char-1',
+      toLocationId: 'loc-dark-forest',
+      toLocationName: '黑暗森林・幽暗林緣',
+      locale: 'zh-TW',
+    })
+    expect(est).toMatchObject({
+      distance_meters: 1772,
+      travel_minutes: 6,
+      effective_mode: 'horse',
+      duration_label: '約 6 分鐘',
+      needs_overnight_camp: false,
     })
   })
 })
