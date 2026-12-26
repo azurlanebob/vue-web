@@ -28,6 +28,15 @@ export interface WorldMapMessages {
   sceneDescLabel: string
   sceneDescPlaceholder: string
   customRouteLabel: string
+  zoomInAria: string
+  zoomOutAria: string
+  centerOnYouAria: string
+  fitWorldAria: string
+  clusterContainsHeading: string
+  clusterZoomHint: string
+  clusterZoomInBtn: string
+  harborRegionLabel: string
+  nearbyClusterSuffix: string
   modeLabels: Record<string, string>
 }
 
@@ -60,6 +69,15 @@ export const WORLD_MAP_MESSAGES: Record<SupportedLocale, WorldMapMessages> = {
     sceneDescLabel: 'Arrival Scene Description (Optional)',
     sceneDescPlaceholder: 'Optional: describe a multi-zone setting, layout, or landmarks on arrival…',
     customRouteLabel: 'Custom Destination',
+    zoomInAria: 'Zoom in map',
+    zoomOutAria: 'Zoom out map',
+    centerOnYouAria: 'Center on current location',
+    fitWorldAria: 'Show entire world',
+    clusterContainsHeading: 'Charted Areas in This Region',
+    clusterZoomHint: 'Choose a destination below to embark, or zoom in to view each landmark on the parchment.',
+    clusterZoomInBtn: 'Zoom Into Area',
+    harborRegionLabel: 'Harbor Quarter',
+    nearbyClusterSuffix: 'Vicinity',
     modeLabels: {
       walk: 'On Foot',
       run: 'Running',
@@ -98,6 +116,15 @@ export const WORLD_MAP_MESSAGES: Record<SupportedLocale, WorldMapMessages> = {
     sceneDescLabel: '抵達場景補充描述（選填）',
     sceneDescPlaceholder: '選填：描述想前往的複合場域、建物內部格局或周邊景致…',
     customRouteLabel: '自訂啟程地點',
+    zoomInAria: '放大輿圖',
+    zoomOutAria: '縮小輿圖',
+    centerOnYouAria: '回到旅人所在',
+    fitWorldAria: '全覽天地輿圖',
+    clusterContainsHeading: '此域包含之處',
+    clusterZoomHint: '可直接點選下方任一去處計算途程並啟程，或放大輿圖展開各個地標。',
+    clusterZoomInBtn: '放大展開此域',
+    harborRegionLabel: '港邊一帶',
+    nearbyClusterSuffix: '一帶',
     modeLabels: {
       walk: '徒步前行',
       run: '急步奔跑',
@@ -136,6 +163,15 @@ export const WORLD_MAP_MESSAGES: Record<SupportedLocale, WorldMapMessages> = {
     sceneDescLabel: '抵达场景补充描述（选填）',
     sceneDescPlaceholder: '选填：描述想前往的复合场域、建筑内部格局或周边景致…',
     customRouteLabel: '自订启程地点',
+    zoomInAria: '放大舆图',
+    zoomOutAria: '缩小舆图',
+    centerOnYouAria: '回到旅人所在',
+    fitWorldAria: '全览天地舆图',
+    clusterContainsHeading: '此域包含之处',
+    clusterZoomHint: '可直接点选下方任一去处计算途程并启程，或放大舆图展开各个地标。',
+    clusterZoomInBtn: '放大展开此域',
+    harborRegionLabel: '港边一带',
+    nearbyClusterSuffix: '一带',
     modeLabels: {
       walk: '徒步前行',
       run: '急步奔跑',
@@ -174,6 +210,15 @@ export const WORLD_MAP_MESSAGES: Record<SupportedLocale, WorldMapMessages> = {
     sceneDescLabel: '到着地の描写（任意）',
     sceneDescPlaceholder: '任意：向かう場所の構造や周囲の風景を書き添えられます…',
     customRouteLabel: '自由な目的地',
+    zoomInAria: '地図を拡大',
+    zoomOutAria: '地図を縮小',
+    centerOnYouAria: '現在地へ戻る',
+    fitWorldAria: '世界全体を見る',
+    clusterContainsHeading: 'この地域の各地点',
+    clusterZoomHint: '下から行き先を選んで旅立つか、拡大して各地標を確認できます。',
+    clusterZoomInBtn: 'この地域を拡大',
+    harborRegionLabel: '港町一帯',
+    nearbyClusterSuffix: '周辺',
     modeLabels: {
       walk: '徒歩',
       run: '駆け足',
@@ -212,6 +257,15 @@ export const WORLD_MAP_MESSAGES: Record<SupportedLocale, WorldMapMessages> = {
     sceneDescLabel: '도착 장소 묘사 (선택)',
     sceneDescPlaceholder: '선택: 도착할 공간의 구조나 주변 정경을 적어 보세요…',
     customRouteLabel: '직접 목적지 입력',
+    zoomInAria: '지도 확대',
+    zoomOutAria: '지도 축소',
+    centerOnYouAria: '현재 위치로 이동',
+    fitWorldAria: '전체 지도 보기',
+    clusterContainsHeading: '이 권역에 속한 장소',
+    clusterZoomHint: '아래에서 행선지를 고르거나 지도를 확대해 세부 지표를 살펴보세요.',
+    clusterZoomInBtn: '이 권역 확대하기',
+    harborRegionLabel: '항구 일대',
+    nearbyClusterSuffix: '일대',
     modeLabels: {
       walk: '도보',
       run: '달리기',
@@ -250,6 +304,15 @@ export const WORLD_MAP_MESSAGES: Record<SupportedLocale, WorldMapMessages> = {
     sceneDescLabel: 'Descripción del destino (Opcional)',
     sceneDescPlaceholder: 'Opcional: describe estancias o rasgos del lugar al llegar…',
     customRouteLabel: 'Destino personalizado',
+    zoomInAria: 'Acercar mapa',
+    zoomOutAria: 'Alejar mapa',
+    centerOnYouAria: 'Centrar en tu posición',
+    fitWorldAria: 'Ver todo el mundo',
+    clusterContainsHeading: 'Lugares en esta región',
+    clusterZoomHint: 'Elige un destino abajo o acerca el mapa para ver cada zona.',
+    clusterZoomInBtn: 'Acercar esta región',
+    harborRegionLabel: 'Barrio del Puerto',
+    nearbyClusterSuffix: 'y alrededores',
     modeLabels: {
       walk: 'A pie',
       run: 'A la carrera',
@@ -288,6 +351,15 @@ export const WORLD_MAP_MESSAGES: Record<SupportedLocale, WorldMapMessages> = {
     sceneDescLabel: 'Descrição do local (Opcional)',
     sceneDescPlaceholder: 'Opcional: descreva ambientes ou detalhes ao chegar…',
     customRouteLabel: 'Destino personalizado',
+    zoomInAria: 'Aproximar mapa',
+    zoomOutAria: 'Afastar mapa',
+    centerOnYouAria: 'Centralizar em você',
+    fitWorldAria: 'Ver o mundo inteiro',
+    clusterContainsHeading: 'Locais nesta região',
+    clusterZoomHint: 'Escolha um destino abaixo ou aproxime o mapa para ver cada setor.',
+    clusterZoomInBtn: 'Aproximar região',
+    harborRegionLabel: 'Região do Porto',
+    nearbyClusterSuffix: 'e arredores',
     modeLabels: {
       walk: 'A pé',
       run: 'Correndo',
@@ -326,6 +398,15 @@ export const WORLD_MAP_MESSAGES: Record<SupportedLocale, WorldMapMessages> = {
     sceneDescLabel: 'Description du lieu (Optionnel)',
     sceneDescPlaceholder: 'Optionnel : décrivez les abords ou les salles à l’arrivée…',
     customRouteLabel: 'Destination libre',
+    zoomInAria: 'Zoomer sur la carte',
+    zoomOutAria: 'Dézoomer sur la carte',
+    centerOnYouAria: 'Centrer sur votre position',
+    fitWorldAria: 'Voir le monde entier',
+    clusterContainsHeading: 'Lieux de cette contrée',
+    clusterZoomHint: 'Choisissez une destination ci-dessous ou zoomez pour révéler chaque secteur.',
+    clusterZoomInBtn: 'Zoomer sur la contrée',
+    harborRegionLabel: 'Quartier du Port',
+    nearbyClusterSuffix: 'et environs',
     modeLabels: {
       walk: 'À pied',
       run: 'À la course',
@@ -364,6 +445,15 @@ export const WORLD_MAP_MESSAGES: Record<SupportedLocale, WorldMapMessages> = {
     sceneDescLabel: 'Ortsbeschreibung (Optional)',
     sceneDescPlaceholder: 'Optional: beschreibt Räume oder Umgebung bei der Ankunft…',
     customRouteLabel: 'Eigenes Reiseziel',
+    zoomInAria: 'Karte vergrößern',
+    zoomOutAria: 'Karte verkleinern',
+    centerOnYouAria: 'Auf Standort zentrieren',
+    fitWorldAria: 'Gesamte Welt zeigen',
+    clusterContainsHeading: 'Orte in dieser Gegend',
+    clusterZoomHint: 'Wählt unten ein Ziel oder zoomt näher heran, um alle Bereiche zu sehen.',
+    clusterZoomInBtn: 'Gegend heranzoomen',
+    harborRegionLabel: 'Hafenviertel',
+    nearbyClusterSuffix: 'Umland',
     modeLabels: {
       walk: 'Zu Fuß',
       run: 'Laufend',
@@ -402,6 +492,15 @@ export const WORLD_MAP_MESSAGES: Record<SupportedLocale, WorldMapMessages> = {
     sceneDescLabel: 'Описание места прибытия (по желанию)',
     sceneDescPlaceholder: 'Необязательно: опишите устройство места или окрестности…',
     customRouteLabel: 'Своё направление',
+    zoomInAria: 'Приблизить карту',
+    zoomOutAria: 'Отдалить карту',
+    centerOnYouAria: 'Центрировать на вас',
+    fitWorldAria: 'Показать весь мир',
+    clusterContainsHeading: 'Места в этом крае',
+    clusterZoomHint: 'Выберите цель ниже или приблизьте карту, чтобы раскрыть области.',
+    clusterZoomInBtn: 'Приблизить область',
+    harborRegionLabel: 'Портовый край',
+    nearbyClusterSuffix: 'и окрестности',
     modeLabels: {
       walk: 'Пешком',
       run: 'Бегом',
@@ -440,6 +539,15 @@ export const WORLD_MAP_MESSAGES: Record<SupportedLocale, WorldMapMessages> = {
     sceneDescLabel: 'Gambaran Lokasi Tujuan (Opsional)',
     sceneDescPlaceholder: 'Opsional: ceritakan tata ruang atau suasana sekitar saat tiba…',
     customRouteLabel: 'Tujuan Kustom',
+    zoomInAria: 'Perbesar peta',
+    zoomOutAria: 'Perkecil peta',
+    centerOnYouAria: 'Pusatkan ke posisi Anda',
+    fitWorldAria: 'Lihat seluruh dunia',
+    clusterContainsHeading: 'Tempat di Wilayah Ini',
+    clusterZoomHint: 'Pilih tujuan di bawah untuk berangkat, atau perbesar peta untuk melihat tiap zona.',
+    clusterZoomInBtn: 'Perbesar Wilayah',
+    harborRegionLabel: 'Kawasan Pelabuhan',
+    nearbyClusterSuffix: 'Sekitar',
     modeLabels: {
       walk: 'Berjalan Kaki',
       run: 'Berlari',
