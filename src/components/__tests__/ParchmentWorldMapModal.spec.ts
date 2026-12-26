@@ -267,6 +267,120 @@ describe('ParchmentWorldMapModal', () => {
     await tavernCluster.trigger('click')
     expect(wrapper.findAll('[role="tab"]').length).toBe(0)
   })
+
+  it('supports zoom controls, parchment watermarks, and zoom-dependent region clustering (BOB-37)', async () => {
+    const worldLocations: WorldMapLocation[] = [
+      {
+        id: 'loc-tavern',
+        region_id: 'region-port',
+        name: '港邊酒館',
+        map_icon: '🍺',
+        location_kind: 'indoor_floor',
+        lifecycle_status: 'built',
+        center_x: 0,
+        center_y: 0,
+        center_z: 0,
+        min_x: -10,
+        max_x: 10,
+        min_y: -10,
+        max_y: 10,
+        min_z: 0,
+        max_z: 4,
+      },
+      {
+        id: 'loc-df-1',
+        region_id: 'region-dark-forest',
+        name: '黑暗森林・幽暗林緣',
+        subtitle: '外圍 1 區',
+        map_icon: '🌲',
+        location_kind: 'outskirts',
+        lifecycle_status: 'natural',
+        center_x: 1700,
+        center_y: 500,
+        center_z: 0,
+        min_x: 1200,
+        max_x: 2200,
+        min_y: 0,
+        max_y: 1000,
+        min_z: -10,
+        max_z: 90,
+      },
+      {
+        id: 'loc-df-2',
+        region_id: 'region-dark-forest',
+        name: '黑暗森林・林間小徑',
+        subtitle: '外圍 2 區',
+        map_icon: '🌲',
+        location_kind: 'outskirts',
+        lifecycle_status: 'natural',
+        center_x: 2900,
+        center_y: 1500,
+        center_z: 0,
+        min_x: 2400,
+        max_x: 3400,
+        min_y: 1000,
+        max_y: 2000,
+        min_z: -10,
+        max_z: 90,
+      },
+      {
+        id: 'loc-tower',
+        region_id: 'region-capital',
+        name: '王都魔法塔',
+        map_icon: '🗼',
+        location_kind: 'landmark',
+        lifecycle_status: 'built',
+        center_x: 45000,
+        center_y: 18000,
+        center_z: 0,
+        min_x: 44900,
+        max_x: 45100,
+        min_y: 17900,
+        max_y: 18100,
+        min_z: 0,
+        max_z: 80,
+      },
+    ]
+
+    const wrapper = mount(ParchmentWorldMapModal, {
+      props: {
+        open: true,
+        locale: 'zh-TW',
+        locations: worldLocations,
+        currentLocationId: 'loc-tavern',
+        currentLocationName: '港邊酒館',
+        currentX: 0,
+        currentY: 0,
+        currentZ: 0,
+      },
+      global: {
+        stubs: { Teleport: true },
+      },
+    })
+
+    // Parchment watermark layers exist
+    expect(wrapper.find('#parchmentPaperGrain').exists()).toBe(true)
+    expect(wrapper.find('#cartographicGrid').exists()).toBe(true)
+    expect(wrapper.find('.parchment-watermarks').exists()).toBe(true)
+
+    // Default local zoom keeps Dark Forest subzones individually expanded
+    expect(wrapper.text()).toContain('黑暗森林・幽暗林緣')
+    expect(wrapper.text()).toContain('黑暗森林・林間小徑')
+    expect(wrapper.findAll('[data-region-cluster-key]').length).toBe(0)
+
+    // Zoom out to fit entire world -> Dark Forest subzones collapse into a single "黑暗森林" cluster with badge 2
+    await wrapper.find('[data-zoom-action="fit"]').trigger('click')
+    const regionClusters = wrapper.findAll('[data-region-cluster-key]')
+    expect(regionClusters.length).toBeGreaterThanOrEqual(1)
+    const dfCluster = regionClusters.find((n) => n.text().includes('黑暗森林'))
+    expect(dfCluster).toBeTruthy()
+    expect(dfCluster!.text()).toContain('2')
+
+    // Clicking the Dark Forest cluster zooms in and unpacks back to subzones
+    await dfCluster!.trigger('click')
+    expect(wrapper.text()).toContain('黑暗森林・幽暗林緣')
+    expect(wrapper.text()).toContain('黑暗森林・林間小徑')
+  })
 })
 
 describe('useCharacters world map & travel estimate contract', () => {

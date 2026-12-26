@@ -3133,4 +3133,140 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
       vi.useRealTimers()
     }
   })
+
+  it('sends scene.update immediately upon confirming destination on world atlas without echoing stale star_time (BOB-37)', async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/v1/worlds/world_medieval/map')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            data: {
+              locations: [
+                {
+                  id: 'loc-harbor-tavern',
+                  region_id: 'region-port',
+                  name: '港邊酒館',
+                  display_name: '港邊酒館',
+                  map_icon: '🍺',
+                  lifecycle_status: 'built',
+                  center_x: 0,
+                  center_y: 0,
+                  center_z: 0,
+                  min_x: -10,
+                  max_x: 10,
+                  min_y: -10,
+                  max_y: 10,
+                  min_z: 0,
+                  max_z: 4,
+                },
+                {
+                  id: 'loc-royal-magic-tower',
+                  region_id: 'region-capital',
+                  name: '王都魔法塔',
+                  display_name: '王都魔法塔',
+                  map_icon: '🗼',
+                  lifecycle_status: 'built',
+                  center_x: 45000,
+                  center_y: 18000,
+                  center_z: 0,
+                  min_x: 44900,
+                  max_x: 45100,
+                  min_y: 17900,
+                  max_y: 18100,
+                  min_z: 0,
+                  max_z: 80,
+                },
+              ],
+            },
+          }),
+        })
+      }
+      if (url.includes('/travel-estimate')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            data: {
+              target_location_id: 'loc-royal-magic-tower',
+              target_location_name: '王都魔法塔',
+              distance_meters: 48466,
+              travel_mode: 'walk',
+              estimated_minutes: 1200,
+              estimated_duration_label: '約 20 小時',
+              overnight_camps: 1,
+              requires_confirmation: true,
+            },
+          }),
+        })
+      }
+      if (url.includes('/v1/characters')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                id: 'char-map-traveler',
+                user_sub: 'user-1',
+                world_id: 'world_medieval',
+                name: '旅人',
+                is_active: true,
+                visibility_profile: { race: '人類', body_type: '中等', gender: '女性', appearance_style: '一般長相' },
+                identity_card: { names: [], origins: [], titles: [], skills: [], passives: [], items: [], visible_equipment: [], backstory: '' },
+              },
+            ],
+            active_character_id: 'char-map-traveler',
+          }),
+        })
+      }
+      return Promise.resolve({ ok: true, json: async () => ({ data: [] }) })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = mount(StoryStageView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+          Teleport: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1]!
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      character_id: 'char-map-traveler',
+      scene: {
+        location_id: 'loc-harbor-tavern',
+        location: '港邊酒館',
+        pos_x: 0,
+        pos_y: 0,
+        pos_z: 0,
+        weather: '晴朗微風',
+        time_of_day: '早上',
+        atmosphere: '安靜',
+        star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+      },
+      npcs: [],
+    })
+    await flushPromises()
+
+    await wrapper.find('.btn-mini-compass').trigger('click')
+    await flushPromises()
+    await wrapper.find('[data-zoom-action="fit"]').trigger('click')
+    await wrapper.find('[data-cluster-key="45000:18000"]').trigger('click')
+    await flushPromises()
+
+    await wrapper.find('.parchment-reckoning-card .parchment-btn-confirm').trigger('click')
+    await flushPromises()
+
+    const sentSceneUpdates = ws.sent
+      .map((raw) => JSON.parse(raw) as { type: string; scene?: Record<string, unknown> })
+      .filter((msg) => msg.type === 'scene.update')
+    expect(sentSceneUpdates.length).toBe(1)
+    expect(sentSceneUpdates[0]?.scene?.location).toBe('王都魔法塔')
+    expect(sentSceneUpdates[0]?.scene?.location_id).toBe('loc-royal-magic-tower')
+    expect(sentSceneUpdates[0]?.scene?.star_time).toBeUndefined()
+    wrapper.unmount()
+  })
 })

@@ -553,8 +553,26 @@ function confirmMapMove(payload: { location: WorldMapLocation; sceneDescription?
   if (isTurnBusy.value) return
   worldMapOpen.value = false
   pendingMoveConfirm.value = null
+  const patch = activeSession.value.pendingScenePatch
   activeSession.value.pendingScenePatch = {
-    ...activeSession.value.pendingScenePatch,
+    ...patch,
+    locationId: undefined,
+    location: undefined,
+    locationDescription: undefined,
+  }
+  const partial: Partial<SceneSnapshot> = {
+    location_id: payload.location.id,
+    location: payload.location.name,
+    location_description: payload.sceneDescription || undefined,
+  }
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    sceneDrawerOpen.value = false
+    triggerSceneChange(partial)
+    return
+  }
+  activeSession.value.pendingScenePatch = {
+    ...patch,
+    locationId: payload.location.id,
     location: payload.location.name,
     locationDescription: payload.sceneDescription || undefined,
   }
@@ -562,11 +580,28 @@ function confirmMapMove(payload: { location: WorldMapLocation; sceneDescription?
 
 function confirmCustomMapMove(payload: { locationName: string; sceneDescription?: string }): void {
   if (isTurnBusy.value || !payload.locationName.trim()) return
+  const targetName = payload.locationName.trim()
   worldMapOpen.value = false
   pendingMoveConfirm.value = null
+  const patch = activeSession.value.pendingScenePatch
   activeSession.value.pendingScenePatch = {
-    ...activeSession.value.pendingScenePatch,
-    location: payload.locationName.trim(),
+    ...patch,
+    locationId: undefined,
+    location: undefined,
+    locationDescription: undefined,
+  }
+  const partial: Partial<SceneSnapshot> = {
+    location: targetName,
+    location_description: payload.sceneDescription || undefined,
+  }
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    sceneDrawerOpen.value = false
+    triggerSceneChange(partial)
+    return
+  }
+  activeSession.value.pendingScenePatch = {
+    ...patch,
+    location: targetName,
     locationDescription: payload.sceneDescription || undefined,
   }
 }
@@ -608,12 +643,29 @@ async function selectMoveDestinationWithCheck(locationName: string, sceneDescrip
 function approvePendingRemoteMove(): void {
   const pending = pendingMoveConfirm.value
   if (!pending || isTurnBusy.value) return
+  pendingMoveConfirm.value = null
+  const partial: Partial<SceneSnapshot> = {
+    location_id: pending.locationId,
+    location: pending.locationName,
+    location_description: pending.sceneDescription,
+  }
+  if (!activeSession.value.draftText.trim() && socket && socket.readyState === WebSocket.OPEN) {
+    activeSession.value.pendingScenePatch = {
+      ...activeSession.value.pendingScenePatch,
+      locationId: undefined,
+      location: undefined,
+      locationDescription: undefined,
+    }
+    sceneDrawerOpen.value = false
+    triggerSceneChange(partial)
+    return
+  }
   activeSession.value.pendingScenePatch = {
     ...activeSession.value.pendingScenePatch,
+    locationId: pending.locationId,
     location: pending.locationName,
     locationDescription: pending.sceneDescription,
   }
-  pendingMoveConfirm.value = null
 }
 
 const displayedLocationStatus = computed(() => {
@@ -2463,6 +2515,9 @@ function buildStagedScenePayload(session: CharacterChatSession): Partial<SceneSn
   }
   const baseStarTime = session.scene.star_time ?? activeStarTime.value
   const partial: Partial<SceneSnapshot> = {}
+  if (p.locationId) {
+    partial.location_id = p.locationId
+  }
   if (p.location) {
     partial.location = p.location
   }
@@ -2636,6 +2691,10 @@ function triggerSceneChange(partial: Partial<SceneSnapshot>): void {
   const nextScene: SceneSnapshot = {
     ...session.scene,
     ...partial,
+  }
+  if (partial.star_time === undefined) {
+    delete nextScene.star_time
+    delete nextScene.star_timestamp
   }
   if (partial.weather) {
     nextScene.atmosphere = partial.weather.includes('涼')
