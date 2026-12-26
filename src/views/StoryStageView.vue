@@ -6873,9 +6873,6 @@ onBeforeUnmount(() => {
   background: rgba(148, 163, 184, 0.18);
   color: #cbd5e1;
 }
-  opacity: 0.86;
-  border-style: dashed;
-}
 
 .npc-role-pill {
   font-size: 0.66rem;
