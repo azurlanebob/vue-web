@@ -381,6 +381,141 @@ describe('ParchmentWorldMapModal', () => {
     expect(wrapper.text()).toContain('黑暗森林・幽暗林緣')
     expect(wrapper.text()).toContain('黑暗森林・林間小徑')
   })
+
+  it('does not swallow node clicks via setPointerCapture on pointerdown and unpacks close harbor cluster with persistent member list (BOB-37)', async () => {
+    const harborLocations: WorldMapLocation[] = [
+      {
+        id: 'loc-harbor-tavern',
+        region_id: 'region-port',
+        name: '港邊酒館',
+        map_icon: '🍺',
+        location_kind: 'indoor_floor',
+        lifecycle_status: 'built',
+        center_x: 0,
+        center_y: 0,
+        center_z: 0,
+        min_x: -10,
+        max_x: 10,
+        min_y: -10,
+        max_y: 10,
+        min_z: 0,
+        max_z: 4,
+      },
+      {
+        id: 'loc-blacksmith-forge',
+        region_id: 'region-port',
+        name: '鐵匠鋪',
+        map_icon: '⚒️',
+        location_kind: 'landmark',
+        lifecycle_status: 'built',
+        center_x: 120,
+        center_y: -40,
+        center_z: 0,
+        min_x: 110,
+        max_x: 130,
+        min_y: -50,
+        max_y: -30,
+        min_z: 0,
+        max_z: 5,
+      },
+      {
+        id: 'loc-royal-magic-tower',
+        region_id: 'region-capital',
+        name: '王都魔法塔',
+        map_icon: '🗼',
+        location_kind: 'landmark',
+        lifecycle_status: 'built',
+        center_x: 45000,
+        center_y: 18000,
+        center_z: 0,
+        min_x: 44900,
+        max_x: 45100,
+        min_y: 17900,
+        max_y: 18100,
+        min_z: 0,
+        max_z: 80,
+      },
+    ]
+
+    const wrapper = mount(ParchmentWorldMapModal, {
+      props: {
+        open: true,
+        locale: 'zh-TW',
+        locations: harborLocations,
+        currentLocationId: 'loc-harbor-tavern',
+        currentLocationName: '港邊酒館',
+        currentX: 0,
+        currentY: 0,
+        currentZ: 0,
+      },
+      global: {
+        stubs: { Teleport: true },
+      },
+    })
+
+    const setCaptureSpy = vi.fn()
+    const releaseCaptureSpy = vi.fn()
+    const origSetCapture = SVGElement.prototype.setPointerCapture
+    const origReleaseCapture = SVGElement.prototype.releasePointerCapture
+    SVGElement.prototype.setPointerCapture = setCaptureSpy
+    SVGElement.prototype.releasePointerCapture = releaseCaptureSpy
+
+    try {
+      const dispatchPointer = (el: Element, type: string, init: { button?: number; pointerId?: number; clientX?: number; clientY?: number }) => {
+        const ev = new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          button: init.button ?? 0,
+          pointerId: init.pointerId ?? 1,
+          clientX: init.clientX ?? 0,
+          clientY: init.clientY ?? 0,
+        })
+        el.dispatchEvent(ev)
+      }
+
+      // Initial large-world zoom groups harbor tavern + forge into 港邊一帶 (2)
+      const harborCluster = wrapper.find('[data-region-cluster-key]')
+      expect(harborCluster.exists()).toBe(true)
+      expect(harborCluster.text()).toContain('港邊一帶')
+      expect(harborCluster.text()).toContain('2')
+
+      // Simulate real browser click sequence: pointerdown -> pointerup -> click (no drag)
+      dispatchPointer(harborCluster.element, 'pointerdown', { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+      await wrapper.vm.$nextTick()
+      expect(setCaptureSpy).not.toHaveBeenCalled()
+      dispatchPointer(harborCluster.element, 'pointerup', { button: 0, pointerId: 1, clientX: 100, clientY: 100 })
+      await harborCluster.trigger('click')
+
+      // Cluster must unpack BOTH on the map AND remain listed in the right-hand detail panel
+      expect(wrapper.findAll('[data-region-cluster-key]').length).toBe(0)
+      expect(wrapper.find('[data-cluster-key="0:0"]').exists()).toBe(true)
+      expect(wrapper.find('[data-cluster-key="120:-40"]').exists()).toBe(true)
+      expect(wrapper.find('.parchment-cluster-list').exists()).toBe(true)
+      expect(wrapper.find('.parchment-cluster-list').text()).toContain('港邊酒館')
+      expect(wrapper.find('.parchment-cluster-list').text()).toContain('鐵匠鋪')
+
+      // Panning > 5px acquires capture during drag and suppresses click, without blocking the next clean click
+      const activeSvgEl = wrapper.find('svg.parchment-svg').element
+      dispatchPointer(activeSvgEl, 'pointerdown', { button: 0, pointerId: 2, clientX: 200, clientY: 200 })
+      await wrapper.vm.$nextTick()
+      expect(wrapper.find('svg.parchment-svg').classes()).toContain('is-panning')
+      dispatchPointer(wrapper.find('svg.parchment-svg').element, 'pointermove', { button: 0, pointerId: 2, clientX: 240, clientY: 220 })
+      await wrapper.vm.$nextTick()
+      expect(setCaptureSpy).toHaveBeenCalledWith(2)
+      dispatchPointer(wrapper.find('svg.parchment-svg').element, 'pointerup', { button: 0, pointerId: 2, clientX: 240, clientY: 220 })
+      await wrapper.vm.$nextTick()
+      expect(releaseCaptureSpy).toHaveBeenCalledWith(2)
+
+      await new Promise((r) => setTimeout(r, 10))
+      await wrapper.find('[data-cluster-key="120:-40"]').trigger('click')
+      await Promise.resolve()
+      expect(wrapper.find('.parchment-reckoning-card.is-confirm-dialog').exists()).toBe(true)
+      expect(wrapper.find('.parchment-reckoning-card.is-confirm-dialog').text()).toContain('鐵匠鋪')
+    } finally {
+      SVGElement.prototype.setPointerCapture = origSetCapture
+      SVGElement.prototype.releasePointerCapture = origReleaseCapture
+    }
+  })
 })
 
 describe('useCharacters world map & travel estimate contract', () => {
