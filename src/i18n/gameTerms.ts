@@ -306,6 +306,7 @@ const BODY_TYPES: TermTable = {
 
 const APPEARANCE_LABELS: TermTable = {
   ordinary: { en: 'Ordinary Look (Default)', 'zh-TW': '一般長相（預設）', 'zh-CN': '一般长相（默认）', ja: '平凡な顔立ち（標準）', ko: '평범한 인상 (기본)', es: 'Aspecto Común', 'pt-BR': 'Aparência Comum', fr: 'Allure Ordinaire', de: 'Alltäglich (Standard)', ru: 'Обычный вид', id: 'Wajah Biasa (Bawaan)' },
+  stunning: { en: 'Striking Beauty', 'zh-TW': '出眾容貌', 'zh-CN': '出众容貌', ja: '際立つ美貌', ko: '빼어난 미모', es: 'Belleza Deslumbrante', 'pt-BR': 'Beleza Marcante', fr: 'Beauté Saisissante', de: 'Betörende Schönheit', ru: 'Редкая красота', id: 'Pesona Memukau' },
   travel_worn: { en: 'Weathered Traveler', 'zh-TW': '風塵旅裝', 'zh-CN': '风尘旅装', ja: '旅塵を纏う旅装', ko: '바람 묻은 여행복', es: 'Atuendo de Viajero', 'pt-BR': 'Traje de Viagem', fr: 'Tenue de Voyage', de: 'Reisekleidung', ru: 'Походный вид', id: 'Busana Pengelana' },
   noble_refined: { en: 'Refined & Radiant', 'zh-TW': '講究微光', 'zh-CN': '讲究微光', ja: '端正な気品', ko: '정갈한 귀품', es: 'Porte Refinado', 'pt-BR': 'Porte Refinado', fr: 'Allure Raffinée', de: 'Edle Erscheinung', ru: 'Изысканный облик', id: 'Anggun Terawat' },
   mysterious_hooded: { en: 'Dark Hooded Cloak', 'zh-TW': '深色兜帽', 'zh-CN': '深色兜帽', ja: '深色のフード', ko: '어두운 두건 망토', es: 'Capucha Oscura', 'pt-BR': 'Capuz Sombrio', fr: 'Capuche Sombre', de: 'Dunkle Kapuze', ru: 'Тёмный капюшон', id: 'Jubah Berkerudung' },
@@ -314,6 +315,7 @@ const APPEARANCE_LABELS: TermTable = {
 
 const APPEARANCE_NOTES: TermTable = {
   ordinary: { en: 'Ordinary appearance', 'zh-TW': '一般長相', 'zh-CN': '一般长相', ja: '平凡な外見', ko: '평범한 외모', es: 'Apariencia común', 'pt-BR': 'Aparência comum', fr: 'Apparence ordinaire', de: 'Unauffälliges Aussehen', ru: 'Обычная внешность', id: 'Penampilan biasa' },
+  stunning: { en: 'Unforgettable beauty with serene, captivating grace', 'zh-TW': '出眾容貌，清冽絕美令人過目難忘', 'zh-CN': '出众容貌，清冽绝美令人过目难忘', ja: '記憶に刻まれる清冽で際立つ美貌', ko: '쉽게 잊히지 않는 맑고 빼어난 미모', es: 'Belleza inolvidable de serena e imponente elegancia', 'pt-BR': 'Beleza inesquecível de graça serena e cativante', fr: 'Beauté inoubliable à la grâce sereine et saisissante', de: 'Unvergessliche Schönheit von ruhiger, fesselnder Anmut', ru: 'Незабываемая красота с ясной, пленительной грацией', id: 'Ketampanan atau kecantikan menawan yang sulit dilupakan' },
   travel_worn: { en: 'Dusty travel cloak with a calm gaze', 'zh-TW': '風塵僕僕的旅裝，神色平靜', 'zh-CN': '风尘仆仆的旅装，神色平静', ja: '旅塵にまみれた旅装と落ち着いた眼差し', ko: '먼지 묻은 여행복과 차분한 눈빛', es: 'Ropas de viaje polvorientas y mirada serena', 'pt-BR': 'Roupas de viagem empoeiradas e olhar calmo', fr: 'Tenue de voyage poussiéreuse et regard serein', de: 'Staubige Reisekleidung und ruhiger Blick', ru: 'Пыльный дорожный плащ и спокойный взгляд', id: 'Pakaian perjalanan berdebu dengan tatapan tenang' },
   noble_refined: { en: 'Neatly tailored attire with a subtle dignified poise', 'zh-TW': '衣著整潔考究、舉止帶著微光般的貴氣', 'zh-CN': '衣着整洁考究、举止带着微光般的贵气', ja: '整った装いとほのかな気品ある立ち居振る舞い', ko: '단정한 복장과 은은한 기품', es: 'Atuendo cuidado y porte sutilmente noble', 'pt-BR': 'Traje elegante e postura sutilmente nobre', fr: 'Tenue soignée et maintien empreint de noblesse', de: 'Gepflegte Kleidung und würdevolle Haltung', ru: 'Опрятный наряд и благородная осанка', id: 'Busana rapi dengan pembawaan berwibawa' },
   mysterious_hooded: { en: 'Cloaked in a dark hood, quiet and hard to read', 'zh-TW': '身披深色兜帽斗篷，神態低調難測', 'zh-CN': '身披深色兜帽斗篷，神态低调难测', ja: '深いフードを纏い、控えめで捉えどころがない', ko: '어두운 두건 망토를 걸친 조용하고 속을 알 수 없는 인상', es: 'Cubierto por una capucha oscura, discreto e inescrutable', 'pt-BR': 'Coberto por um capuz escuro, discreto e enigmático', fr: 'Drapé d’une cape sombre, discret et impénétrable', de: 'In einen dunklen Kapuzenmantel gehüllt, schwer zu lesen', ru: 'В тёмном плаще с капюшоном, сдержанный и загадочный', id: 'Berbalut jubah gelap, tenang dan sulit ditebak' },
@@ -996,4 +998,132 @@ export function translateSceneObjectName(
 
 export function translateCardField(field: string, locale: SupportedLocale): string {
   return lookup(CARD_FIELDS, field, locale)
+}
+
+const IMPRESSION_HEADINGS: LocaleDict = {
+  en: 'First-Glance Bearing',
+  'zh-TW': '旁人眼中的第一印象',
+  'zh-CN': '旁人眼中的第一印象',
+  ja: '周囲に与える第一印象',
+  ko: '타인이 느끼는 첫인상',
+  es: 'Primera Impresión',
+  'pt-BR': 'Primeira Impressão',
+  fr: 'Première Impression',
+  de: 'Erster Eindruck',
+  ru: 'Первое впечатление',
+  id: 'Kesan Pertama',
+}
+
+const NARRATIVE_IMPRESSION_LABELS: TermTable = {
+  striking: {
+    en: 'Captivating features that linger in memory',
+    'zh-TW': '姿容出眾，令往來目光不由自主駐足',
+    'zh-CN': '姿容出众，令往来目光不由自主驻足',
+    ja: '行き交う人々の視線を惹く際立った容姿',
+    ko: '오가는 시선을 자연스레 붙드는 빼어난 풍모',
+    es: 'Rasgos llamativos que atraen las miradas',
+    'pt-BR': 'Traços marcantes que atraem olhares',
+    fr: 'Traits saisissants qui retiennent les regards',
+    de: 'Anziehende Erscheinung, die Blicke auf sich zieht',
+    ru: 'Запоминающийся облик, притягивающий взгляды',
+    id: 'Paras memikat yang mudah menarik perhatian',
+  },
+  graceful: {
+    en: 'Poised and pleasant presence',
+    'zh-TW': '眉目清雅，舉手投足舒展從容',
+    'zh-CN': '眉目清雅，举手投足舒展从容',
+    ja: '端正で落ち着いた品のある雰囲気',
+    ko: '단정하고 차분한 호감을 주는 인상',
+    es: 'Porte elegante y presencia agradable',
+    'pt-BR': 'Postura elegante e presença agradável',
+    fr: 'Maintien gracieux et présence agréable',
+    de: 'Anmutiges und angenehmes Auftreten',
+    ru: 'Изящная осанка и приятный вид',
+    id: 'Pembawaan anggun dan menyenangkan',
+  },
+  dusty: {
+    en: 'Dust-stained from long roads',
+    'zh-TW': '衣衫染塵，透著長途跋涉的風霜',
+    'zh-CN': '衣衫染尘，透着长途跋涉的风霜',
+    ja: '長旅の埃を纏った控えめな佇まい',
+    ko: '긴 여정의 먼지가 배어 있는 소박한 차림',
+    es: 'Cubierto del polvo de largos caminos',
+    'pt-BR': 'Marcado pela poeira de longas estradas',
+    fr: 'Marqué par la poussière des longs chemins',
+    de: 'Gezeichnet vom Staub langer Reisen',
+    ru: 'Дорожная пыль и следы долгого пути',
+    id: 'Berdebu akibat perjalanan panjang',
+  },
+  commanding: {
+    en: 'Quietly commanding air that makes others pause',
+    'zh-TW': '氣度沉凝威嚴，旁人說話不覺放緩半拍',
+    'zh-CN': '气度沉凝威严，旁人说话不觉放缓半拍',
+    ja: '周囲を自然と静まらせる落ち着いた威厳',
+    ko: '주변을 저절로 숙연하게 만드는 묵직한 위엄',
+    es: 'Aire imponente que inspira respeto al instante',
+    'pt-BR': 'Ar imponente que inspira respeito imediato',
+    fr: 'Assurance imposante qui force le respect',
+    de: 'Bestimmte Ausstrahlung, die Respekt einflößt',
+    ru: 'Сдержанная властность, заставляющая прислушаться',
+    id: 'Pembawaan berwibawa yang membuat orang segan',
+  },
+  dignified: {
+    en: 'Steady and composed bearing',
+    'zh-TW': '神色自若、行事自有章法',
+    'zh-CN': '神色自若、行事自有章法',
+    ja: '揺るぎなく落ち着いた身のこなし',
+    ko: '흔들림 없이 차분한 태도',
+    es: 'Actitud serena y segura de sí',
+    'pt-BR': 'Postura serena e firme',
+    fr: 'Maintien digne et posé',
+    de: 'Ruhige und würdevolle Haltung',
+    ru: 'Спокойная и уверенная выправка',
+    id: 'Sikap tenang dan bermartabat',
+  },
+  menacing: {
+    en: 'Armed edge that makes strangers keep a cautious step',
+    'zh-TW': '身形與隨身利器帶著鋒芒，令陌生人不自覺退半步',
+    'zh-CN': '身形与随身利器带着锋芒，令陌生人不自觉退半步',
+    ja: '武器と体格が放つ鋭さに周囲が思わず距離を取る気配',
+    ko: '무장과 체격에서 뿜어져 나오는 날 선 긴장감',
+    es: 'Presencia marcial que invita a guardar distancia',
+    'pt-BR': 'Presença armada que faz desconhecidos manterem distância',
+    fr: 'Port martial qui incite les inconnus à la prudence',
+    de: 'Wehrhafte Ausstrahlung, die Fremde Abstand halten lässt',
+    ru: 'Грозная выправка, заставляющая держаться настороже',
+    id: 'Aura bersenjata yang membuat orang asing menjaga jarak',
+  },
+  formidable: {
+    en: 'Capable build clearly accustomed to hardship',
+    'zh-TW': '身姿結實俐落，一看便非尋常手無寸鐵之人',
+    'zh-CN': '身姿结实利落，一看便非寻常手无寸铁之人',
+    ja: '鍛えられた身のこなしで油断ならない気配',
+    ko: '단련된 몸놀림에서 엿보이는 만만치 않은 기색',
+    es: 'Complexión firme habituada a los peligros del camino',
+    'pt-BR': 'Porte firme habituado aos perigos da estrada',
+    fr: 'Carrure aguerrie aux épreuves de la route',
+    de: 'Wehrhafte Statur, geübt im Umgang mit Gefahren',
+    ru: 'Крепкое сложение, выдающее закалку',
+    id: 'Perawakan tangguh yang terbiasa menghadapi bahaya',
+  },
+}
+
+export function translateImpressionHeading(locale: SupportedLocale): string {
+  return IMPRESSION_HEADINGS[locale] ?? IMPRESSION_HEADINGS.en
+}
+
+export function translateNarrativeImpressions(
+  imp: { demeanor_note?: string; bearing_note?: string; martial_note?: string } | null | undefined,
+  locale: SupportedLocale,
+): string[] {
+  if (!imp) return []
+  const keys = [imp.demeanor_note, imp.bearing_note, imp.martial_note]
+  const out: string[] = []
+  for (const raw of keys) {
+    const k = (raw || '').trim()
+    if (!k) continue
+    const label = NARRATIVE_IMPRESSION_LABELS[k]?.[locale]
+    if (label) out.push(label)
+  }
+  return out
 }

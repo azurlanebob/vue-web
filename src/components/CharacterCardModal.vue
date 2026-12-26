@@ -10,7 +10,9 @@ import {
   translateCreationPeriod,
   translateEquipment,
   translateGender,
+  translateImpressionHeading,
   translateLocationDisplay,
+  translateNarrativeImpressions,
   translateOrigin,
   translateRaceInfo,
   translateSeason,
@@ -1051,6 +1053,22 @@ onBeforeUnmount(() => {
           <div class="field-group">
             <span class="meta-label">{{ tm.appearanceTitle }}</span>
             <p class="readonly-text">{{ viewAppearanceText }}</p>
+            <div
+              v-if="translateNarrativeImpressions(character.narrative_impressions, locale).length"
+              class="impression-strip"
+              :aria-label="translateImpressionHeading(locale)"
+            >
+              <span class="meta-label">{{ translateImpressionHeading(locale) }}</span>
+              <div class="mini-tags">
+                <span
+                  v-for="(note, idx) in translateNarrativeImpressions(character.narrative_impressions, locale)"
+                  :key="`ro-imp-${idx}`"
+                  class="mini-tag is-impression"
+                >
+                  {{ note }}
+                </span>
+              </div>
+            </div>
           </div>
 
           <div class="field-group">

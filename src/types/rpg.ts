@@ -56,8 +56,18 @@ export interface WorldRaceConfig {
   label: string
   playable?: boolean
   entity_kind?: string
+  size_tier?: string
+  base_allure?: number
+  base_presence?: number
+  base_threat?: number
   translations?: Record<string, string>
   public_description?: string
+}
+
+export interface NarrativeImpressions {
+  demeanor_note?: string
+  bearing_note?: string
+  martial_note?: string
 }
 
 export interface WorldPublicConfig {
@@ -70,6 +80,9 @@ export interface WorldPublicConfig {
 
 export interface AdvancedCreationPreviewItem {
   name: string
+  category?: string
+  is_heirloom?: boolean
+  base_value_copper?: number
   was_downgraded: boolean
 }
 
@@ -223,6 +236,7 @@ export interface PlayerCharacter {
   visual_seed?: number
   appearance_seed_prompt?: string | null
   visibility_profile: VisibilityProfile
+  narrative_impressions?: NarrativeImpressions | null
   identity_card: IdentityCard
   wallets?: WalletBalance[]
   inventories?: InventoryItem[]
@@ -565,6 +579,7 @@ export interface AppearanceTemplateOption {
 
 export const APPEARANCE_TEMPLATES: AppearanceTemplateOption[] = [
   { key: 'ordinary', label: '一般長相（預設）', notes: '一般長相' },
+  { key: 'stunning', label: '出眾容貌', notes: '出眾容貌，清冽絕美令人過目難忘' },
   { key: 'travel_worn', label: '風塵旅裝', notes: '風塵僕僕的旅裝，神色平靜' },
   { key: 'noble_refined', label: '講究微光', notes: '衣著整潔考究、舉止帶著微光般的貴氣' },
   { key: 'mysterious_hooded', label: '深色兜帽', notes: '身披深色兜帽斗篷，神態低調難測' },

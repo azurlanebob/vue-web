@@ -537,4 +537,65 @@ describe('CharacterCardModal', () => {
     expect(wrapper.emitted('resolve-suspected')).toBeUndefined()
     expect(wrapper.find('.suspected-error-banner').text()).toContain('無法更新這筆待確認紀錄')
   })
+
+  it('supports stunning appearance template and renders zero-jargon narrative impressions in view mode', async () => {
+    const createWrapper = mount(CharacterCardModal, {
+      props: {
+        open: true,
+        mode: 'create',
+        character: null,
+        saving: false,
+      },
+    })
+    const tplOptions = createWrapper.findAll('#char-appearance-tpl option')
+    expect(tplOptions.some((o) => (o.element as HTMLOptionElement).value === 'stunning' && o.text().includes('出眾容貌'))).toBe(true)
+
+    const character: PlayerCharacter = {
+      id: 'char-bob44-imp',
+      user_sub: 'sub-bob44',
+      name: '無名旅人',
+      is_active: true,
+      age: 22,
+      birth_star_year: 1078,
+      starting_star_time: { year: 1100, month: 1, day: 1, hour: 12, minute: 0 },
+      current_star_time: { year: 1100, month: 1, day: 1, hour: 12, minute: 0 },
+      visibility_profile: {
+        race: '精靈',
+        gender: '女性',
+        body_type: '纖細',
+        appearance_template: 'stunning',
+        appearance_notes: '出眾容貌，清冽絕美令人過目難忘',
+        visible_equipment: [],
+      },
+      narrative_impressions: {
+        demeanor_note: 'striking',
+        bearing_note: 'commanding',
+        martial_note: 'menacing',
+      },
+      identity_card: {
+        names: [],
+        origins: [{ value: '旅人', status: 'confirmed' }],
+        titles: [],
+        skills: [],
+        passives: [],
+        items: [],
+        backstory: '',
+      },
+      card_history: [],
+    }
+
+    const viewWrapper = mount(CharacterCardModal, {
+      props: {
+        open: true,
+        mode: 'view',
+        character,
+        saving: false,
+      },
+    })
+    const strip = viewWrapper.find('.impression-strip')
+    expect(strip.exists()).toBe(true)
+    const stripText = strip.text()
+    expect(stripText).toContain('姿容出眾')
+    expect(stripText).not.toMatch(/\d+%?|allure|presence|threat|charm/i)
+  })
 })
