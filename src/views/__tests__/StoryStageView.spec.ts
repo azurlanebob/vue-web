@@ -2902,4 +2902,185 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
 
     wrapper.unmount()
   })
+
+  it('scopes card update toast per character and auto-dismisses after 6s without pausing on switch (BOB-45)', async () => {
+    vi.useFakeTimers()
+    try {
+      const viaChar = {
+        ...makeTestCharacter('char-via', '維亞', '港邊酒館'),
+        is_active: true,
+        identity_card: {
+          names: [],
+          origins: [],
+          titles: [{ value: '支亞', status: 'confirmed' as const }],
+          skills: [],
+          passives: [],
+          items: [],
+          backstory: '',
+        },
+      }
+      const megChar = {
+        ...makeTestCharacter('char-meg', 'meg', '港邊酒館'),
+        is_active: false,
+      }
+
+      let currentVia = structuredClone(viaChar)
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input)
+          if (url.includes('/suspected-entries/resolve') && init?.method === 'POST') {
+            currentVia = {
+              ...currentVia,
+              identity_card: {
+                ...currentVia.identity_card,
+                titles: [],
+              },
+            }
+            return { ok: true, json: async () => ({ data: currentVia }) }
+          }
+          if (url.includes('/v1/characters/char-meg/activate') && init?.method === 'POST') {
+            return { ok: true, json: async () => ({ data: { ...megChar, is_active: true } }) }
+          }
+          if (url.includes('/v1/characters/char-via/activate') && init?.method === 'POST') {
+            return { ok: true, json: async () => ({ data: { ...currentVia, is_active: true } }) }
+          }
+          if (url.includes('/v1/characters') && !url.includes('/npc-knowledge') && !url.includes('/activate')) {
+            return { ok: true, json: async () => ({ data: [currentVia, megChar], active_character_id: currentVia.id }) }
+          }
+          return { ok: true, json: async () => ({ data: [], calendars: [] }) }
+        }),
+      )
+
+      const wrapper = mount(StoryStageView, {
+        global: { stubs: { CharacterCardModal: true } },
+      })
+      await flushPromises()
+
+      // Delete title "支亞" on 維亞
+      const zhiyaBtn = wrapper.findAll('.mini-tag.is-removable.is-interactive').find((b) => b.text().includes('支亞'))
+      expect(zhiyaBtn).toBeTruthy()
+      await zhiyaBtn!.trigger('click')
+      await wrapper.find('.btn-quick-delete').trigger('click')
+      await wrapper.find('.btn-quick-confirm-delete').trigger('click')
+      await flushPromises()
+
+      expect(wrapper.find('.card-toast').exists()).toBe(true)
+      expect(wrapper.find('.card-toast').text()).toContain('已永久移除誤判「支亞」')
+
+      // Switch to meg -> toast must disappear immediately
+      const charSelect = wrapper.find('#character-select')
+      await charSelect.setValue('char-meg')
+      await flushPromises()
+      expect(wrapper.find('.card-toast').exists()).toBe(false)
+
+      // Advance 3s while on meg -> timer keeps running in background; switching back to 維亞 still shows it
+      vi.advanceTimersByTime(3000)
+      await charSelect.setValue('char-via')
+      await flushPromises()
+      expect(wrapper.find('.card-toast').exists()).toBe(true)
+
+      // Advance remaining 3s -> auto-dismisses at 6s total
+      vi.advanceTimersByTime(3000)
+      await nextTick()
+      expect(wrapper.find('.card-toast').exists()).toBe(false)
+
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('does not leak in-flight suspected resolve toast or error onto newly switched character (BOB-45)', async () => {
+    vi.useFakeTimers()
+    try {
+      const viaChar = {
+        ...makeTestCharacter('char-via-race', '維亞', '港邊酒館'),
+        is_active: true,
+        identity_card: {
+          names: [],
+          origins: [],
+          titles: [{ value: '支亞', status: 'confirmed' as const }],
+          skills: [],
+          passives: [],
+          items: [],
+          backstory: '',
+        },
+      }
+      const megChar = {
+        ...makeTestCharacter('char-meg-race', 'meg', '港邊酒館'),
+        is_active: false,
+      }
+
+      let resolvePost!: (val: unknown) => void
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockImplementation((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input)
+          if (url.includes('/suspected-entries/resolve') && init?.method === 'POST') {
+            return new Promise((resolve) => {
+              resolvePost = resolve
+            })
+          }
+          if (url.includes('/v1/characters/char-meg-race/activate') && init?.method === 'POST') {
+            return Promise.resolve({ ok: true, json: async () => ({ data: { ...megChar, is_active: true } }) })
+          }
+          if (url.includes('/v1/characters/char-via-race/activate') && init?.method === 'POST') {
+            return Promise.resolve({ ok: true, json: async () => ({ data: { ...viaChar, is_active: true } }) })
+          }
+          if (url.includes('/v1/characters') && !url.includes('/npc-knowledge') && !url.includes('/activate')) {
+            return Promise.resolve({
+              ok: true,
+              json: async () => ({ data: [viaChar, megChar], active_character_id: viaChar.id }),
+            })
+          }
+          return Promise.resolve({ ok: true, json: async () => ({ data: [], calendars: [] }) })
+        }),
+      )
+
+      const wrapper = mount(StoryStageView, {
+        global: { stubs: { CharacterCardModal: true } },
+      })
+      await flushPromises()
+
+      const zhiyaBtn = wrapper.findAll('.mini-tag.is-removable.is-interactive').find((b) => b.text().includes('支亞'))
+      await zhiyaBtn!.trigger('click')
+      await wrapper.find('.btn-quick-delete').trigger('click')
+      await wrapper.find('.btn-quick-confirm-delete').trigger('click')
+      await nextTick()
+
+      // Switch to meg while resolve request is still in-flight
+      const charSelect = wrapper.find('#character-select')
+      await charSelect.setValue('char-meg-race')
+      await flushPromises()
+
+      resolvePost({
+        ok: true,
+        json: async () => ({
+          data: {
+            ...viaChar,
+            identity_card: { ...viaChar.identity_card, titles: [] },
+          },
+        }),
+      })
+      await flushPromises()
+
+      // Toast must NOT appear on meg
+      expect(wrapper.find('.card-toast').exists()).toBe(false)
+
+      // Switching back to 維亞 within 6s reveals 維亞's own toast, then auto-clears after 6s
+      await charSelect.setValue('char-via-race')
+      await flushPromises()
+      expect(wrapper.find('.card-toast').exists()).toBe(true)
+      expect(wrapper.find('.card-toast').text()).toContain('已永久移除誤判「支亞」')
+
+      vi.advanceTimersByTime(6000)
+      await nextTick()
+      expect(wrapper.find('.card-toast').exists()).toBe(false)
+
+      wrapper.unmount()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })

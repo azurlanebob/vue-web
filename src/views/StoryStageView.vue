@@ -413,8 +413,13 @@ let reconnectTimer: number | null = null
 
 const cardModalOpen = ref(false)
 const cardModalMode = ref<'view' | 'create'>('view')
-const cardUpdateNotice = ref<string | null>(null)
-let noticeTimer: number | null = null
+const cardNoticeByCharId = ref<Record<string, string | null>>({})
+const cardNoticeTimers: Record<string, number> = {}
+const cardUpdateNotice = computed(() => {
+  const charId = activeCharacterId.value
+  if (!charId) return null
+  return cardNoticeByCharId.value[charId] ?? null
+})
 
 const activeStarTime = computed<StarTime>(() =>
   normalizeStarTime(scene.value.star_time ?? activeCharacter.value?.current_star_time ?? DEFAULT_STAR_TIME),
@@ -574,13 +579,15 @@ async function handleResolveSuspected(payload: {
   try {
     const ok = await resolveSuspectedEntry(char.id, payload.section, payload.value, payload.action)
     if (!ok) return
-    activeSuspectedQuickItem.value = null
-    confirmDeleteQuick.value = false
+    if (activeCharacterId.value === char.id) {
+      activeSuspectedQuickItem.value = null
+      confirmDeleteQuick.value = false
+    }
     const tpl =
       payload.action === 'keep'
         ? m.value.sidebar.suspectedKeptToast
         : m.value.sidebar.suspectedDeletedToast
-    cardUpdateNotice.value = tpl.replace('{val}', payload.value)
+    showCardNoticeFor(char.id, tpl.replace('{val}', payload.value))
   } finally {
     pendingQuickAction.value = null
   }
@@ -737,17 +744,27 @@ async function handleCreateCard(payload: {
       syncCharacterToSocket(created.id)
     }
     void ensureInitialHistoryLoaded(created.id)
-    showCardNotice(m.value.sidebar.newTravelerCreatedNotice)
+    showCardNoticeFor(created.id, m.value.sidebar.newTravelerCreatedNotice)
   }
 }
 
-function showCardNotice(message: string): void {
-  cardUpdateNotice.value = message
-  if (noticeTimer !== null) {
-    window.clearTimeout(noticeTimer)
+function showCardNoticeFor(charId: string, message: string): void {
+  if (!charId) return
+  cardNoticeByCharId.value = {
+    ...cardNoticeByCharId.value,
+    [charId]: message,
   }
-  noticeTimer = window.setTimeout(() => {
-    cardUpdateNotice.value = null
+  if (cardNoticeTimers[charId] !== undefined) {
+    window.clearTimeout(cardNoticeTimers[charId])
+  }
+  cardNoticeTimers[charId] = window.setTimeout(() => {
+    if (cardNoticeByCharId.value[charId] !== undefined) {
+      cardNoticeByCharId.value = {
+        ...cardNoticeByCharId.value,
+        [charId]: null,
+      }
+    }
+    delete cardNoticeTimers[charId]
   }, 6000)
 }
 
@@ -1782,16 +1799,16 @@ function handleWsEvent(evt: WSEventPayload): void {
 
     case 'character.card.updated': {
       const notice = applyCharacterCardUpdated(evt)
-      if (notice && targetCharId === activeSessionKey.value) {
-        showCardNotice(notice)
+      if (notice && targetCharId && targetCharId !== DEFAULT_SESSION_KEY) {
+        showCardNoticeFor(targetCharId, notice)
       }
       break
     }
 
     case 'assets_updated': {
       const notice = applyAssetsUpdated(evt)
-      if (notice && targetCharId === activeSessionKey.value) {
-        showCardNotice(notice)
+      if (notice && targetCharId && targetCharId !== DEFAULT_SESSION_KEY) {
+        showCardNoticeFor(targetCharId, notice)
       }
       break
     }
@@ -2747,7 +2764,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handleGlobalKeydown)
   if (reconnectTimer !== null) window.clearTimeout(reconnectTimer)
-  if (noticeTimer !== null) window.clearTimeout(noticeTimer)
+  for (const t of Object.values(cardNoticeTimers)) window.clearTimeout(t)
   for (const t of Object.values(chapterTimers)) window.clearTimeout(t)
   for (const t of Object.values(turnLongTimers)) window.clearTimeout(t)
   for (const t of Object.values(turnFailsafeTimers)) window.clearTimeout(t)

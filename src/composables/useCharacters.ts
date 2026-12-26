@@ -607,7 +607,9 @@ export function useCharacters() {
         message?: string
       }
       if (!res.ok || !json.data) {
-        characterError.value = json.message || storyMessages.value.sidebar.suspectedResolveError
+        if (activeCharacterId.value === characterId) {
+          characterError.value = json.message || storyMessages.value.sidebar.suspectedResolveError
+        }
         return false
       }
       const updated = normalizePlayerCharacter(json.data)
@@ -618,7 +620,9 @@ export function useCharacters() {
       }
       return true
     } catch {
-      characterError.value = storyMessages.value.sidebar.suspectedResolveError
+      if (activeCharacterId.value === characterId) {
+        characterError.value = storyMessages.value.sidebar.suspectedResolveError
+      }
       return false
     } finally {
       resolvingSuspected.value = false
