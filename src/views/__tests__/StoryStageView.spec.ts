@@ -670,6 +670,18 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.findAll('.npc-card')[0]!.find('img.npc-avatar').attributes('src')).toBe(
       'https://cdn.azurlane.uk/npcs/npc-knight/t2_shield.png',
     )
+
+    // Clicking historical T1 NPC chat bubble opens single-portrait Lightbox showing <= T2 latest (t2_shield.png), no selector strip (BOB-46)
+    await wrapper.findAll('.msg-row.is-npc .msg-avatar-btn')[0]!.trigger('click')
+    await nextTick()
+    expect(wrapper.find('.portrait-lightbox-backdrop').exists()).toBe(true)
+    expect(wrapper.find('.portrait-lightbox-img').attributes('src')).toBe(
+      'https://cdn.azurlane.uk/npcs/npc-knight/t2_shield.png',
+    )
+    expect(wrapper.find('.portrait-lightbox-timeline').exists()).toBe(false)
+    expect(wrapper.findAll('.portrait-timeline-thumb')).toHaveLength(0)
+    await wrapper.find('.portrait-lightbox-close').trigger('click')
+    await nextTick()
   })
 
   it('renders 0-NPC narrator_only, no_reply, action_only, and interrupt beats without jargon or stuck speaker state', async () => {
@@ -1983,6 +1995,7 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     await flushPromises()
 
     const ws = MockWebSocket.instances[0]!
+    const t0 = 570240100
     const t1 = 570240480
     const tSync = 570240570
 
@@ -2014,12 +2027,20 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
           avatar_url: 'https://cdn.azurlane.uk/characters/char-peer-solo/cloak.png',
           avatars: [
             {
+              id: '01P0',
+              actor_type: 'character',
+              actor_id: 'char-peer-solo',
+              effective_star_timestamp: t0,
+              image_url: 'https://cdn.azurlane.uk/characters/char-peer-solo/tunic.png',
+              trigger_reason: 'initial_spawn',
+            },
+            {
               id: '01P1',
               actor_type: 'character',
               actor_id: 'char-peer-solo',
               effective_star_timestamp: t1,
               image_url: 'https://cdn.azurlane.uk/characters/char-peer-solo/cloak.png',
-              trigger_reason: 'initial_spawn',
+              trigger_reason: 'equipment_changed',
             },
             {
               id: '01PFUT',
@@ -2078,7 +2099,8 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.find('.portrait-lightbox-img').attributes('src')).toBe(
       'https://cdn.azurlane.uk/characters/char-peer-solo/cloak.png',
     )
-    // Future peer timeline entry (> t1) must NOT appear in Lightbox timeline
+    // Lightbox always renders a single <= T portrait with NO timeline selector strip (BOB-46)
+    expect(wrapper.find('.portrait-lightbox-timeline').exists()).toBe(false)
     expect(wrapper.findAll('.portrait-timeline-thumb')).toHaveLength(0)
     await wrapper.find('.portrait-lightbox-close').trigger('click')
 
@@ -2136,6 +2158,19 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
       type: 'message.created',
       room_id: 'tavern-1',
       character_id: 'char-default-1',
+      message_id: '01PEERMSG0',
+      sender_type: 'user',
+      sender_id: 'char:char-peer-solo',
+      sender_name: '銀紋斗篷的精靈',
+      sender_avatar_url: 'https://cdn.azurlane.uk/characters/char-peer-solo/tunic.png',
+      star_timestamp: t0,
+      content: '方才在鎮口見過一次。',
+      created_at: '2026-12-25T09:50:00Z',
+    })
+    ws.emitServerEvent({
+      type: 'message.created',
+      room_id: 'tavern-1',
+      character_id: 'char-default-1',
       message_id: '01PEERMSG1',
       sender_type: 'user',
       sender_id: 'char:char-peer-solo',
@@ -2147,11 +2182,26 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     })
     await nextTick()
 
-    expect(wrapper.find('.msg-row.is-peer-traveler').exists()).toBe(true)
-    expect(wrapper.find('.msg-row.is-peer-traveler .peer-bubble').text()).toContain('這張桌子還有人坐嗎？')
-    expect(wrapper.find('.msg-row.is-peer-traveler img.msg-avatar').attributes('src')).toBe(
+    const peerRows = wrapper.findAll('.msg-row.is-peer-traveler')
+    expect(peerRows).toHaveLength(2)
+    expect(peerRows[0]!.find('img.msg-avatar').attributes('src')).toBe(
+      'https://cdn.azurlane.uk/characters/char-peer-solo/tunic.png',
+    )
+    expect(peerRows[1]!.find('.peer-bubble').text()).toContain('這張桌子還有人坐嗎？')
+    expect(peerRows[1]!.find('img.msg-avatar').attributes('src')).toBe(
       'https://cdn.azurlane.uk/characters/char-peer-solo/cloak.png',
     )
+
+    // Clicking historical t0 peer bubble opens Lightbox showing <= T latest (cloak.png), no timeline selector (BOB-46)
+    await peerRows[0]!.find('.msg-avatar-btn').trigger('click')
+    await nextTick()
+    expect(wrapper.find('.portrait-lightbox-backdrop').exists()).toBe(true)
+    expect(wrapper.find('.portrait-lightbox-img').attributes('src')).toBe(
+      'https://cdn.azurlane.uk/characters/char-peer-solo/cloak.png',
+    )
+    expect(wrapper.find('.portrait-lightbox-timeline').exists()).toBe(false)
+    await wrapper.find('.portrait-lightbox-close').trigger('click')
+    await nextTick()
 
     // Leave circle without consent gate
     await wrapper.find('.circle-status-banner .btn-traveler-action.is-leave').trigger('click')

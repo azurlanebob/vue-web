@@ -1028,31 +1028,6 @@ function getCharacterAvatarForSession(
   return usableAvatarUrl(fallback)
 }
 
-function buildCharacterPortraitTimeline(
-  characterId: string,
-  fallbackUrl: string,
-): { id: string; image_url: string; label: string }[] {
-  const ownChar = characters.value.find((c) => c.id === characterId)
-  const traveler = activeSession.value.travelers.find((t) => t.character_id === characterId)
-  const rawTimeline =
-    activeSession.value.characterAvatarTimelineById[characterId] ?? ownChar?.avatars ?? traveler?.avatars ?? []
-  const capTs = activeStarTimestamp.value
-  const visible = rawTimeline
-    .filter((item) => {
-      if (!item?.image_url || !usableAvatarUrl(item.image_url)) return false
-      if (capTs > 0 && item.effective_star_timestamp > capTs) return false
-      return true
-    })
-    .sort((a, b) => a.effective_star_timestamp - b.effective_star_timestamp || a.id.localeCompare(b.id))
-    .map((item) => ({
-      id: item.id,
-      image_url: item.image_url,
-      label: item.effective_star_time ? formatStarTimeShort(item.effective_star_time, locale.value) : '',
-    }))
-  if (visible.length > 0) return visible
-  return fallbackUrl ? [{ id: 'current', image_url: fallbackUrl, label: '' }] : []
-}
-
 function travelerDisplayName(t: CoLocatedTraveler): string {
   const raw = t.known_name?.trim() || t.display_label?.trim() || ''
   if (!raw || raw === '無名旅人') {
@@ -1084,7 +1059,6 @@ function openOwnCharacterPortraitLightbox(): void {
     race: raceName,
     bio,
     selectedUrl: url,
-    timeline: buildCharacterPortraitTimeline(char.id, url),
   }
 }
 
@@ -1098,7 +1072,6 @@ function openTravelerPortraitLightbox(t: CoLocatedTraveler): void {
     race: raceName,
     bio: t.appearance_summary || '',
     selectedUrl: url,
-    timeline: buildCharacterPortraitTimeline(t.character_id, url),
   }
 }
 
@@ -1114,6 +1087,7 @@ function openCharacterPortraitFromChat(payload: {
     openOwnCharacterPortraitLightbox()
     return
   }
+  const latestUrl = getCharacterAvatarForSession(activeSession.value, payload.characterId) ?? usable
   const traveler = activeSession.value.travelers.find((t) => t.character_id === payload.characterId)
   if (traveler) {
     inspectedPortrait.value = {
@@ -1121,8 +1095,7 @@ function openCharacterPortraitFromChat(payload: {
       name: travelerDisplayName(traveler),
       race: translateRaceInfo(traveler.race || '人類', locale.value, worldRaces.value).name,
       bio: traveler.appearance_summary || '',
-      selectedUrl: usable,
-      timeline: buildCharacterPortraitTimeline(traveler.character_id, usable),
+      selectedUrl: latestUrl,
     }
     return
   }
@@ -1131,8 +1104,7 @@ function openCharacterPortraitFromChat(payload: {
     name: payload.displayName,
     race: '',
     bio: '',
-    selectedUrl: usable,
-    timeline: buildCharacterPortraitTimeline(payload.characterId, usable),
+    selectedUrl: latestUrl,
   }
 }
 
@@ -1219,32 +1191,9 @@ interface InspectedNpcPortrait {
   race: string
   bio: string
   selectedUrl: string
-  timeline: { id: string; image_url: string; label: string }[]
 }
 
 const inspectedPortrait = ref<InspectedNpcPortrait | null>(null)
-
-function buildVisiblePortraitTimeline(npcId: string, fallbackUrl: string): { id: string; image_url: string; label: string }[] {
-  const matchedNpc = activeNpcs.value.find((n) => n.id === npcId)
-  const rawTimeline = activeSession.value.npcAvatarTimelineById[npcId] ?? matchedNpc?.avatars ?? []
-  const capTs = activeStarTimestamp.value
-  const visible = rawTimeline
-    .filter((item) => {
-      if (!item?.image_url || !usableAvatarUrl(item.image_url)) return false
-      if (capTs > 0 && item.effective_star_timestamp > capTs) return false
-      return true
-    })
-    .sort((a, b) => a.effective_star_timestamp - b.effective_star_timestamp)
-    .map((item) => ({
-      id: item.id,
-      image_url: item.image_url,
-      label: item.effective_star_time
-        ? formatStarTimeShort(item.effective_star_time, locale.value)
-        : '',
-    }))
-  if (visible.length > 0) return visible
-  return fallbackUrl ? [{ id: 'current', image_url: fallbackUrl, label: '' }] : []
-}
 
 function openNpcPortraitLightbox(npc: NpcProfile): void {
   const url = getNpcSidebarAvatar(npc)
@@ -1256,7 +1205,6 @@ function openNpcPortraitLightbox(npc: NpcProfile): void {
     race: loc.race,
     bio: loc.bio,
     selectedUrl: url,
-    timeline: buildVisiblePortraitTimeline(npc.id, url),
   }
 }
 
@@ -1264,14 +1212,15 @@ function openNpcPortraitFromChat(payload: { npcId: string; imageUrl: string; dis
   const usable = usableAvatarUrl(payload.imageUrl)
   if (!usable) return
   const matched = activeNpcs.value.find((n) => n.id === payload.npcId)
+  const latestUrl =
+    (matched ? getNpcSidebarAvatar(matched) : getNpcAvatarForSession(activeSession.value, payload.npcId)) ?? usable
   const loc = matched ? localizedNpc(matched) : null
   inspectedPortrait.value = {
     npcId: payload.npcId,
     name: loc?.name || payload.displayName,
     race: loc?.race || '',
     bio: loc?.bio || '',
-    selectedUrl: usable,
-    timeline: buildVisiblePortraitTimeline(payload.npcId, usable),
+    selectedUrl: latestUrl,
   }
 }
 
@@ -4306,20 +4255,6 @@ onBeforeUnmount(() => {
             <span v-if="inspectedPortrait.race" class="portrait-lightbox-race">{{ inspectedPortrait.race }}</span>
           </div>
           <p v-if="inspectedPortrait.bio" class="portrait-lightbox-bio">{{ inspectedPortrait.bio }}</p>
-          <div v-if="inspectedPortrait.timeline.length > 1" class="portrait-lightbox-timeline">
-            <button
-              v-for="entry in inspectedPortrait.timeline"
-              :key="entry.id"
-              type="button"
-              class="portrait-timeline-thumb"
-              :class="{ active: entry.image_url === inspectedPortrait.selectedUrl }"
-              :title="entry.label || inspectedPortrait.name"
-              @click="inspectedPortrait.selectedUrl = entry.image_url"
-            >
-              <img :src="entry.image_url" :alt="entry.label || inspectedPortrait.name" />
-              <span v-if="entry.label" class="portrait-timeline-label">{{ entry.label }}</span>
-            </button>
-          </div>
         </div>
       </div>
     </div>
@@ -5298,46 +5233,6 @@ onBeforeUnmount(() => {
   font-size: 0.84rem;
   line-height: 1.5;
   color: rgba(236, 224, 200, 0.85);
-}
-
-.portrait-lightbox-timeline {
-  display: flex;
-  gap: 0.5rem;
-  margin-top: 0.35rem;
-  overflow-x: auto;
-  padding-bottom: 0.15rem;
-}
-
-.portrait-timeline-thumb {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.2rem;
-  padding: 0.2rem;
-  border-radius: 0.55rem;
-  border: 1px solid rgba(214, 168, 86, 0.25);
-  background: rgba(20, 16, 28, 0.75);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.portrait-timeline-thumb.active {
-  border-color: var(--accent-gold);
-  box-shadow: 0 0 0 1px rgba(214, 168, 86, 0.55);
-}
-
-.portrait-timeline-thumb img {
-  width: 2.8rem;
-  height: 2.8rem;
-  border-radius: 0.4rem;
-  object-fit: cover;
-  object-position: center 14%;
-}
-
-.portrait-timeline-label {
-  font-size: 0.66rem;
-  color: var(--text-muted);
-  white-space: nowrap;
 }
 
 .npc-info {
