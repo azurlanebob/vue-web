@@ -9,6 +9,7 @@ import {
 } from '@/i18n/locales'
 import { STORY_MESSAGES } from '@/i18n/storyMessages'
 import { STORYBOOK_MESSAGES } from '@/i18n/storybookMessages'
+import { WORLD_MAP_MESSAGES } from '@/i18n/worldMapMessages'
 import { translateAppearanceLabel, translateNarrativeImpressions, translateNpcInfo, translateRaceInfo } from '@/i18n/gameTerms'
 import { DEFAULT_CALENDARS, formatLocalCalendarYear, formatStarYear } from '@/utils/starCalendar'
 
@@ -133,6 +134,13 @@ describe('11-locale dictionary and browser detection', () => {
       const combined = JSON.stringify(tm)
       expect(combined).not.toMatch(/offset|append-only|scene\.update|WebSocket|WSS|JSON|HTTP|\bEnum\b|VITE_|鎖定創角|Ollama|VRAM|Redis|go-chat|Laravel Swoole|cache_hit|熱點歷史引擎/i)
       expect(tm.header.signOut).not.toMatch(/公會|公会|ギルド|길드|guild|gremio|guilda|guilde|gilde|гильд|serikat/i)
+
+      const mapMsg = WORLD_MAP_MESSAGES[locale]
+      expect(mapMsg.compassTitle).toBeTruthy()
+      expect(mapMsg.atlasTitle).toBeTruthy()
+      expect(mapMsg.confirmMoveBtn).toBeTruthy()
+      const mapCombined = JSON.stringify(mapMsg)
+      expect(mapCombined).not.toMatch(/雷達|radar|X\/Y\/Z|AABB|\bchunk\b|offset|JSON|HTTP|WebSocket/i)
 
       const preStar = formatStarYear(-400, locale)
       const preOrion = formatLocalCalendarYear(900, orion, locale)

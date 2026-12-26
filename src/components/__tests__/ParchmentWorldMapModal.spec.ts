@@ -1,0 +1,149 @@
+import { mount } from '@vue/test-utils'
+import { describe, expect, it, vi } from 'vitest'
+import ParchmentWorldMapModal from '@/components/ParchmentWorldMapModal.vue'
+import type { WorldMapLocation } from '@/types/rpg'
+
+const SAMPLE_LOCATIONS: WorldMapLocation[] = [
+  {
+    id: 'loc-tavern-1f',
+    name: '港邊酒館',
+    subtitle: '1F 大廳',
+    map_icon: '🍺',
+    location_kind: 'landmark',
+    building_size: 'medium',
+    building_state: 'intact',
+    tenancy: {
+      business_type: 'tavern',
+      name: '海風酒館',
+      map_icon: '🍺',
+    },
+    center_x: 0,
+    center_y: 0,
+    center_z: 0,
+    min_x: -60,
+    max_x: 60,
+    min_y: -60,
+    max_y: 60,
+    min_z: 0,
+    max_z: 4,
+  },
+  {
+    id: 'loc-tavern-2f',
+    name: '港邊酒館二樓',
+    subtitle: '2F 客房走廊',
+    map_icon: '🛏️',
+    location_kind: 'indoor_floor',
+    building_size: 'small',
+    building_state: 'intact',
+    center_x: 0,
+    center_y: 0,
+    center_z: 4,
+    min_x: -10,
+    max_x: 10,
+    min_y: -10,
+    max_y: 10,
+    min_z: 4,
+    max_z: 8,
+  },
+  {
+    id: 'loc-forge-build',
+    name: '北門鐵匠鋪',
+    subtitle: '爐火鍛坊',
+    map_icon: '⚒️',
+    location_kind: 'landmark',
+    building_size: 'small',
+    building_state: 'under_construction',
+    center_x: 420,
+    center_y: 360,
+    center_z: 0,
+    min_x: 360,
+    max_x: 480,
+    min_y: 300,
+    max_y: 420,
+    min_z: 0,
+    max_z: 6,
+  },
+  {
+    id: 'loc-future-farm',
+    name: '未來農莊',
+    building_state: 'absent',
+    center_x: 900,
+    center_y: 900,
+    center_z: 0,
+    min_x: 800,
+    max_x: 1000,
+    min_y: 800,
+    max_y: 1000,
+    min_z: 0,
+    max_z: 4,
+  },
+]
+
+describe('ParchmentWorldMapModal', () => {
+  it('filters absent future buildings, shows construction badge & floor tabs, estimates travel, and emits confirmMove', async () => {
+    const estimateFn = vi.fn().mockResolvedValue({
+      distance_meters: 553,
+      travel_minutes: 7,
+      effective_mode: 'walk',
+      duration_label: '約 7 分鐘',
+    })
+
+    const wrapper = mount(ParchmentWorldMapModal, {
+      props: {
+        open: true,
+        locale: 'zh-TW',
+        locations: SAMPLE_LOCATIONS,
+        currentLocationId: 'loc-tavern-1f',
+        currentLocationName: '港邊酒館',
+        currentX: 0,
+        currentY: 0,
+        currentZ: 0,
+        estimateFn,
+      },
+      global: {
+        stubs: { Teleport: true },
+      },
+    })
+
+    // Absent future building must never appear
+    expect(wrapper.text()).not.toContain('未來農莊')
+    // Zero-jargon verification
+    expect(wrapper.text()).not.toMatch(/雷達|radar|X\/Y\/Z|AABB|chunk/i)
+    // Tenancy era name and under-construction icon appear
+    expect(wrapper.text()).toContain('海風酒館')
+    expect(wrapper.text()).toContain('🚧')
+
+    // Click the overlapping 1F/2F cluster to reveal floor tabs
+    const tavernCluster = wrapper.find('[data-cluster-key="0:0"]')
+    expect(tavernCluster.exists()).toBe(true)
+    await tavernCluster.trigger('click')
+
+    const floorTabs = wrapper.findAll('[role="tab"]')
+    expect(floorTabs.length).toBe(2)
+    expect(floorTabs[0]?.text()).toContain('1F')
+    expect(floorTabs[1]?.text()).toContain('2F')
+
+    // Click remote under-construction building
+    const forgeCluster = wrapper.find('[data-cluster-key="420:360"]')
+    await forgeCluster.trigger('click')
+    await Promise.resolve()
+    await Promise.resolve()
+
+    expect(estimateFn).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('北門鐵匠鋪')
+    expect(wrapper.text()).toContain('興建中')
+    expect(wrapper.text()).toContain('約 7 分鐘')
+    expect(wrapper.text()).toContain('徒步前行')
+
+    // Add optional arrival scene description and confirm
+    await wrapper.find('.parchment-reckoning-card textarea').setValue('繞過腳手架從東側進入')
+    await wrapper.find('.parchment-reckoning-card .parchment-btn-confirm').trigger('click')
+
+    const emitted = wrapper.emitted('confirmMove')
+    expect(emitted).toBeTruthy()
+    expect(emitted?.[0]?.[0]).toMatchObject({
+      location: expect.objectContaining({ id: 'loc-forge-build' }),
+      sceneDescription: '繞過腳手架從東側進入',
+    })
+  })
+})

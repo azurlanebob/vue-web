@@ -213,8 +213,75 @@ export interface WorldLocationOption {
   world_id?: string
   name: string
   canonical_name?: string
+  subtitle?: string | null
+  subtitle_translations?: Record<string, string>
   translations?: Record<string, string>
+  location_kind?: string
+  building_size?: string | null
+  map_icon?: string | null
+  center_x?: number
+  center_y?: number
+  center_z?: number
+  min_x?: number
+  max_x?: number
+  min_y?: number
+  max_y?: number
+  min_z?: number
+  max_z?: number
+  chunk_x?: number
+  chunk_y?: number
+  construction_start_star_timestamp?: number
+  built_at_star_timestamp?: number
   is_dynamic?: boolean
+}
+
+export interface WorldMapTenancy {
+  business_type?: string | null
+  name?: string | null
+  map_icon?: string | null
+}
+
+export interface WorldMapLocation {
+  id: string
+  world_id?: string
+  region_id?: string | null
+  name: string
+  canonical_name?: string
+  subtitle?: string | null
+  subtitle_translations?: Record<string, string>
+  translations?: Record<string, string>
+  location_kind?: string
+  building_size?: string | null
+  building_state?: 'absent' | 'under_construction' | 'intact' | string
+  status?: string
+  map_icon?: string | null
+  tenancy?: WorldMapTenancy | null
+  center_x: number
+  center_y: number
+  center_z: number
+  min_x: number
+  max_x: number
+  min_y: number
+  max_y: number
+  min_z: number
+  max_z: number
+  chunk_x?: number
+  chunk_y?: number
+  construction_start_star_timestamp?: number
+  built_at_star_timestamp?: number
+  is_dynamic?: boolean
+}
+
+export interface TravelEstimateResponse {
+  distance_meters: number
+  travel_minutes: number
+  rest_minutes?: number
+  overnight_minutes?: number
+  effective_mode: string
+  mode_label?: string
+  duration_label?: string
+  will_exhaust_sprint?: boolean
+  needs_overnight_camp?: boolean
 }
 
 export interface PlayerCharacter {
@@ -222,6 +289,11 @@ export interface PlayerCharacter {
   user_sub: string
   world_id?: string
   starting_location?: string | null
+  pos_x?: number
+  pos_y?: number
+  pos_z?: number
+  last_heading?: string | null
+  travel_mode?: string | null
   name: string
   is_active: boolean
   appearance_template?: string
@@ -306,6 +378,18 @@ export interface SceneSnapshot {
   location_id?: string
   location: string
   location_translations?: Record<string, string>
+  location_subtitle?: string
+  location_subtitle_translations?: Record<string, string>
+  location_description?: string
+  map_icon?: string
+  pos_x?: number
+  pos_y?: number
+  pos_z?: number
+  center_x?: number
+  center_y?: number
+  center_z?: number
+  last_heading?: string
+  travel_mode?: string
   location_status?: string
   location_status_label?: string
   location_summary?: string
