@@ -3134,7 +3134,7 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     }
   })
 
-  it('sends scene.update immediately upon confirming destination on world atlas without echoing stale star_time (BOB-37)', async () => {
+  it('stages destination on composer without auto-sending upon confirming on world atlas, then sends when user submits (BOB-37)', async () => {
     const fetchMock = vi.fn().mockImplementation((url: string) => {
       if (url.includes('/v1/worlds/world_medieval/map')) {
         return Promise.resolve({
@@ -3257,16 +3257,31 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     await wrapper.find('[data-cluster-key="45000:18000"]').trigger('click')
     await flushPromises()
 
+    const sentBeforeConfirm = ws.sent.length
     await wrapper.find('.parchment-reckoning-card .parchment-btn-confirm').trigger('click')
     await flushPromises()
 
-    const sentSceneUpdates = ws.sent
-      .map((raw) => JSON.parse(raw) as { type: string; scene?: Record<string, unknown> })
-      .filter((msg) => msg.type === 'scene.update')
-    expect(sentSceneUpdates.length).toBe(1)
-    expect(sentSceneUpdates[0]?.scene?.location).toBe('王都魔法塔')
-    expect(sentSceneUpdates[0]?.scene?.location_id).toBe('loc-royal-magic-tower')
-    expect(sentSceneUpdates[0]?.scene?.star_time).toBeUndefined()
+    // Must close map and stage location in composer WITHOUT auto-sending
+    expect(wrapper.find('.parchment-map-backdrop').exists()).toBe(false)
+    expect(ws.sent.length).toBe(sentBeforeConfirm)
+    const stagedBar = wrapper.find('.composer-staged-bar')
+    expect(stagedBar.exists()).toBe(true)
+    expect(stagedBar.text()).toContain('王都魔法塔')
+    expect(stagedBar.text()).toContain('約 20 小時')
+
+    // User can attach narrative text and submit together (or submit empty to trigger scene.update)
+    await wrapper.find('#rpg-chat-input').setValue('我動身前往王都魔法塔。')
+    await wrapper.find('form.composer').trigger('submit')
+    await flushPromises()
+
+    const sentMsgs = ws.sent.map((raw) => JSON.parse(raw) as { type: string; content?: string; scene?: Record<string, unknown> })
+    const userMsgs = sentMsgs.filter((msg) => msg.type === 'user.message')
+    expect(userMsgs.length).toBe(1)
+    expect(userMsgs[0]?.content).toBe('我動身前往王都魔法塔。')
+    expect(userMsgs[0]?.scene?.location).toBe('王都魔法塔')
+    expect(userMsgs[0]?.scene?.location_id).toBe('loc-royal-magic-tower')
+    expect(userMsgs[0]?.scene?.star_time).toBeUndefined()
+    expect(wrapper.find('.composer-staged-bar').exists()).toBe(false)
     wrapper.unmount()
   })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { translateLocationDisplay } from '@/i18n/gameTerms'
 import type { SupportedLocale } from '@/i18n/locales'
 import { formatCompassBearing, getWorldMapMessages } from '@/i18n/worldMapMessages'
@@ -20,7 +20,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   close: []
-  confirmMove: [payload: { location: WorldMapLocation; sceneDescription?: string }]
+  confirmMove: [payload: { location: WorldMapLocation; sceneDescription?: string; estimate?: TravelEstimateResponse | null }]
   confirmCustomMove: [payload: { locationName: string; sceneDescription?: string }]
 }>()
 
@@ -31,11 +31,14 @@ const VIEW_H = 480
 const PAD = 38
 const PLOT_W = VIEW_W - PAD * 2
 const PLOT_H = VIEW_H - PAD * 2
-const MIN_SPAN_X = 220
+const MIN_SPAN_X = 80
 
 const selectedGroupKey = ref<string | null>(null)
 const selectedLocationId = ref<string | null>(null)
 const selectedRegionClusterKey = ref<string | null>(null)
+const expandedClusterMemberKeys = ref<Set<string>>(new Set())
+const inspectedCluster = ref<DisplayClusterNode | null>(null)
+const reckoningCardRef = ref<HTMLElement | null>(null)
 const estimating = ref(false)
 const estimate = ref<TravelEstimateResponse | null>(null)
 const sceneDescription = ref('')
@@ -55,6 +58,7 @@ let panStartClientY = 0
 let panStartCamX = 0
 let panStartCamY = 0
 let panDragged = false
+let hasPointerCapture = false
 
 function isLocationAbsent(loc: WorldMapLocation): boolean {
   return loc.building_state === 'absent' || loc.lifecycle_status === 'not_built' || loc.status === 'absent'
@@ -152,6 +156,7 @@ const maxSpanX = computed(() => Math.max(fullBounds.value.spanX * 1.18, 6000))
 const camSpanY = computed(() => camSpanX.value * (PLOT_H / PLOT_W))
 
 function resetToLocalZoom(): void {
+  expandedClusterMemberKeys.value = new Set()
   const fullSpan = fullBounds.value.spanX
   if (fullSpan <= 5800) {
     // Small/compact world: fit nicely so all nearby landmarks are visible
@@ -168,12 +173,16 @@ function resetToLocalZoom(): void {
 }
 
 function fitWorldOverview(): void {
+  expandedClusterMemberKeys.value = new Set()
   camCenterX.value = fullBounds.value.centerX
   camCenterY.value = fullBounds.value.centerY
   camSpanX.value = fullBounds.value.spanX
 }
 
 function zoomBy(factor: number, anchorWorldX?: number, anchorWorldY?: number): void {
+  if (factor > 1) {
+    expandedClusterMemberKeys.value = new Set()
+  }
   const prevSpanX = camSpanX.value
   const prevSpanY = camSpanY.value
   const nextSpanX = Math.min(maxSpanX.value, Math.max(MIN_SPAN_X, prevSpanX * factor))
@@ -228,15 +237,11 @@ function handlePointerDown(e: PointerEvent): void {
   if (e.button !== 0) return
   isPanning.value = true
   panDragged = false
+  hasPointerCapture = false
   panStartClientX = e.clientX
   panStartClientY = e.clientY
   panStartCamX = camCenterX.value
   panStartCamY = camCenterY.value
-  try {
-    svgRef.value?.setPointerCapture(e.pointerId)
-  } catch {
-    // ignore in JSDOM
-  }
 }
 
 function handlePointerMove(e: PointerEvent): void {
@@ -245,7 +250,16 @@ function handlePointerMove(e: PointerEvent): void {
   const dy = e.clientY - panStartClientY
   if (Math.hypot(dx, dy) > 5) {
     panDragged = true
+    if (!hasPointerCapture) {
+      try {
+        svgRef.value?.setPointerCapture(e.pointerId)
+        hasPointerCapture = true
+      } catch {
+        // ignore in JSDOM
+      }
+    }
   }
+  if (!panDragged) return
   const rect = svgRef.value?.getBoundingClientRect()
   const w = rect && rect.width > 0 ? rect.width : VIEW_W
   const h = rect && rect.height > 0 ? rect.height : VIEW_H
@@ -258,10 +272,18 @@ function handlePointerMove(e: PointerEvent): void {
 function handlePointerUp(e: PointerEvent): void {
   if (!isPanning.value) return
   isPanning.value = false
-  try {
-    svgRef.value?.releasePointerCapture(e.pointerId)
-  } catch {
-    // ignore
+  if (hasPointerCapture) {
+    try {
+      svgRef.value?.releasePointerCapture(e.pointerId)
+    } catch {
+      // ignore
+    }
+    hasPointerCapture = false
+  }
+  if (panDragged) {
+    setTimeout(() => {
+      panDragged = false
+    }, 0)
   }
 }
 
@@ -382,6 +404,9 @@ const displayNodes = computed<DisplayClusterNode[]>(() => {
     for (let j = i + 1; j < items.length; j++) {
       const a = items[i]!
       const b = items[j]!
+      if (expandedClusterMemberKeys.value.has(a.cluster.key) && expandedClusterMemberKeys.value.has(b.cluster.key)) {
+        continue
+      }
       const worldDist = Math.hypot(a.cluster.centerX - b.cluster.centerX, a.cluster.centerY - b.cluster.centerY)
       const screenDist = worldDist * pxPerMeter
       // Keep exact same-coordinate legacy entries (dist <= 12m, non-matching macro/region) separate
@@ -551,7 +576,9 @@ const scaleBarInfo = computed(() => {
 const activeCluster = computed(() => clusters.value.find((c) => c.key === selectedGroupKey.value) ?? null)
 
 const activeRegionCluster = computed(
-  () => displayNodes.value.find((n) => n.isRegionCluster && n.key === selectedRegionClusterKey.value) ?? null,
+  () =>
+    displayNodes.value.find((n) => n.isRegionCluster && n.key === selectedRegionClusterKey.value) ??
+    inspectedCluster.value,
 )
 
 const selectedLocation = computed(
@@ -566,12 +593,18 @@ function isCurrentLocation(loc: WorldMapLocation): boolean {
 
 async function selectLocation(loc: WorldMapLocation, clusterKey: string): Promise<void> {
   selectedRegionClusterKey.value = null
+  inspectedCluster.value = null
   selectedGroupKey.value = clusterKey
   selectedLocationId.value = loc.id
   estimate.value = null
   if (isCurrentLocation(loc)) {
     return
   }
+  void nextTick(() => {
+    if (typeof reckoningCardRef.value?.scrollIntoView === 'function') {
+      reckoningCardRef.value.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
+  })
   estimating.value = true
   try {
     if (props.estimateFn) {
@@ -597,13 +630,44 @@ async function selectLocation(loc: WorldMapLocation, clusterKey: string): Promis
   }
 }
 
-function zoomIntoRegionCluster(node: DisplayClusterNode): void {
-  const spanX = Math.max(node.maxX - node.minX, 300)
-  const spanY = Math.max(node.maxY - node.minY, 200)
-  const targetSpan = Math.max(spanX * 1.45, spanY * (PLOT_W / PLOT_H) * 1.45)
+function zoomIntoRegionCluster(node: {
+  centerX: number
+  centerY: number
+  minX: number
+  maxX: number
+  minY: number
+  maxY: number
+  members: LocationCluster[]
+}): void {
+  const nextExpanded = new Set(expandedClusterMemberKeys.value)
+  for (const m of node.members) {
+    nextExpanded.add(m.key)
+  }
+  expandedClusterMemberKeys.value = nextExpanded
+
+  let minMemberDist = Infinity
+  for (let i = 0; i < node.members.length; i++) {
+    for (let j = i + 1; j < node.members.length; j++) {
+      const a = node.members[i]!
+      const b = node.members[j]!
+      const d = Math.hypot(a.centerX - b.centerX, a.centerY - b.centerY)
+      if (d > 12 && d < minMemberDist) {
+        minMemberDist = d
+      }
+    }
+  }
+
+  const spanX = Math.max(node.maxX - node.minX, 180)
+  const spanY = Math.max(node.maxY - node.minY, 120)
+  const fitSpan = Math.max(spanX * 1.55, spanY * (PLOT_W / PLOT_H) * 1.55)
+  const separateSpan = Number.isFinite(minMemberDist) ? (minMemberDist * PLOT_W) / 165 : fitSpan
+  const desiredSpan = Math.min(fitSpan, Math.max(MIN_SPAN_X, separateSpan))
   camCenterX.value = node.centerX
   camCenterY.value = node.centerY
-  camSpanX.value = Math.min(Math.max(MIN_SPAN_X, targetSpan), Math.max(MIN_SPAN_X, camSpanX.value * 0.45))
+  camSpanX.value = Math.min(
+    maxSpanX.value,
+    Math.max(MIN_SPAN_X, Math.min(desiredSpan, Math.max(MIN_SPAN_X, camSpanX.value * 0.45))),
+  )
 }
 
 function selectDisplayNode(node: DisplayClusterNode): void {
@@ -616,6 +680,7 @@ function selectDisplayNode(node: DisplayClusterNode): void {
     selectedLocationId.value = null
     estimate.value = null
     selectedRegionClusterKey.value = node.key
+    inspectedCluster.value = node
     zoomIntoRegionCluster(node)
     return
   }
@@ -660,6 +725,7 @@ function handleConfirmMove(): void {
   emit('confirmMove', {
     location: selectedLocation.value,
     sceneDescription: sceneDescription.value.trim() || undefined,
+    estimate: estimate.value,
   })
   sceneDescription.value = ''
 }
@@ -682,6 +748,8 @@ watch(
       selectedGroupKey.value = null
       selectedLocationId.value = null
       selectedRegionClusterKey.value = null
+      inspectedCluster.value = null
+      expandedClusterMemberKeys.value = new Set()
       estimate.value = null
       sceneDescription.value = ''
       customDestination.value = ''
@@ -872,6 +940,7 @@ watch(
                   >
                     <!-- Region Cluster Aura -->
                     <template v-if="node.isRegionCluster">
+                      <title>{{ node.label }} ({{ node.members.length }})</title>
                       <circle
                         :cx="nodeBox(node).cx"
                         :cy="nodeBox(node).cy"
@@ -1002,7 +1071,10 @@ watch(
 
           <aside class="parchment-detail-pane">
             <!-- Region Cluster Inspector Card -->
-            <div v-if="activeRegionCluster" class="parchment-reckoning-card">
+            <div
+              v-if="activeRegionCluster"
+              class="parchment-reckoning-card"
+            >
               <div class="parchment-dest-header">
                 <span class="parchment-dest-icon">{{ activeRegionCluster.icon }}</span>
                 <div>
@@ -1055,7 +1127,14 @@ watch(
               </button>
             </div>
 
-            <div v-if="selectedLocation" class="parchment-reckoning-card">
+            <div
+              v-if="selectedLocation"
+              ref="reckoningCardRef"
+              class="parchment-reckoning-card"
+              :class="{ 'is-confirm-dialog': !isCurrentLocation(selectedLocation) }"
+              :role="!isCurrentLocation(selectedLocation) ? 'dialog' : undefined"
+              :aria-label="!isCurrentLocation(selectedLocation) ? msg.travelEstimateHeading : undefined"
+            >
               <div class="parchment-dest-header">
                 <span class="parchment-dest-icon">{{ effectiveIcon(selectedLocation) }}</span>
                 <div>
@@ -1320,6 +1399,10 @@ watch(
   border: 1px solid rgba(139, 102, 56, 0.45);
   border-radius: 12px;
   padding: 0.8rem;
+}
+.parchment-reckoning-card.is-confirm-dialog {
+  border: 1.5px solid #8a5020;
+  box-shadow: 0 4px 14px rgba(96, 52, 16, 0.14);
 }
 .parchment-dest-header {
   display: flex;
