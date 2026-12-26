@@ -18,6 +18,7 @@ export interface PerspectiveOption {
   speakerName: string
   label: string
   hotkeyLabel: string
+  canSpeak?: boolean
 }
 
 export interface ParsedLinePreview {
@@ -243,6 +244,7 @@ export function buildPerspectiveOptions(
       speakerName: chatCopy.perspectiveMe,
       label: chatCopy.perspectiveMe,
       hotkeyLabel: 'Alt+1',
+      canSpeak: true,
     },
     {
       key: 'narrator',
@@ -250,10 +252,11 @@ export function buildPerspectiveOptions(
       speakerName: chatCopy.perspectiveNarrator,
       label: chatCopy.perspectiveNarrator,
       hotkeyLabel: 'Alt+2',
+      canSpeak: true,
     },
   ]
 
-  const visibleNpcs = activeNpcs.filter((n) => n.isActive !== false && n.can_speak !== false)
+  const visibleNpcs = activeNpcs.filter((n) => n.isActive !== false)
   visibleNpcs.forEach((npc, idx) => {
     const localizedName = translateNpcInfo(
       npc.id,
@@ -274,6 +277,7 @@ export function buildPerspectiveOptions(
       speakerName: npc.name,
       label: localizedName,
       hotkeyLabel: `Alt+${idx + 3}`,
+      canSpeak: npc.can_speak !== false && npc.entity_kind !== 'creature',
     })
   })
   return options
@@ -592,6 +596,16 @@ function splitSpeakerColon(line: string): { prefix: string; body: string } | nul
   return { prefix, body }
 }
 
+function formatCoopCreatureAction(rawBody: string): string {
+  const stripped = rawBody.trim().replace(/^[*「」"'“”]+|[*「」"'“”]+$/g, '').trim()
+  return stripped ? `*${stripped}*` : rawBody.trim()
+}
+
+function isCreatureNpc(npc?: NpcProfile | null): boolean {
+  if (!npc) return false
+  return npc.can_speak === false || npc.entity_kind === 'creature'
+}
+
 export function parseComposerInput(
   rawText: string,
   defaultPerspective: string,
@@ -627,9 +641,19 @@ export function parseComposerInput(
           ).name
         : chatCopy.perspectiveMe
       if (npc) {
+        const creatureMode = isCreatureNpc(npc)
+        const normalizedContent = creatureMode ? formatCoopCreatureAction(text) : text
+        const previewLabel = creatureMode ? `${displayLabel} · ${chatCopy.perspectiveAction}` : displayLabel
         return {
-          seg: { kind: 'npc', speaker_id: npc.id, speaker_name: npc.name, content: text },
-          preview: { lineNumber, kind: 'npc', speakerId: npc.id, speakerName: npc.name, displayLabel, content: text },
+          seg: { kind: 'npc', speaker_id: npc.id, speaker_name: npc.name, content: normalizedContent },
+          preview: {
+            lineNumber,
+            kind: 'npc',
+            speakerId: npc.id,
+            speakerName: npc.name,
+            displayLabel: previewLabel,
+            content: normalizedContent,
+          },
         }
       }
     }
@@ -738,20 +762,23 @@ export function parseComposerInput(
             worldRaces,
           ).name
         : speakerName
+      const creatureMode = isCreatureNpc(matchedNpc)
+      const normalizedContent = creatureMode ? formatCoopCreatureAction(split.body) : split.body
+      const previewLabel = creatureMode ? `${displayLabel} · ${chatCopy.perspectiveAction}` : displayLabel
       hasStorySegments = true
       segments.push({
         kind: 'npc',
         ...(matchedNpc ? { speaker_id: matchedNpc.id } : {}),
         speaker_name: speakerName,
-        content: split.body,
+        content: normalizedContent,
       })
       previewItems.push({
         lineNumber,
         kind: 'npc',
         speakerId: matchedNpc?.id,
         speakerName,
-        displayLabel,
-        content: split.body,
+        displayLabel: previewLabel,
+        content: normalizedContent,
       })
       return
     }

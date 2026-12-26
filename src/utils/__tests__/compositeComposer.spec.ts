@@ -212,4 +212,44 @@ describe('compositeComposer utilities', () => {
     expect(emptyPrefixOnly.segments).toEqual([])
     expect(emptyPrefixOnly.hasStorySegments).toBe(false)
   })
+
+  it('includes non-speaking creatures in perspective pills and coerces co-written lines to *action*', () => {
+    const copy = STORY_MESSAGES['zh-TW'].chat
+    const npcsWithCreature: NpcProfile[] = [
+      ...SAMPLE_NPCS,
+      {
+        id: 'npc-dog',
+        name: '小白狗',
+        canonicalName: 'White Puppy',
+        translations: { en: 'White Puppy', 'zh-TW': '小白狗' },
+        race: '狗',
+        avatar: '',
+        badgeColor: '#ccc',
+        bio: 'Small white dog',
+        isActive: true,
+        entity_kind: 'creature',
+        can_speak: false,
+      },
+    ]
+
+    const options = buildPerspectiveOptions(npcsWithCreature, 'zh-TW', copy)
+    const dogOpt = options.find((o) => o.speakerId === 'npc-dog')
+    expect(dogOpt).toBeDefined()
+    expect(dogOpt?.canSpeak).toBe(false)
+
+    // Co-writing via @creature： or default creature perspective wraps text in *...* and labels as Action
+    const parsedDirect = parseComposerInput('@小白狗：「發出低沉而戒備的吠聲」', 'me', npcsWithCreature, 'zh-TW', copy, '無名旅人')
+    expect(parsedDirect.segments).toEqual([
+      {
+        kind: 'npc',
+        speaker_id: 'npc-dog',
+        speaker_name: '小白狗',
+        content: '*發出低沉而戒備的吠聲*',
+      },
+    ])
+    expect(parsedDirect.previewItems[0]?.displayLabel).toBe(`小白狗 · ${copy.perspectiveAction}`)
+
+    const parsedDefault = parseComposerInput('尾巴向下縮著直視你', 'npc:npc-dog', npcsWithCreature, 'zh-TW', copy, '無名旅人')
+    expect(parsedDefault.segments[0]?.content).toBe('*尾巴向下縮著直視你*')
+  })
 })
