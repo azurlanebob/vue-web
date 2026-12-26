@@ -10,12 +10,15 @@ import {
   type PlayerCharacter,
   type RegionConfig,
   type StarTime,
+  type TravelEstimateResponse,
   type VisibilityProfile,
   type WorldLocationOption,
+  type WorldMapLocation,
   type WorldPublicConfig,
   type WorldRaceConfig,
   type WSEventPayload,
 } from '@/types/rpg'
+import { wsToHttpBase } from '@/utils/hotPathRouter'
 import { useAuth } from '@/composables/useAuth'
 import { useLocale } from '@/composables/useLocale'
 import {
@@ -26,6 +29,7 @@ import {
 } from '@/utils/starCalendar'
 
 const apiBaseUrl = ((import.meta.env.VITE_API_BASE_URL as string) || 'https://api-uat.azurlane.uk').replace(/\/$/, '')
+const wsBaseUrl = (import.meta.env.VITE_WS_BASE_URL as string) || 'wss://ws-uat.azurlane.uk'
 
 const characters = ref<PlayerCharacter[]>([])
 const activeCharacterId = ref<string>('')
@@ -45,6 +49,8 @@ const calendars = ref<CalendarConfig[]>(DEFAULT_CALENDARS)
 const regions = ref<RegionConfig[]>([])
 const worldRaces = ref<WorldRaceConfig[]>([])
 const worldLocations = ref<WorldLocationOption[]>([])
+const worldMapLocations = ref<WorldMapLocation[]>([])
+const loadingWorldMap = ref(false)
 const loadingCharacters = ref(false)
 const savingCharacter = ref(false)
 const resolvingSuspected = ref(false)
@@ -196,6 +202,91 @@ export function useCharacters() {
     }
   }
 
+  async function loadWorldMap(
+    worldId = 'world_medieval',
+    asOfStarTs?: number,
+    centerX?: number,
+    centerY?: number,
+    radiusChunks = 4,
+  ): Promise<WorldMapLocation[]> {
+    loadingWorldMap.value = true
+    try {
+      const params = new URLSearchParams()
+      if (asOfStarTs !== undefined && asOfStarTs > 0) {
+        params.set('as_of', String(Math.floor(asOfStarTs)))
+      }
+      if (centerX !== undefined && Number.isFinite(centerX)) {
+        params.set('center_x', String(Math.round(centerX)))
+      }
+      if (centerY !== undefined && Number.isFinite(centerY)) {
+        params.set('center_y', String(Math.round(centerY)))
+      }
+      if (radiusChunks > 0) {
+        params.set('radius_chunks', String(radiusChunks))
+      }
+      const query = params.toString()
+      const suffix = `/v1/worlds/${encodeURIComponent(worldId)}/map${query ? `?${query}` : ''}`
+      const chatHttpBase = wsToHttpBase(wsBaseUrl)
+      for (const base of [chatHttpBase, apiBaseUrl]) {
+        if (!base) continue
+        try {
+          const res = await fetch(`${base}${suffix}`, {
+            headers: { Accept: 'application/json' },
+          })
+          if (!res.ok) continue
+          const json = (await res.json()) as { data?: WorldMapLocation[] }
+          if (Array.isArray(json.data)) {
+            worldMapLocations.value = json.data
+            return json.data
+          }
+        } catch {
+          // try next backend
+        }
+      }
+      return worldMapLocations.value
+    } finally {
+      loadingWorldMap.value = false
+    }
+  }
+
+  async function estimateRemoteTravel(opts: {
+    worldId?: string
+    characterId?: string
+    fromX?: number
+    fromY?: number
+    fromZ?: number
+    toLocationId?: string
+    toX?: number
+    toY?: number
+    toZ?: number
+    sprint?: boolean
+  }): Promise<TravelEstimateResponse | null> {
+    const worldId = opts.worldId || 'world_medieval'
+    const chatHttpBase = wsToHttpBase(wsBaseUrl)
+    try {
+      const res = await fetch(`${chatHttpBase}/v1/worlds/${encodeURIComponent(worldId)}/travel-estimate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify({
+          character_id: opts.characterId ?? '',
+          from_x: opts.fromX ?? 0,
+          from_y: opts.fromY ?? 0,
+          from_z: opts.fromZ ?? 0,
+          to_location_id: opts.toLocationId ?? '',
+          to_x: opts.toX ?? 0,
+          to_y: opts.toY ?? 0,
+          to_z: opts.toZ ?? 0,
+          sprint: Boolean(opts.sprint),
+        }),
+      })
+      if (!res.ok) return null
+      const json = (await res.json()) as { data?: TravelEstimateResponse }
+      return json.data ?? null
+    } catch {
+      return null
+    }
+  }
+
   async function loadCharacters(): Promise<void> {
     const current = user.value
     if (!current) return
@@ -205,6 +296,7 @@ export function useCharacters() {
     void loadCalendars()
     void loadWorldRaces()
     void loadWorldLocations()
+    void loadWorldMap()
     try {
       const res = await fetch(`${apiBaseUrl}/v1/characters`, {
         headers: authHeaders(),
@@ -639,6 +731,8 @@ export function useCharacters() {
     regions,
     worldRaces,
     worldLocations,
+    worldMapLocations,
+    loadingWorldMap,
     loadingCharacters,
     savingCharacter,
     resolvingSuspected,
@@ -648,6 +742,8 @@ export function useCharacters() {
     characterError,
     loadWorldRaces,
     loadWorldLocations,
+    loadWorldMap,
+    estimateRemoteTravel,
     loadCharacters,
     previewAdvancedCharacter,
     createCharacter,

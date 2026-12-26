@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import CharacterCardModal from '@/components/CharacterCardModal.vue'
 import CharacterChatPane from '@/components/CharacterChatPane.vue'
+import ParchmentWorldMapModal from '@/components/ParchmentWorldMapModal.vue'
 import { useAuth } from '@/composables/useAuth'
 import { useCharacters } from '@/composables/useCharacters'
 import {
@@ -53,9 +54,12 @@ import {
   type NpcProfile,
   type SceneSnapshot,
   type StarTime,
+  type TravelEstimateResponse,
   type VisibilityProfile,
+  type WorldMapLocation,
   type WSEventPayload,
 } from '@/types/rpg'
+import { formatCompassBearing, getWorldMapMessages } from '@/i18n/worldMapMessages'
 import {
   formatWalletBalance,
   resolveInventoryItemName,
@@ -100,12 +104,16 @@ const {
   calendars,
   worldRaces,
   worldLocations,
+  worldMapLocations,
+  loadingWorldMap,
   loadingCharacters,
   savingCharacter,
   resolvingSuspected,
   resolvingSuspectedTarget,
   previewingCharacter,
   characterError,
+  loadWorldMap,
+  estimateRemoteTravel,
   loadCharacters,
   previewAdvancedCharacter,
   createCharacter,
@@ -148,7 +156,15 @@ const knockNoteDraft = ref('')
 const circleNoticeTimers: Record<string, number> = {}
 const selectedCalendarId = ref<string>('orion')
 const customLocation = ref('')
+const customLocationDesc = ref('')
 const customTimeInput = ref('')
+const worldMapOpen = ref(false)
+const pendingMoveConfirm = ref<{
+  locationName: string
+  locationId?: string
+  sceneDescription?: string
+  estimate: TravelEstimateResponse
+} | null>(null)
 const chatFormRef = ref<HTMLFormElement | null>(null)
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const composerPerspective = ref<string>('me')
@@ -459,6 +475,136 @@ function displayLocation(loc?: string | null, translations?: Record<string, stri
         ? scene.value.location_translations
         : null
   return translateLocationDisplay(loc, locale.value, effectiveTr)
+}
+
+function displayLocationSubtitle(sub?: string | null, translations?: Record<string, string> | null): string {
+  if (!sub) return ''
+  return translations?.[locale.value] || translations?.en || sub
+}
+
+const worldMapMsg = computed(() => getWorldMapMessages(locale.value))
+
+const currentPosX = computed(() =>
+  scene.value.pos_x ?? scene.value.center_x ?? activeCharacter.value?.pos_x ?? 0,
+)
+const currentPosY = computed(() =>
+  scene.value.pos_y ?? scene.value.center_y ?? activeCharacter.value?.pos_y ?? 0,
+)
+const currentPosZ = computed(() =>
+  scene.value.pos_z ?? scene.value.center_z ?? activeCharacter.value?.pos_z ?? 0,
+)
+
+const compassPins = computed(() => {
+  const cx = currentPosX.value
+  const cy = currentPosY.value
+  return worldMapLocations.value
+    .filter((l) => l.building_state !== 'absent' && l.status !== 'absent')
+    .filter((l) => Math.hypot(l.center_x - cx, l.center_y - cy) <= 1200)
+    .slice(0, 8)
+    .map((l) => {
+      const dx = l.center_x - cx
+      const dy = l.center_y - cy
+      const scale = 30 / 1000
+      const px = Math.max(-32, Math.min(32, dx * scale))
+      const py = Math.max(-32, Math.min(32, -dy * scale))
+      const icon = l.building_state === 'under_construction' ? '🚧' : l.tenancy?.map_icon || l.map_icon || '📍'
+      return {
+        id: l.id,
+        px: 44 + px,
+        py: 44 + py,
+        icon,
+        title: `${displayLocation(l.name, l.translations)} · ${formatCompassBearing(dx, dy, worldMapMsg.value)}`,
+        isCurrent: (scene.value.location_id && l.id === scene.value.location_id) || l.name === scene.value.location,
+      }
+    })
+})
+
+function openWorldMapModal(): void {
+  const worldId = activeCharacter.value?.world_id || 'world_medieval'
+  worldMapOpen.value = true
+  void loadWorldMap(worldId, activeStarTimestamp.value, currentPosX.value, currentPosY.value, 4)
+}
+
+async function estimateMapTravel(target: WorldMapLocation): Promise<TravelEstimateResponse | null> {
+  const worldId = activeCharacter.value?.world_id || 'world_medieval'
+  return estimateRemoteTravel({
+    worldId,
+    characterId: activeCharacter.value?.id,
+    fromX: currentPosX.value,
+    fromY: currentPosY.value,
+    fromZ: currentPosZ.value,
+    toLocationId: target.id,
+    toX: target.center_x,
+    toY: target.center_y,
+    toZ: target.center_z,
+  })
+}
+
+function confirmMapMove(payload: { location: WorldMapLocation; sceneDescription?: string }): void {
+  if (isTurnBusy.value) return
+  worldMapOpen.value = false
+  pendingMoveConfirm.value = null
+  activeSession.value.pendingScenePatch = {
+    ...activeSession.value.pendingScenePatch,
+    location: payload.location.name,
+    locationDescription: payload.sceneDescription || undefined,
+  }
+}
+
+function confirmCustomMapMove(payload: { locationName: string; sceneDescription?: string }): void {
+  if (isTurnBusy.value || !payload.locationName.trim()) return
+  worldMapOpen.value = false
+  pendingMoveConfirm.value = null
+  activeSession.value.pendingScenePatch = {
+    ...activeSession.value.pendingScenePatch,
+    location: payload.locationName.trim(),
+    locationDescription: payload.sceneDescription || undefined,
+  }
+}
+
+async function selectMoveDestinationWithCheck(locationName: string, sceneDescription?: string): Promise<void> {
+  const target = worldMapLocations.value.find(
+    (l) => l.name === locationName || (l.translations && Object.values(l.translations).includes(locationName)),
+  )
+  if (!target) {
+    activeSession.value.pendingScenePatch = {
+      ...activeSession.value.pendingScenePatch,
+      location: locationName,
+      locationDescription: sceneDescription,
+    }
+    return
+  }
+  const dist = Math.hypot(target.center_x - currentPosX.value, target.center_y - currentPosY.value, target.center_z - currentPosZ.value)
+  if (dist <= 300) {
+    activeSession.value.pendingScenePatch = {
+      ...activeSession.value.pendingScenePatch,
+      location: target.name,
+      locationDescription: sceneDescription,
+    }
+    return
+  }
+  const est = (await estimateMapTravel(target)) ?? {
+    distance_meters: dist,
+    travel_minutes: Math.max(1, Math.round(dist / 80)),
+    effective_mode: 'walk',
+  }
+  pendingMoveConfirm.value = {
+    locationName: target.name,
+    locationId: target.id,
+    sceneDescription,
+    estimate: est,
+  }
+}
+
+function approvePendingRemoteMove(): void {
+  const pending = pendingMoveConfirm.value
+  if (!pending || isTurnBusy.value) return
+  activeSession.value.pendingScenePatch = {
+    ...activeSession.value.pendingScenePatch,
+    location: pending.locationName,
+    locationDescription: pending.sceneDescription,
+  }
+  pendingMoveConfirm.value = null
 }
 
 const displayedLocationStatus = computed(() => {
@@ -2146,10 +2292,7 @@ const slashSubOptions = computed<AutocompleteSubOption[]>(() => {
       label: loc.label,
       badge: loc.isCustom ? '+' : undefined,
       apply: () => {
-        activeSession.value.pendingScenePatch = {
-          ...activeSession.value.pendingScenePatch,
-          location: loc.value,
-        }
+        void selectMoveDestinationWithCheck(loc.value)
       },
     }))
   }
@@ -2354,6 +2497,9 @@ function buildStagedScenePayload(session: CharacterChatSession): Partial<SceneSn
   const partial: Partial<SceneSnapshot> = {}
   if (p.location) {
     partial.location = p.location
+  }
+  if (p.locationDescription) {
+    partial.location_description = p.locationDescription
   }
   if (p.weather) {
     partial.weather = p.weather
@@ -2563,11 +2709,10 @@ function applyCustomLocation(): void {
   if (isTurnBusy.value) return
   const loc = customLocation.value.trim()
   if (!loc) return
-  activeSession.value.pendingScenePatch = {
-    ...activeSession.value.pendingScenePatch,
-    location: loc,
-  }
+  const desc = customLocationDesc.value.trim() || undefined
   customLocation.value = ''
+  customLocationDesc.value = ''
+  void selectMoveDestinationWithCheck(loc, desc)
 }
 
 function requestBackfillTranslations(items: ChatMessageItem[]): void {
@@ -2797,7 +2942,7 @@ onBeforeUnmount(() => {
         <template v-else-if="hasActiveCharacter && activeSession.sceneLoaded">
           <span class="scene-chip is-calendar">📅 {{ displayedStarBanner }}</span>
           <span class="scene-chip">
-            📍 {{ displayLocation(scene.location, scene.location_translations) }}<template v-if="displayedLocationStatus">（{{ displayedLocationStatus }}）</template>
+            {{ scene.map_icon || '📍' }} {{ displayLocation(scene.location, scene.location_translations) }}<template v-if="displayLocationSubtitle(scene.location_subtitle, scene.location_subtitle_translations)"> · {{ displayLocationSubtitle(scene.location_subtitle, scene.location_subtitle_translations) }}</template><template v-if="displayedLocationStatus">（{{ displayedLocationStatus }}）</template>
           </span>
           <span v-if="scene.weather" class="scene-chip">🌤️ {{ translateWeather(scene.weather, locale) }}</span>
           <span v-if="scene.time_of_day" class="scene-chip">🕰️ {{ translateTimeOfDay(scene.time_of_day, locale) }}</span>
@@ -3289,10 +3434,36 @@ onBeforeUnmount(() => {
             </div>
             <div class="chapter-current">
               <span class="chapter-loc">
-                📍 {{ displayLocation(scene.location, scene.location_translations) }}<template v-if="displayedLocationStatus">（{{ displayedLocationStatus }}）</template>
+                {{ scene.map_icon || '📍' }} {{ displayLocation(scene.location, scene.location_translations) }}<template v-if="displayLocationSubtitle(scene.location_subtitle, scene.location_subtitle_translations)"> · {{ displayLocationSubtitle(scene.location_subtitle, scene.location_subtitle_translations) }}</template><template v-if="displayedLocationStatus">（{{ displayedLocationStatus }}）</template>
               </span>
               <span class="chapter-meta">{{ translateWeather(scene.weather, locale) }} · {{ translateTimeOfDay(scene.time_of_day, locale) }}</span>
               <p v-if="scene.atmosphere" class="chapter-atmo">{{ translateAtmosphere(scene.atmosphere, locale) }}</p>
+            </div>
+            <div class="mini-compass-card">
+              <svg class="mini-compass-svg" viewBox="0 0 88 88" role="img" :aria-label="worldMapMsg.compassTitle">
+                <circle cx="44" cy="44" r="39" fill="#efe0bd" stroke="#8f6c3d" stroke-width="1.5" />
+                <circle cx="44" cy="44" r="24" fill="none" stroke="#9e7a48" stroke-opacity="0.35" stroke-dasharray="3 3" />
+                <text x="44" y="13" text-anchor="middle" font-size="8.5" font-weight="700" fill="#5c3b19">{{ worldMapMsg.bearingNorth }}</text>
+                <text x="44" y="82" text-anchor="middle" font-size="8" fill="#7a5730">{{ worldMapMsg.bearingSouth }}</text>
+                <text x="10" y="47" text-anchor="middle" font-size="8" fill="#7a5730">{{ worldMapMsg.bearingWest }}</text>
+                <text x="78" y="47" text-anchor="middle" font-size="8" fill="#7a5730">{{ worldMapMsg.bearingEast }}</text>
+                <g v-for="pin in compassPins" :key="pin.id">
+                  <title>{{ pin.title }}</title>
+                  <text :x="pin.px" :y="pin.py + 3" text-anchor="middle" font-size="10">{{ pin.icon }}</text>
+                </g>
+                <circle cx="44" cy="44" r="3.8" fill="#9c2c18" stroke="#fdf5e4" stroke-width="1.4" />
+              </svg>
+              <div class="mini-compass-meta">
+                <span class="mini-compass-title">{{ worldMapMsg.compassTitle }}</span>
+                <button
+                  type="button"
+                  class="btn-mini-compass"
+                  :disabled="!hasActiveCharacter || !activeSession.sceneLoaded"
+                  @click="openWorldMapModal"
+                >
+                  🗺️ {{ worldMapMsg.openAtlasBtn }}
+                </button>
+              </div>
             </div>
             <div v-if="scene.location_summary || visibleSceneObjects.length" class="chapter-insight">
               <span class="insight-label">{{ m.sidebar.sceneInsightHeading }}</span>
@@ -3666,6 +3837,22 @@ onBeforeUnmount(() => {
           />
         </template>
 
+        <div v-if="pendingMoveConfirm" class="remote-move-confirm-banner" role="dialog" :aria-label="worldMapMsg.travelEstimateHeading">
+          <div class="remote-move-confirm-info">
+            <strong>🗺️ {{ worldMapMsg.travelEstimateHeading }} · {{ displayLocation(pendingMoveConfirm.locationName) }}</strong>
+            <span>
+              {{ worldMapMsg.estimatedTimeLabel }}：{{
+                pendingMoveConfirm.estimate.duration_label || `~${Math.max(1, Math.round(pendingMoveConfirm.estimate.travel_minutes))}m`
+              }}
+              （{{ worldMapMsg.modeLabels[pendingMoveConfirm.estimate.effective_mode] || pendingMoveConfirm.estimate.mode_label || worldMapMsg.modeLabels.walk }}）
+            </span>
+          </div>
+          <div class="remote-move-confirm-actions">
+            <button type="button" class="btn-secondary" @click="approvePendingRemoteMove">{{ worldMapMsg.confirmMoveBtn }}</button>
+            <button type="button" class="staged-clear-all" @click="pendingMoveConfirm = null">{{ worldMapMsg.cancelMoveBtn }}</button>
+          </div>
+        </div>
+
         <div v-if="hasPendingScenePatch" class="composer-staged-bar" role="status" aria-live="polite">
           <span class="staged-bar-title">✦ {{ m.chat.stagedBannerTitle }}</span>
           <div class="staged-chips">
@@ -3824,7 +4011,7 @@ onBeforeUnmount(() => {
                     </option>
                   </select>
                 </label>
-                <form class="scene-inline-form" style="margin-top: 0.45rem;" @submit.prevent="applyCustomLocation">
+                <form class="scene-inline-form scene-location-form" style="margin-top: 0.45rem;" @submit.prevent="applyCustomLocation">
                   <label for="custom-location" class="visually-hidden">{{ m.director.customLocationHeading }}</label>
                   <input
                     id="custom-location"
@@ -3836,6 +4023,12 @@ onBeforeUnmount(() => {
                   <button type="submit" class="btn-secondary" :disabled="!hasActiveCharacter || !activeSession.sceneLoaded || wsStatus !== 'connected' || !customLocation.trim() || isTurnBusy">
                     {{ m.director.switchLocationBtn }}
                   </button>
+                  <textarea
+                    v-model="customLocationDesc"
+                    rows="2"
+                    class="rpg-input scene-location-desc-input"
+                    :placeholder="worldMapMsg.sceneDescPlaceholder"
+                  />
                 </form>
               </div>
             </div>
@@ -4064,6 +4257,22 @@ onBeforeUnmount(() => {
       @reset-preview="handleResetPreview"
       @create="handleCreateCard"
       @resolve-suspected="handleResolveSuspected"
+    />
+
+    <ParchmentWorldMapModal
+      :open="worldMapOpen"
+      :locale="locale"
+      :locations="worldMapLocations"
+      :loading="loadingWorldMap"
+      :current-location-id="scene.location_id"
+      :current-location-name="scene.location"
+      :current-x="currentPosX"
+      :current-y="currentPosY"
+      :current-z="currentPosZ"
+      :estimate-fn="estimateMapTravel"
+      @close="worldMapOpen = false"
+      @confirm-move="confirmMapMove"
+      @confirm-custom-move="confirmCustomMapMove"
     />
 
     <!-- Full-Body NPC Portrait Lightbox (Click avatar to expand full vertical portrait) -->
@@ -6973,5 +7182,72 @@ onBeforeUnmount(() => {
     opacity: 0;
     transform: scale(1.55);
   }
+}
+
+.mini-compass-card {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  margin-top: 0.55rem;
+  padding: 0.45rem 0.6rem;
+  border-radius: 10px;
+  border: 1px solid rgba(188, 152, 92, 0.35);
+  background: rgba(34, 24, 14, 0.45);
+}
+.mini-compass-svg {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+}
+.mini-compass-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.mini-compass-title {
+  font-size: 0.78rem;
+  color: #e6d2aa;
+  font-weight: 600;
+}
+.btn-mini-compass {
+  border: 1px solid rgba(208, 170, 104, 0.5);
+  background: rgba(124, 78, 32, 0.4);
+  color: #f9ead0;
+  border-radius: 7px;
+  padding: 0.28rem 0.55rem;
+  font-size: 0.76rem;
+  cursor: pointer;
+}
+.remote-move-confirm-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.45rem;
+  border-radius: 10px;
+  border: 1px solid rgba(212, 175, 108, 0.55);
+  background: rgba(54, 37, 19, 0.9);
+  color: #f7e6c4;
+  font-size: 0.82rem;
+}
+.remote-move-confirm-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+.remote-move-confirm-actions {
+  display: flex;
+  gap: 0.45rem;
+}
+.scene-location-form {
+  flex-wrap: wrap;
+}
+.scene-location-desc-input {
+  flex-basis: 100%;
+  margin-top: 0.35rem;
+  resize: vertical;
+  font-size: 0.82rem;
 }
 </style>

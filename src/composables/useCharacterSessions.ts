@@ -30,6 +30,7 @@ export interface PendingScenePatch {
   }
   timeOfDay?: string
   location?: string
+  locationDescription?: string
 }
 
 export interface CharacterChatSession {
