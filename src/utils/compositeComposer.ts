@@ -67,6 +67,7 @@ export interface AtMentionCandidate {
   raceLabel: string
   avatar: string
   mobility?: NpcProfile['mobility']
+  sceneTier?: NpcProfile['sceneTier']
   searchText: string
 }
 
@@ -256,7 +257,9 @@ export function buildPerspectiveOptions(
     },
   ]
 
-  const visibleNpcs = activeNpcs.filter((n) => n.isActive !== false)
+  const visibleNpcs = activeNpcs.filter(
+    (n) => n.isActive !== false && n.sceneTier !== 'departed' && n.sceneTier !== 'nearby',
+  )
   visibleNpcs.forEach((npc, idx) => {
     const localizedName = translateNpcInfo(
       npc.id,
@@ -290,8 +293,13 @@ export function buildAtMentionCandidates(
   worldRaces?: Array<{ key: string; label: string; translations?: Record<string, string>; public_description?: string }>,
 ): AtMentionCandidate[] {
   const q = query.trim().toLowerCase()
+  const tierOrder = (tier?: NpcProfile['sceneTier']): number => {
+    if (tier === 'nearby') return 1
+    if (tier === 'departed') return 2
+    return 0
+  }
   return activeNpcs
-    .filter((npc) => npc.isActive !== false)
+    .filter((npc) => npc.isActive !== false || npc.sceneTier === 'departed')
     .map((npc) => {
       const info = translateNpcInfo(
         npc.id,
@@ -309,16 +317,24 @@ export function buildAtMentionCandidates(
       const searchText = [npc.name, npc.canonicalName ?? '', info.name, info.race, ...translationVals]
         .join(' ')
         .toLowerCase()
+      const sceneTier: NpcProfile['sceneTier'] =
+        npc.sceneTier === 'departed' || npc.isActive === false
+          ? 'departed'
+          : npc.sceneTier === 'nearby'
+            ? 'nearby'
+            : 'focus'
       return {
         id: npc.id,
         name: info.name,
         raceLabel: info.race,
         avatar: npc.avatar,
         mobility: npc.mobility,
+        sceneTier,
         searchText,
       }
     })
     .filter((item) => !q || item.searchText.includes(q))
+    .sort((a, b) => tierOrder(a.sceneTier) - tierOrder(b.sceneTier))
 }
 
 export function getSlashCommands(chatCopy: StoryMessages['chat']): SlashCommandDef[] {

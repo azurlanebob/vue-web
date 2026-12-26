@@ -252,4 +252,51 @@ describe('compositeComposer utilities', () => {
     const parsedDefault = parseComposerInput('尾巴向下縮著直視你', 'npc:npc-dog', npcsWithCreature, 'zh-TW', copy, '無名旅人')
     expect(parsedDefault.segments[0]?.content).toBe('*尾巴向下縮著直視你*')
   })
+
+  it('includes focus, nearby, and departed NPCs in @ mentions while excluding departed/nearby from perspective pills (BOB-47)', () => {
+    const copy = STORY_MESSAGES['zh-TW'].chat
+    const tieredNpcs: NpcProfile[] = [
+      { ...SAMPLE_NPCS[0]!, sceneTier: 'focus' },
+      {
+        id: 'npc-nearby-1',
+        name: '沉默樵夫',
+        canonicalName: 'Quiet Woodsman',
+        translations: { en: 'Quiet Woodsman', 'zh-TW': '沉默樵夫' },
+        race: '人類',
+        avatar: '',
+        badgeColor: '#999',
+        bio: 'Standing near the gate',
+        isActive: true,
+        sceneTier: 'nearby',
+        can_speak: true,
+      },
+      {
+        id: 'npc-departed-1',
+        name: '呼救女子',
+        canonicalName: 'Girl Crying for Help',
+        translations: { en: 'Girl Crying for Help', 'zh-TW': '呼救女子' },
+        race: '人類',
+        avatar: '',
+        badgeColor: '#aaa',
+        bio: 'Walked away down the trail',
+        isActive: false,
+        sceneTier: 'departed',
+        can_speak: true,
+      },
+    ]
+
+    const mentions = buildAtMentionCandidates(tieredNpcs, 'zh-TW', '')
+    expect(mentions.map((m) => m.id)).toEqual(['npc-innkeeper', 'npc-nearby-1', 'npc-departed-1'])
+    expect(mentions[1]?.sceneTier).toBe('nearby')
+    expect(mentions[2]?.sceneTier).toBe('departed')
+
+    const searchNearby = buildAtMentionCandidates(tieredNpcs, 'zh-TW', '樵夫')
+    expect(searchNearby).toHaveLength(1)
+    expect(searchNearby[0]?.id).toBe('npc-nearby-1')
+
+    const pills = buildPerspectiveOptions(tieredNpcs, 'zh-TW', copy)
+    expect(pills.some((p) => p.speakerId === 'npc-innkeeper')).toBe(true)
+    expect(pills.some((p) => p.speakerId === 'npc-nearby-1')).toBe(false)
+    expect(pills.some((p) => p.speakerId === 'npc-departed-1')).toBe(false)
+  })
 })

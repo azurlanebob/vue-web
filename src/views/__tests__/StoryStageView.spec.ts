@@ -3134,6 +3134,126 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     }
   })
 
+  it('renders 3-tier NPC sidebar with collapsed nearby search, engage pull-to-focus, and dimmed departed portrait inspection (BOB-47)', async () => {
+    const viaChar = {
+      ...makeTestCharacter('char-via-47', '維亞', '黑暗森林'),
+      is_active: true,
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/v1/characters') && !url.includes('/npc-knowledge') && !url.includes('/activate')) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ data: [viaChar], active_character_id: viaChar.id }),
+          })
+        }
+        return Promise.resolve({ ok: true, json: async () => ({ data: [], calendars: [] }) })
+      }),
+    )
+
+    const wrapper = mount(StoryStageView, {
+      global: { stubs: { CharacterCardModal: true } },
+    })
+    await flushPromises()
+
+    const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1]!
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      character_id: viaChar.id,
+      scene: {
+        location: '黑暗森林',
+        weather: '陰雲密佈',
+        time_of_day: '下午',
+        atmosphere: '靜謐',
+        star_time: { year: 1101, month: 1, day: 30, hour: 15, minute: 0 },
+        star_timestamp: 570241000,
+      },
+      npcs: [
+        {
+          id: 'npc-raha',
+          name: '拉哈',
+          canonical_name: 'Raha',
+          race: '人類',
+          mobility: 'companion',
+          appearance_summary: '披著深色斗篷的護衛',
+          is_active: true,
+          is_engaged: true,
+          scene_tier: 'focus',
+        },
+        {
+          id: 'npc-nearby-woodsman',
+          name: '沉默樵夫',
+          canonical_name: 'Quiet Woodsman',
+          race: '人類',
+          mobility: 'transient',
+          appearance_summary: '背著斧頭在林緣歇腳的樵夫',
+          is_active: true,
+          is_engaged: false,
+          scene_tier: 'nearby',
+        },
+        {
+          id: 'npc-departed-girl',
+          name: '呼救女子',
+          canonical_name: 'Girl Crying for Help',
+          race: '人類',
+          mobility: 'transient',
+          appearance_summary: '衣衫微破的小女孩',
+          avatar_url: 'https://cdn.azurlane.uk/npcs/npc-dyn-girl/initial.jpg',
+          is_active: false,
+          is_engaged: false,
+          scene_tier: 'departed',
+          departed_star_timestamp: 570241000,
+        },
+      ],
+    })
+    await flushPromises()
+
+    // Present heading shows Focus + Nearby count (2, excluding departed)
+    expect(wrapper.text()).toContain('🧙 在場 NPC（2）')
+    // Nearby section is collapsed by default
+    expect(wrapper.find('.nearby-search-input').exists()).toBe(false)
+    const toggleBtn = wrapper.find('.nearby-toggle-btn')
+    expect(toggleBtn.exists()).toBe(true)
+    expect(toggleBtn.text()).toContain('同場其他人物（1）')
+
+    // Dimmed departed card renders with 已離去 badge and Lightbox button, NOT in perspective pills
+    const departedCard = wrapper.find('.npc-card.is-departed')
+    expect(departedCard.exists()).toBe(true)
+    expect(departedCard.text()).toContain('已離去')
+    expect(wrapper.findAll('.perspective-pill').some((p) => p.text().includes('呼救女子'))).toBe(false)
+
+    // Clicking departed avatar opens full-body Lightbox
+    await departedCard.find('.npc-avatar-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.portrait-lightbox-backdrop').exists()).toBe(true)
+    await wrapper.find('.portrait-lightbox-close').trigger('click')
+    await flushPromises()
+
+    // Expanding nearby section and filtering by search finds Quiet Woodsman; clicking pulls to Focus and sends npc.engage
+    await toggleBtn.trigger('click')
+    await flushPromises()
+    const searchInput = wrapper.find('.nearby-search-input')
+    expect(searchInput.exists()).toBe(true)
+    await searchInput.setValue('樵夫')
+    await flushPromises()
+    const nearbyCard = wrapper.find('.npc-card.is-nearby')
+    expect(nearbyCard.exists()).toBe(true)
+    await nearbyCard.trigger('click')
+    await flushPromises()
+
+    const sentEngage = ws.sent.some((raw) => {
+      const parsed = JSON.parse(raw) as { type?: string; npc_id?: string }
+      return parsed.type === 'npc.engage' && parsed.npc_id === 'npc-nearby-woodsman'
+    })
+    expect(sentEngage).toBe(true)
+    expect(wrapper.find('.nearby-toggle-btn').exists()).toBe(false)
+    expect(wrapper.findAll('.perspective-pill').some((p) => p.text().includes('沉默樵夫'))).toBe(true)
+
+    wrapper.unmount()
+  })
+
   it('stages destination on composer without auto-sending upon confirming on world atlas, then sends when user submits (BOB-37)', async () => {
     const fetchMock = vi.fn().mockImplementation((url: string) => {
       if (url.includes('/v1/worlds/world_medieval/map')) {

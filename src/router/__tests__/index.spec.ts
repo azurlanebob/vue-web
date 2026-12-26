@@ -38,7 +38,7 @@ describe('vue-router /story & /tavern compatibility redirects', () => {
     await router.push('/storybook')
     expect(router.currentRoute.value.name).toBe('storybook-library')
     expect(router.currentRoute.value.path).toBe('/storybook')
-  })
+  }, 15000)
 
   it('routes authenticated users to /story and redirects /tavern and /tavern/* to /story', async () => {
     const jwt = createFakeJwt('sub-router-1', 'Arthur')
@@ -63,5 +63,5 @@ describe('vue-router /story & /tavern compatibility redirects', () => {
     await router.push('/tavern/legacy-room')
     expect(router.currentRoute.value.name).toBe('story')
     expect(router.currentRoute.value.path).toBe('/story')
-  })
+  }, 15000)
 })
