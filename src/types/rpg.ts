@@ -560,11 +560,22 @@ export interface ChatMessageItem {
   llm_fallback?: boolean
 }
 
+export interface NpcNameTimelineEntry {
+  effective_star_timestamp: number
+  name: string
+  canonical_name?: string
+  translations?: Record<string, string>
+  aliases?: string[]
+  source_message_id?: string
+}
+
 export interface NpcProfile {
   id: string
   canonicalName?: string
   name: string
   translations?: Record<string, string>
+  aliases?: string[]
+  nameTimeline?: NpcNameTimelineEntry[]
   race: string
   entity_kind?: string
   can_speak?: boolean
@@ -575,6 +586,7 @@ export interface NpcProfile {
   mobility?: 'anchored' | 'companion' | 'transient'
   homeLocation?: string
   appearanceSummary?: string
+  appearanceTranslations?: Record<string, string>
   isActive?: boolean
   isEngaged?: boolean
   sceneTier?: 'focus' | 'nearby' | 'departed'
@@ -587,6 +599,8 @@ export interface RawRoomNpc {
   canonical_name?: string
   name: string
   translations?: Record<string, string>
+  aliases?: string[]
+  name_timeline?: NpcNameTimelineEntry[]
   race?: string
   entity_kind?: string
   can_speak?: boolean
@@ -595,6 +609,7 @@ export interface RawRoomNpc {
   mobility?: string
   home_location?: string
   appearance_summary?: string
+  appearance_translations?: Record<string, string>
   is_active?: boolean
   is_engaged?: boolean
   scene_tier?: 'focus' | 'nearby' | 'departed' | string
@@ -615,6 +630,13 @@ export interface WSEventPayload {
   actor_type?: string
   actor_id?: string
   npc_id?: string
+  canonical_name?: string
+  aliases?: string[]
+  name_timeline?: NpcNameTimelineEntry[]
+  appearance_summary?: string
+  appearance_translations?: Record<string, string>
+  witness_character_ids?: string[]
+  translations?: Record<string, string>
   avatar?: ActorAvatar
   avatar_url?: string
   location_id?: string
@@ -977,6 +999,8 @@ export function normalizeRoomNpc(raw: RawRoomNpc): NpcProfile {
     canonicalName: raw.canonical_name?.trim() || known?.canonicalName,
     name: raw.name || known?.name || '無名旅伴',
     translations: raw.translations && Object.keys(raw.translations).length > 0 ? raw.translations : known?.translations,
+    aliases: Array.isArray(raw.aliases) && raw.aliases.length > 0 ? raw.aliases : undefined,
+    nameTimeline: Array.isArray(raw.name_timeline) && raw.name_timeline.length > 0 ? raw.name_timeline : undefined,
     race: raw.race || known?.race || '人類',
     entity_kind: raw.entity_kind || 'sentient',
     can_speak: raw.can_speak ?? raw.entity_kind !== 'creature',
@@ -993,6 +1017,10 @@ export function normalizeRoomNpc(raw: RawRoomNpc): NpcProfile {
           : known?.mobility || 'anchored',
     homeLocation: raw.home_location || known?.homeLocation,
     appearanceSummary: raw.appearance_summary || known?.appearanceSummary,
+    appearanceTranslations:
+      raw.appearance_translations && Object.keys(raw.appearance_translations).length > 0
+        ? raw.appearance_translations
+        : undefined,
     isActive: raw.is_active ?? true,
     isEngaged: raw.is_engaged ?? true,
     sceneTier,
@@ -1011,10 +1039,12 @@ export interface StorybookProfile {
   name: string
   canonical_name?: string | null
   translations?: Record<string, string> | null
+  aliases?: string[] | null
   race: string
   gender?: string
   body_type?: string
   appearance_summary: string
+  appearance_translations?: Record<string, string> | null
   avatar_url?: string | null
   avatars?: NpcAvatar[]
   mobility?: string

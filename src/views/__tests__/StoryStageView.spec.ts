@@ -3404,4 +3404,134 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.find('.composer-staged-bar').exists()).toBe(false)
     wrapper.unmount()
   })
+
+  it('updates sidebar NPC name and appearance summary on npc.identity.updated / npc.appearance.updated while keeping old messages unchanged (BOB-48)', async () => {
+    const fetchMock = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/v1/characters')) {
+        return {
+          ok: true,
+          json: async () => ({
+            data: [
+              {
+                id: 'char-bob48-view',
+                user_sub: 'user-1',
+                world_id: 'world_medieval',
+                name: '無名旅人',
+                is_active: true,
+                visibility_profile: { race: '人類', body_type: '勻稱', gender: '男性', appearance_notes: '一般長相', visible_equipment: [] },
+                identity_card: { names: [], origins: [], titles: [], skills: [], passives: [], items: [], backstory: '' },
+              },
+            ],
+            active_character_id: 'char-bob48-view',
+          }),
+        }
+      }
+      return { ok: true, json: async () => ({ data: [], calendars: [] }) }
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = mount(StoryStageView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+          Teleport: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1]!
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      character_id: 'char-bob48-view',
+      scene: {
+        location: '迷霧森林',
+        weather: '薄霧瀰漫',
+        time_of_day: '清晨',
+        atmosphere: '靜謐',
+        star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 20 },
+        star_timestamp: 57024000820,
+      },
+      npcs: [
+        {
+          id: 'npc-dyn-anna-live',
+          canonical_name: 'Woman Crying for Help',
+          name: '呼救女子',
+          translations: { en: 'Woman Crying for Help', 'zh-TW': '呼救女子' },
+          race: '人類',
+          appearance_summary: '年輕女性，膚色蒼白，全身赤裸，蜷縮在樹根旁。',
+          is_active: true,
+          is_engaged: true,
+        },
+      ],
+    })
+    await flushPromises()
+
+    ws.emitServerEvent({
+      type: 'message.created',
+      room_id: 'tavern-1',
+      character_id: 'char-bob48-view',
+      message_id: '01JMSGOLDLIVE000000000001',
+      sender_type: 'npc',
+      sender_id: 'npc-dyn-anna-live',
+      sender_name: '呼救女子',
+      star_timestamp: 57024000800,
+      content: '救命……',
+      created_at: '2026-12-26T00:00:00Z',
+    })
+    await flushPromises()
+
+    expect(wrapper.find('.npc-list').text()).toContain('呼救女子')
+    expect(wrapper.find('.npc-list').text()).toContain('全身赤裸')
+
+    ws.emitServerEvent({
+      type: 'npc.identity.updated',
+      room_id: 'tavern-1',
+      npc_id: 'npc-dyn-anna-live',
+      sender_id: 'npc-dyn-anna-live',
+      sender_name: '安娜',
+      canonical_name: 'Anna',
+      translations: { en: 'Anna', 'zh-TW': '安娜' },
+      aliases: ['呼救女子', 'Woman Crying for Help'],
+      witness_character_ids: ['char-bob48-view'],
+      effective_star_timestamp: 57024000810,
+      name_timeline: [
+        {
+          effective_star_timestamp: 0,
+          name: '呼救女子',
+          canonical_name: 'Woman Crying for Help',
+          translations: { en: 'Woman Crying for Help', 'zh-TW': '呼救女子' },
+        },
+        {
+          effective_star_timestamp: 57024000810,
+          name: '安娜',
+          canonical_name: 'Anna',
+          translations: { en: 'Anna', 'zh-TW': '安娜' },
+        },
+      ],
+    })
+    ws.emitServerEvent({
+      type: 'npc.appearance.updated',
+      room_id: 'tavern-1',
+      npc_id: 'npc-dyn-anna-live',
+      sender_id: 'npc-dyn-anna-live',
+      appearance_summary: '年輕女性，膚色蒼白，已穿上借來的皮甲與斗篷。',
+      appearance_translations: {
+        en: 'Young pale-skinned woman wearing borrowed leather armor and a cloak.',
+        'zh-TW': '年輕女性，膚色蒼白，已穿上借來的皮甲與斗篷。',
+      },
+      effective_star_timestamp: 57024000815,
+    })
+    await flushPromises()
+
+    // Sidebar immediately updates to "安娜" and new appearance summary
+    expect(wrapper.find('.npc-list').text()).toContain('安娜')
+    expect(wrapper.find('.npc-list').text()).toContain('已穿上借來的皮甲與斗篷')
+    expect(wrapper.find('.npc-list').text()).not.toContain('全身赤裸')
+    // Historical message from T=800 keeps "呼救女子"
+    expect(wrapper.find('.msg-row').text()).toContain('呼救女子')
+    wrapper.unmount()
+  })
 })

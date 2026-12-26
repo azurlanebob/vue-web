@@ -84,6 +84,7 @@ const filteredDirectory = computed<StorybookProfile[]>(() => {
     if (item.name.toLowerCase().includes(needle)) return true
     if (localizedBookName(item).toLowerCase().includes(needle)) return true
     if (item.canonical_name && item.canonical_name.toLowerCase().includes(needle)) return true
+    if (Array.isArray(item.aliases) && item.aliases.some((a) => a.toLowerCase().includes(needle))) return true
     return Object.values(item.translations ?? {}).some((val) => val.toLowerCase().includes(needle))
   })
 })
@@ -133,7 +134,8 @@ function formatProfileAppearance(item: StorybookProfile): string {
   if (item.entity_type === 'character') {
     return translateAppearanceNotes(item.appearance_summary || '一般長相', locale.value)
   }
-  return item.appearance_summary || ''
+  const tr = item.appearance_translations?.[locale.value]?.trim()
+  return tr || item.appearance_summary || ''
 }
 
 function formatEntryContent(entry: StorybookEntry): string {
