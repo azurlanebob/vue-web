@@ -73,6 +73,7 @@ export interface StoryMessages {
     travelerLeaveCircleBtn: string
     pendingConfirmCount: string
     suspectedQuickHint: string
+    confirmedNoteQuickHint: string
     suspectedKeepBtn: string
     suspectedKeepingBtn: string
     suspectedDeleteBtn: string
@@ -360,6 +361,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       travelerLeaveCircleBtn: 'Step away',
       pendingConfirmCount: 'Pending {n}',
       suspectedQuickHint: 'Unconfirmed record. Keep it as official history or remove the misread.',
+      confirmedNoteQuickHint: 'Personal identity note. You can remove a misread without affecting public appearance or past history.',
       suspectedKeepBtn: '✓ Keep (Confirm)',
       suspectedKeepingBtn: 'Confirming…',
       suspectedDeleteBtn: '✕ Remove Misread',
@@ -645,6 +647,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       travelerLeaveCircleBtn: '離開對話',
       pendingConfirmCount: '待確認 {n}',
       suspectedQuickHint: '此紀錄尚未確認。可保留為正式紀錄，或刪除錯誤判斷。',
+      confirmedNoteQuickHint: '私人身份筆記可刪除誤判，不影響公開外觀與過往正史。',
       suspectedKeepBtn: '✓ 保留（移除疑似）',
       suspectedKeepingBtn: '保留中…',
       suspectedDeleteBtn: '✕ 刪除誤判',
@@ -930,6 +933,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       travelerLeaveCircleBtn: '离开对话',
       pendingConfirmCount: '待确认 {n}',
       suspectedQuickHint: '此记录尚未确认。可保留为正式记录，或删除错误判断。',
+      confirmedNoteQuickHint: '私人身份笔记可删除误判，不影响公开外观与过往正史。',
       suspectedKeepBtn: '✓ 保留（移除疑似）',
       suspectedKeepingBtn: '保留中…',
       suspectedDeleteBtn: '✕ 删除误判',
@@ -1215,6 +1219,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       travelerLeaveCircleBtn: '輪を離れる',
       pendingConfirmCount: '未確認 {n}',
       suspectedQuickHint: '未確認の記録です。正式な記録として残すか、誤認を削除できます。',
+      confirmedNoteQuickHint: '個人の身分メモから誤認を削除できます（外見装備や過去の正史には影響しません）。',
       suspectedKeepBtn: '✓ 残す（確定）',
       suspectedKeepingBtn: '確定中…',
       suspectedDeleteBtn: '✕ 誤認を削除',
@@ -1500,6 +1505,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       travelerLeaveCircleBtn: '대화 나가기',
       pendingConfirmCount: '확인 대기 {n}',
       suspectedQuickHint: '아직 확인되지 않은 기록입니다. 정식 기록으로 남기거나 오판을 삭제할 수 있습니다.',
+      confirmedNoteQuickHint: '개인 신분 메모의 오판을 삭제할 수 있으며 공개 외형과 과거 정사에는 영향을 주지 않습니다.',
       suspectedKeepBtn: '✓ 유지(확정)',
       suspectedKeepingBtn: '확정 중…',
       suspectedDeleteBtn: '✕ 오판 삭제',
@@ -1785,6 +1791,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       travelerLeaveCircleBtn: 'Apartarse',
       pendingConfirmCount: 'Pendientes {n}',
       suspectedQuickHint: 'Registro sin confirmar. Consérvalo como historial oficial o elimina el error.',
+      confirmedNoteQuickHint: 'Nota personal de identidad. Puedes eliminar un error sin afectar la apariencia pública ni el historial pasado.',
       suspectedKeepBtn: '✓ Conservar',
       suspectedKeepingBtn: 'Confirmando…',
       suspectedDeleteBtn: '✕ Quitar error',
@@ -2070,6 +2077,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       travelerLeaveCircleBtn: 'Sair da roda',
       pendingConfirmCount: 'Pendentes {n}',
       suspectedQuickHint: 'Registro não confirmado. Mantenha como crônica oficial ou remova o equívoco.',
+      confirmedNoteQuickHint: 'Nota pessoal de identidade. Você pode remover um equívoco sem afetar a aparência pública ou o histórico passado.',
       suspectedKeepBtn: '✓ Manter',
       suspectedKeepingBtn: 'Confirmando…',
       suspectedDeleteBtn: '✕ Remover erro',
@@ -2355,6 +2363,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       travelerLeaveCircleBtn: 'Quitter le cercle',
       pendingConfirmCount: 'En attente {n}',
       suspectedQuickHint: 'Entrée non confirmée. Conservez-la dans votre chronique ou supprimez l’erreur.',
+      confirmedNoteQuickHint: 'Note d’identité personnelle. Vous pouvez supprimer une erreur sans toucher à l’apparence publique ni au passé.',
       suspectedKeepBtn: '✓ Conserver',
       suspectedKeepingBtn: 'Confirmation…',
       suspectedDeleteBtn: '✕ Retirer l’erreur',
@@ -2640,6 +2649,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       travelerLeaveCircleBtn: 'Runde verlassen',
       pendingConfirmCount: 'Offen {n}',
       suspectedQuickHint: 'Unbestätigter Eintrag. Als Chronik behalten oder Fehldeutung entfernen.',
+      confirmedNoteQuickHint: 'Persönliche Identitätsnotiz. Fehldeutungen lassen sich entfernen, ohne Aussehen oder Vergangenheit zu ändern.',
       suspectedKeepBtn: '✓ Behalten',
       suspectedKeepingBtn: 'Wird bestätigt…',
       suspectedDeleteBtn: '✕ Entfernen',
@@ -2925,6 +2935,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       travelerLeaveCircleBtn: 'Покинуть беседу',
       pendingConfirmCount: 'Ожидают {n}',
       suspectedQuickHint: 'Неподтверждённая запись. Можно оставить в хронике или удалить ошибку.',
+      confirmedNoteQuickHint: 'Личная заметка личности. Можно удалить ошибку, не затрагивая внешность и прошлое.',
       suspectedKeepBtn: '✓ Оставить',
       suspectedKeepingBtn: 'Сохранение…',
       suspectedDeleteBtn: '✕ Удалить ошибку',
@@ -3210,6 +3221,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       travelerLeaveCircleBtn: 'Tinggalkan percakapan',
       pendingConfirmCount: 'Menunggu {n}',
       suspectedQuickHint: 'Catatan belum pasti. Simpan sebagai catatan resmi atau hapus kekeliruan.',
+      confirmedNoteQuickHint: 'Catatan identitas pribadi. Kekeliruan dapat dihapus tanpa memengaruhi penampilan publik atau riwayat lampau.',
       suspectedKeepBtn: '✓ Simpan (Pastikan)',
       suspectedKeepingBtn: 'Menyimpan…',
       suspectedDeleteBtn: '✕ Hapus Kekeliruan',

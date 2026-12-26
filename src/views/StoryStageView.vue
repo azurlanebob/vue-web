@@ -510,6 +510,7 @@ const activeSuspectedQuickItem = ref<{
   section: SuspectedSection
   rawValue: string
   displayTitle: string
+  status: 'suspected' | 'confirmed'
 } | null>(null)
 const confirmDeleteQuick = ref(false)
 const pendingQuickAction = ref<'keep' | 'delete' | null>(null)
@@ -545,7 +546,12 @@ function isQuickActionLoading(action: 'keep' | 'delete'): boolean {
   return pendingQuickAction.value === action
 }
 
-function toggleQuickSuspected(section: SuspectedSection, rawValue: string, displayTitle: string): void {
+function toggleQuickSuspected(
+  section: SuspectedSection,
+  rawValue: string,
+  displayTitle: string,
+  status: 'suspected' | 'confirmed' = 'suspected',
+): void {
   if (resolvingSuspected.value) return
   const cur = activeSuspectedQuickItem.value
   if (cur && cur.section === section && cur.rawValue === rawValue) {
@@ -553,7 +559,7 @@ function toggleQuickSuspected(section: SuspectedSection, rawValue: string, displ
     confirmDeleteQuick.value = false
     return
   }
-  activeSuspectedQuickItem.value = { section, rawValue, displayTitle }
+  activeSuspectedQuickItem.value = { section, rawValue, displayTitle, status }
   confirmDeleteQuick.value = false
 }
 
@@ -2962,7 +2968,7 @@ onBeforeUnmount(() => {
                           ? `${m.sidebar.recordedAtPrefix}${formatLearnedAt(eq.recorded_at)}`
                           : undefined
                     "
-                    @click="toggleQuickSuspected('visible_equipment', eq.value, translateEquipment(eq.value, locale))"
+                    @click="toggleQuickSuspected('visible_equipment', eq.value, translateEquipment(eq.value, locale), 'suspected')"
                   >
                     {{ translateEquipment(eq.value, locale) }}
                     <sup>{{ m.sidebar.suspectedShort }} ▾</sup>
@@ -2989,9 +2995,11 @@ onBeforeUnmount(() => {
                 :aria-busy="resolvingSuspected ? 'true' : undefined"
               >
                 <div class="suspected-quick-title">
-                  {{ activeSuspectedQuickItem.displayTitle }}（{{ m.sidebar.suspectedBadge }}）
+                  {{ activeSuspectedQuickItem.displayTitle }}<template v-if="activeSuspectedQuickItem.status === 'suspected'">（{{ m.sidebar.suspectedBadge }}）</template>
                 </div>
-                <p class="suspected-quick-hint">✦ {{ m.sidebar.suspectedQuickHint }}</p>
+                <p class="suspected-quick-hint">
+                  ✦ {{ activeSuspectedQuickItem.status === 'suspected' ? m.sidebar.suspectedQuickHint : m.sidebar.confirmedNoteQuickHint }}
+                </p>
                 <div class="suspected-quick-actions">
                   <template v-if="confirmDeleteQuick">
                     <button
@@ -3025,6 +3033,7 @@ onBeforeUnmount(() => {
                   </template>
                   <template v-else>
                     <button
+                      v-if="activeSuspectedQuickItem.status === 'suspected'"
                       type="button"
                       class="btn-quick-keep"
                       :class="{ 'is-loading': isQuickActionLoading('keep') }"
@@ -3108,14 +3117,20 @@ onBeforeUnmount(() => {
                           ? `${formatLearnedAt(item.recordedAt)}${item.note ? ' · ' + item.note : ''}`
                           : item.note || undefined
                     "
-                    @click="toggleQuickSuspected(item.section, item.rawValue, `${item.group}：${item.text}`)"
+                    @click="toggleQuickSuspected(item.section, item.rawValue, `${item.group}：${item.text}`, 'suspected')"
                   >
                     <em>{{ item.group }}</em> {{ item.text }}
                     <sup>{{ m.sidebar.suspectedBadge }} ▾</sup>
                   </button>
-                  <span
+                  <button
                     v-else
-                    class="mini-tag"
+                    type="button"
+                    class="mini-tag is-removable is-interactive"
+                    :disabled="resolvingSuspected"
+                    :aria-expanded="
+                      activeSuspectedQuickItem?.section === item.section &&
+                      activeSuspectedQuickItem?.rawValue === item.rawValue
+                    "
                     :title="
                       item.recordedStarTime
                         ? `${formatStarTimeShort(item.recordedStarTime, locale)}${item.note ? ' · ' + item.note : ''}`
@@ -3123,9 +3138,10 @@ onBeforeUnmount(() => {
                           ? `${formatLearnedAt(item.recordedAt)}${item.note ? ' · ' + item.note : ''}`
                           : item.note || undefined
                     "
+                    @click="toggleQuickSuspected(item.section, item.rawValue, `${item.group}：${item.text}`, 'confirmed')"
                   >
                     <em>{{ item.group }}</em> {{ item.text }}
-                  </span>
+                  </button>
                 </template>
                 <span v-if="hiddenTagsSummary.length > 10" class="mini-more">{{ m.sidebar.moreCount.replace('{n}', String(hiddenTagsSummary.length - 10)) }}</span>
               </div>
@@ -3137,9 +3153,11 @@ onBeforeUnmount(() => {
                 :aria-busy="resolvingSuspected ? 'true' : undefined"
               >
                 <div class="suspected-quick-title">
-                  {{ activeSuspectedQuickItem.displayTitle }}（{{ m.sidebar.suspectedBadge }}）
+                  {{ activeSuspectedQuickItem.displayTitle }}<template v-if="activeSuspectedQuickItem.status === 'suspected'">（{{ m.sidebar.suspectedBadge }}）</template>
                 </div>
-                <p class="suspected-quick-hint">✦ {{ m.sidebar.suspectedQuickHint }}</p>
+                <p class="suspected-quick-hint">
+                  ✦ {{ activeSuspectedQuickItem.status === 'suspected' ? m.sidebar.suspectedQuickHint : m.sidebar.confirmedNoteQuickHint }}
+                </p>
                 <div class="suspected-quick-actions">
                   <template v-if="confirmDeleteQuick">
                     <button
@@ -3173,6 +3191,7 @@ onBeforeUnmount(() => {
                   </template>
                   <template v-else>
                     <button
+                      v-if="activeSuspectedQuickItem.status === 'suspected'"
                       type="button"
                       class="btn-quick-keep"
                       :class="{ 'is-loading': isQuickActionLoading('keep') }"
@@ -4615,6 +4634,11 @@ onBeforeUnmount(() => {
 .mini-tag.is-interactive:hover {
   border-color: rgba(214, 168, 86, 0.68);
   background: rgba(154, 159, 174, 0.24);
+}
+
+.mini-tag.is-removable.is-interactive:hover {
+  border-color: rgba(214, 168, 86, 0.55);
+  background: rgba(214, 168, 86, 0.14);
 }
 
 .suspected-quick-popover {
