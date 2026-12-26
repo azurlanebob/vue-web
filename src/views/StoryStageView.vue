@@ -579,61 +579,52 @@ async function estimateMapTravel(target: WorldMapLocation): Promise<TravelEstima
   })
 }
 
-function confirmMapMove(payload: { location: WorldMapLocation; sceneDescription?: string }): void {
+function confirmMapMove(payload: {
+  location: WorldMapLocation
+  sceneDescription?: string
+  estimate?: TravelEstimateResponse | null
+}): void {
   if (isTurnBusy.value) return
   worldMapOpen.value = false
+  sceneDrawerOpen.value = false
   pendingMoveConfirm.value = null
+  const travelLabel =
+    payload.estimate?.duration_label ||
+    (payload.estimate && payload.estimate.travel_minutes > 0
+      ? `~${Math.max(1, Math.round(payload.estimate.travel_minutes))}m`
+      : undefined)
   const patch = activeSession.value.pendingScenePatch
-  activeSession.value.pendingScenePatch = {
-    ...patch,
-    locationId: undefined,
-    location: undefined,
-    locationDescription: undefined,
-  }
-  const partial: Partial<SceneSnapshot> = {
-    location_id: payload.location.id,
-    location: payload.location.name,
-    location_description: payload.sceneDescription || undefined,
-  }
-  if (socket && socket.readyState === WebSocket.OPEN) {
-    sceneDrawerOpen.value = false
-    triggerSceneChange(partial)
-    return
-  }
   activeSession.value.pendingScenePatch = {
     ...patch,
     locationId: payload.location.id,
     location: payload.location.name,
+    locationTranslations: payload.location.translations,
     locationDescription: payload.sceneDescription || undefined,
+    locationTravelLabel: travelLabel,
   }
+  void nextTick(() => {
+    textareaRef.value?.focus()
+  })
 }
 
 function confirmCustomMapMove(payload: { locationName: string; sceneDescription?: string }): void {
   if (isTurnBusy.value || !payload.locationName.trim()) return
   const targetName = payload.locationName.trim()
   worldMapOpen.value = false
+  sceneDrawerOpen.value = false
   pendingMoveConfirm.value = null
   const patch = activeSession.value.pendingScenePatch
   activeSession.value.pendingScenePatch = {
     ...patch,
     locationId: undefined,
-    location: undefined,
-    locationDescription: undefined,
-  }
-  const partial: Partial<SceneSnapshot> = {
     location: targetName,
-    location_description: payload.sceneDescription || undefined,
-  }
-  if (socket && socket.readyState === WebSocket.OPEN) {
-    sceneDrawerOpen.value = false
-    triggerSceneChange(partial)
-    return
-  }
-  activeSession.value.pendingScenePatch = {
-    ...patch,
-    location: targetName,
+    locationTranslations: undefined,
     locationDescription: payload.sceneDescription || undefined,
+    locationTravelLabel: undefined,
   }
+  void nextTick(() => {
+    textareaRef.value?.focus()
+  })
 }
 
 async function selectMoveDestinationWithCheck(locationName: string, sceneDescription?: string): Promise<void> {
@@ -674,28 +665,21 @@ function approvePendingRemoteMove(): void {
   const pending = pendingMoveConfirm.value
   if (!pending || isTurnBusy.value) return
   pendingMoveConfirm.value = null
-  const partial: Partial<SceneSnapshot> = {
-    location_id: pending.locationId,
-    location: pending.locationName,
-    location_description: pending.sceneDescription,
-  }
-  if (!activeSession.value.draftText.trim() && socket && socket.readyState === WebSocket.OPEN) {
-    activeSession.value.pendingScenePatch = {
-      ...activeSession.value.pendingScenePatch,
-      locationId: undefined,
-      location: undefined,
-      locationDescription: undefined,
-    }
-    sceneDrawerOpen.value = false
-    triggerSceneChange(partial)
-    return
-  }
+  const travelLabel =
+    pending.estimate.duration_label ||
+    (pending.estimate.travel_minutes > 0
+      ? `~${Math.max(1, Math.round(pending.estimate.travel_minutes))}m`
+      : undefined)
   activeSession.value.pendingScenePatch = {
     ...activeSession.value.pendingScenePatch,
     locationId: pending.locationId,
     location: pending.locationName,
     locationDescription: pending.sceneDescription,
+    locationTravelLabel: travelLabel,
   }
+  void nextTick(() => {
+    textareaRef.value?.focus()
+  })
 }
 
 const displayedLocationStatus = computed(() => {
@@ -2550,6 +2534,17 @@ function stageTimeOfDay(t: string): void {
 
 function clearStagedField(field: keyof PendingScenePatch): void {
   const patch = activeSession.value.pendingScenePatch
+  if (field === 'location') {
+    activeSession.value.pendingScenePatch = {
+      ...patch,
+      location: undefined,
+      locationId: undefined,
+      locationTranslations: undefined,
+      locationDescription: undefined,
+      locationTravelLabel: undefined,
+    }
+    return
+  }
   activeSession.value.pendingScenePatch = {
     ...patch,
     [field]: undefined,
@@ -4039,7 +4034,10 @@ onBeforeUnmount(() => {
           <span class="staged-bar-title">✦ {{ m.chat.stagedBannerTitle }}</span>
           <div class="staged-chips">
             <span v-if="pendingScenePatch.location" class="staged-chip is-location">
-              📍 {{ displayLocation(pendingScenePatch.location) }}
+              📍 {{ displayLocation(pendingScenePatch.location, pendingScenePatch.locationTranslations ?? null) }}
+              <small v-if="pendingScenePatch.locationTravelLabel" class="staged-chip-meta">
+                · {{ pendingScenePatch.locationTravelLabel }}
+              </small>
               <button type="button" class="staged-chip-remove" aria-label="Remove location" @click="clearStagedField('location')">✕</button>
             </span>
             <span v-if="pendingScenePatch.weather" class="staged-chip is-weather">
