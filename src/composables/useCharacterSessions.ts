@@ -29,6 +29,7 @@ export interface PendingScenePatch {
     label: string
   }
   timeOfDay?: string
+  locationId?: string
   location?: string
   locationDescription?: string
 }
