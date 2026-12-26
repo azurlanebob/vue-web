@@ -12,7 +12,7 @@ import { formatStarTimeShort } from '@/utils/starCalendar'
 const route = useRoute()
 const router = useRouter()
 const { isAuthenticated } = useAuth()
-const { locale, localeOptions, storybookMessages, tavernMessages, setLocale, syncDetectedLocale } = useLocale()
+const { locale, localeOptions, storybookMessages, storyMessages, setLocale, syncDetectedLocale } = useLocale()
 const sb = storybookMessages
 
 syncDetectedLocale()
@@ -222,7 +222,7 @@ function backToLibrary(): void {
 
 function goWriteStory(): void {
   if (isAuthenticated.value) {
-    void router.push({ name: 'tavern' })
+    void router.push({ name: 'story' })
   } else {
     void router.push({ name: 'login' })
   }
@@ -352,12 +352,12 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="sb-header-actions">
-        <label for="sb-locale-select" class="visually-hidden">{{ tavernMessages.localeSelectorLabel }}</label>
+        <label for="sb-locale-select" class="visually-hidden">{{ storyMessages.localeSelectorLabel }}</label>
         <select
           id="sb-locale-select"
           class="sb-locale-select"
           :value="locale"
-          :aria-label="tavernMessages.localeSelectorLabel"
+          :aria-label="storyMessages.localeSelectorLabel"
           @change="handleLocaleChange"
         >
           <option v-for="opt in localeOptions" :key="opt.code" :value="opt.code">
@@ -365,8 +365,8 @@ onBeforeUnmount(() => {
           </option>
         </select>
 
-        <button type="button" class="sb-tavern-btn" @click="goWriteStory">
-          {{ isAuthenticated ? sb.backToTavern : sb.signInToWrite }}
+        <button type="button" class="sb-story-btn" @click="goWriteStory">
+          {{ isAuthenticated ? sb.backToStory : sb.signInToWrite }}
         </button>
       </div>
     </header>
@@ -793,7 +793,7 @@ onBeforeUnmount(() => {
 
 .sb-locale-select,
 .sb-nav-btn,
-.sb-tavern-btn {
+.sb-story-btn {
   padding: 0.42rem 0.85rem;
   border-radius: 999px;
   border: 1px solid var(--border-gold);
@@ -803,7 +803,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.sb-tavern-btn {
+.sb-story-btn {
   border-color: var(--border-gold-strong);
   background: rgba(224, 178, 92, 0.14);
 }

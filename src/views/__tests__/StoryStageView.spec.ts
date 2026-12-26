@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
-import TavernLobbyView from '@/views/TavernLobbyView.vue'
+import StoryStageView from '@/views/StoryStageView.vue'
 import { useCharacters } from '@/composables/useCharacters'
 import { useLocale } from '@/composables/useLocale'
 
@@ -86,7 +86,7 @@ function makeTestCharacter(id = 'char-default-1', name = '無名旅人', startin
   }
 }
 
-describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
+describe('StoryStageView single-book dynamic scene & NPC roster', () => {
   beforeEach(() => {
     localStorage.clear()
     useLocale().setLocale('zh-TW', false)
@@ -118,7 +118,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
   })
 
   it('renders immersive chapter footprints without room-switching buttons and syncs scene.updated dynamically', async () => {
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -256,7 +256,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
   })
 
   it('caps rendered chapter footprints to the latest 5 locations with a leading ellipsis when truncated', async () => {
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -362,7 +362,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -442,7 +442,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.find('.btn-toggle-original').text()).toBe('Translated')
 
     // Switch locale manually to ja -> persists, notifies WS, reloads history, and backfills pending translations
-    await wrapper.find('#tavern-locale-select').setValue('ja')
+    await wrapper.find('#story-locale-select').setValue('ja')
     await flushPromises()
 
     expect(localStorage.getItem('storing_locale')).toBe('ja')
@@ -486,7 +486,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       }),
     )
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -505,7 +505,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     const t2 = 570242550 // Next day
     const tFuture = 570299999
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -663,7 +663,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
   })
 
   it('renders 0-NPC narrator_only, no_reply, action_only, and interrupt beats without jargon or stuck speaker state', async () => {
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -812,7 +812,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       }),
     )
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -901,7 +901,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       }),
     )
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -963,7 +963,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
   })
 
   it('renders immersive location status tag, 16:10 visual, summary, visible objects and enforces Star Calendar causality on location.visual.updated', async () => {
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -1113,7 +1113,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
 
     vi.useFakeTimers()
     try {
-      const wrapper = mount(TavernLobbyView, {
+      const wrapper = mount(StoryStageView, {
         global: {
           stubs: {
             CharacterCardModal: true,
@@ -1344,7 +1344,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       }),
     )
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -1549,7 +1549,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       }),
     )
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -1678,7 +1678,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       }),
     )
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -1739,7 +1739,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       }),
     )
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -1829,7 +1829,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       }),
     )
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: {
@@ -1853,7 +1853,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
   })
 
   it('renders character parchment shimmer placeholder, upgrades on character.avatar.updated, enforces <= T causality, and opens unified 9:16 Lightbox (BOB-35)', async () => {
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -1963,7 +1963,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
   })
 
   it('renders co-located travelers states, separates Lightbox click from knock gesture, and isolates peer circle bubbles (BOB-35)', async () => {
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -2149,7 +2149,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
   })
 
   it('provides 2-column composite composer with @ mention <= T filtering, Writing Guide, /gm isolation, and seamless co-op NPC bubbles', async () => {
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -2273,7 +2273,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       }),
     )
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: {
         stubs: {
           CharacterCardModal: true,
@@ -2348,7 +2348,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       }),
     )
 
-    const wrapper = mount(TavernLobbyView)
+    const wrapper = mount(StoryStageView)
     await flushPromises()
 
     // Open char-2 via Alt+K quick search panel + ArrowDown + Enter
@@ -2447,7 +2447,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       }),
     )
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: { stubs: { CharacterCardModal: true } },
     })
     await flushPromises()
@@ -2482,7 +2482,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
     wrapper.unmount()
 
     // Remounting preserves dismissed state from localStorage
-    const wrapper2 = mount(TavernLobbyView, {
+    const wrapper2 = mount(StoryStageView, {
       global: { stubs: { CharacterCardModal: true } },
     })
     await flushPromises()
@@ -2581,7 +2581,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       }),
     )
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: { stubs: { CharacterCardModal: true } },
     })
     await flushPromises()
@@ -2668,7 +2668,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       }),
     )
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: { stubs: { CharacterCardModal: true } },
     })
     await flushPromises()
@@ -2719,7 +2719,7 @@ describe('TavernLobbyView single-book dynamic scene & NPC roster', () => {
       }),
     )
 
-    const wrapper = mount(TavernLobbyView, {
+    const wrapper = mount(StoryStageView, {
       global: { stubs: { CharacterCardModal: true } },
     })
     await flushPromises()

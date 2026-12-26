@@ -129,7 +129,7 @@ function loadLocalCache(sub: string): PlayerCharacter[] | null {
 
 export function useCharacters() {
   const { user } = useAuth()
-  const { tavernMessages } = useLocale()
+  const { storyMessages } = useLocale()
 
   const activeCharacter = computed<PlayerCharacter | null>(() => {
     if (characters.value.length === 0) return null
@@ -231,7 +231,7 @@ export function useCharacters() {
       characters.value = cached
       activeCharacterId.value = cached.find((c) => c.is_active)?.id ?? cached[0].id
       npcKnowledgeByCharacterId.value = {}
-      characterError.value = tavernMessages.value.sidebar.offlineCacheNotice
+      characterError.value = storyMessages.value.sidebar.offlineCacheNotice
     } finally {
       loadingCharacters.value = false
     }
@@ -252,7 +252,7 @@ export function useCharacters() {
   }): Promise<{ preview: AdvancedCreationPreview | null; error: string | null }> {
     const current = user.value
     if (!current) {
-      return { preview: null, error: tavernMessages.value.sidebar.createCharError }
+      return { preview: null, error: storyMessages.value.sidebar.createCharError }
     }
 
     previewingCharacter.value = true
@@ -270,13 +270,13 @@ export function useCharacters() {
       }
       if (!res.ok || !json.data) {
         const firstErr = json.errors ? Object.values(json.errors).flat()[0] : undefined
-        const msg = firstErr || json.message || tavernMessages.value.modal.previewFallbackError
+        const msg = firstErr || json.message || storyMessages.value.modal.previewFallbackError
         characterError.value = msg
         return { preview: null, error: msg }
       }
       return { preview: json.data, error: null }
     } catch {
-      const msg = tavernMessages.value.modal.previewUnavailableError
+      const msg = storyMessages.value.modal.previewUnavailableError
       characterError.value = msg
       return { preview: null, error: msg }
     } finally {
@@ -329,7 +329,7 @@ export function useCharacters() {
         body: JSON.stringify(bodyPayload),
       })
       if (!res.ok) {
-        throw new Error(`${tavernMessages.value.sidebar.createCharError} (${res.status})`)
+        throw new Error(`${storyMessages.value.sidebar.createCharError} (${res.status})`)
       }
       const json = (await res.json()) as { data: PlayerCharacter }
       const created = normalizePlayerCharacter(json.data)
@@ -346,7 +346,7 @@ export function useCharacters() {
       await loadNpcKnowledge(created.id)
       return created
     } catch (err) {
-      characterError.value = err instanceof Error ? err.message : tavernMessages.value.sidebar.createCharError
+      characterError.value = err instanceof Error ? err.message : storyMessages.value.sidebar.createCharError
       return null
     } finally {
       savingCharacter.value = false
@@ -405,7 +405,7 @@ export function useCharacters() {
         headers: authHeaders(),
       })
       if (!res.ok) {
-        throw new Error(`${tavernMessages.value.sidebar.switchCharError} (${res.status})`)
+        throw new Error(`${storyMessages.value.sidebar.switchCharError} (${res.status})`)
       }
       const json = (await res.json()) as { data?: PlayerCharacter }
       if (json.data) {
@@ -416,7 +416,7 @@ export function useCharacters() {
         saveLocalCache(current.sub, characters.value)
       }
     } catch (err) {
-      characterError.value = err instanceof Error ? err.message : tavernMessages.value.sidebar.switchCharError
+      characterError.value = err instanceof Error ? err.message : storyMessages.value.sidebar.switchCharError
     }
   }
 
@@ -496,7 +496,7 @@ export function useCharacters() {
       return null
     }
 
-    const tm = tavernMessages.value.sidebar
+    const tm = storyMessages.value.sidebar
     const summary = evt.changes
       .slice(0, 3)
       .map((ch) =>
@@ -547,7 +547,7 @@ export function useCharacters() {
       saveLocalCache(user.value.sub, characters.value)
     }
 
-    return tavernMessages.value.sidebar.assetsUpdatedToast
+    return storyMessages.value.sidebar.assetsUpdatedToast
   }
 
   function applyCharacterAvatarUpdated(
@@ -607,7 +607,7 @@ export function useCharacters() {
         message?: string
       }
       if (!res.ok || !json.data) {
-        characterError.value = json.message || tavernMessages.value.sidebar.suspectedResolveError
+        characterError.value = json.message || storyMessages.value.sidebar.suspectedResolveError
         return false
       }
       const updated = normalizePlayerCharacter(json.data)
@@ -618,7 +618,7 @@ export function useCharacters() {
       }
       return true
     } catch {
-      characterError.value = tavernMessages.value.sidebar.suspectedResolveError
+      characterError.value = storyMessages.value.sidebar.suspectedResolveError
       return false
     } finally {
       resolvingSuspected.value = false

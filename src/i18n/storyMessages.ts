@@ -1,6 +1,6 @@
 import type { SupportedLocale } from './locales'
 
-export interface TavernMessages {
+export interface StoryMessages {
   localeSelectorLabel: string
   header: {
     subtitle: string
@@ -286,12 +286,12 @@ export interface TavernMessages {
   }
 }
 
-export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
+export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
   en: {
     localeSelectorLabel: 'Language',
     header: {
       subtitle: 'Medieval Sword & Magic Multi-NPC Tale',
-      wsConnected: 'Tavern Link Active',
+      wsConnected: 'Story Link Active',
       wsConnecting: 'Opening Portal…',
       wsDisconnected: 'Reconnecting…',
       signOut: 'End Journey',
@@ -380,7 +380,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       closeTabAria: 'Close character tab',
       draftBadgeTitle: 'Unsent draft saved',
       emptyChronicleTitle: '✦ The Adventure Ledger Opens ✦',
-      emptyChronicleBody: 'Greet your companions or describe leaving the tavern into the rain—your chronicle unfolds step by step.',
+      emptyChronicleBody: 'Greet your companions or describe setting out on your journey—your chronicle unfolds step by step.',
       narratorName: 'Scene Narrator',
       narratorStreaming: 'Speaking…',
       chapterEnteredPrefix: '🧭 New Chapter: ',
@@ -522,7 +522,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       secItemsLabel: '4. Satchel Items (Hidden)',
       secItemsEmpty: 'Satchel is empty',
       backstoryLabel: '5. Traveler Chronicle',
-      backstoryEmpty: '(Your journey has just begun—write your story in the tavern)',
+      backstoryEmpty: '(Your journey has just begun—write your story here)',
       historyLedgerLabel: '🕰️ Star Calendar Ledger (Undying Record)',
       suspectedUnconfirmed: 'Suspected',
       closeViewBtn: 'Close',
@@ -576,7 +576,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
     localeSelectorLabel: '語言',
     header: {
       subtitle: '中世紀劍與魔法多 NPC 冒險物語',
-      wsConnected: '酒館傳訊連線中',
+      wsConnected: '故事傳訊連線中',
       wsConnecting: '連線傳送門…',
       wsDisconnected: '重連中…',
       signOut: '結束旅程',
@@ -672,7 +672,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       timeConfirmTitle: '⏳ 時間推進確認（旁白與 NPC 已暫停等待確認）',
       timeConfirmCurrent: '目前時間：',
       timeConfirmRecommended: '★ 推薦：',
-      inputLabel: '對酒館裡的 NPC 說點什麼',
+      inputLabel: '對場景裡的 NPC 說點什麼',
       inputPlaceholder: '輸入對話內容…（Enter 送出，Shift+Enter 換行）',
       inputPlaceholderNewline: '輸入對話內容…（Enter 換行，⌘/Ctrl+Enter 送出）',
       sendBtn: '發言 ⚔️',
@@ -807,7 +807,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       secItemsLabel: '4. 隨身行囊（非外顯物品）',
       secItemsEmpty: '行囊空空如也',
       backstoryLabel: '5. 旅人小傳',
-      backstoryEmpty: '（旅途才剛展開，在酒館對話中慢慢寫下你的故事吧）',
+      backstoryEmpty: '（旅途才剛展開，在對話中慢慢寫下你的故事吧）',
       historyLedgerLabel: '🕰️ 星歷異動軌跡（永不抹除）',
       suspectedUnconfirmed: '懷疑／未確認',
       closeViewBtn: '關閉檢視',
@@ -861,7 +861,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
     localeSelectorLabel: '语言',
     header: {
       subtitle: '中世纪剑与魔法多 NPC 冒险物语',
-      wsConnected: '酒馆传讯连线中',
+      wsConnected: '故事传讯连线中',
       wsConnecting: '连线传送门…',
       wsDisconnected: '重连中…',
       signOut: '结束旅程',
@@ -957,7 +957,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       timeConfirmTitle: '⏳ 时间推进确认（旁白与 NPC 已暂停等待确认）',
       timeConfirmCurrent: '当前时间：',
       timeConfirmRecommended: '★ 推荐：',
-      inputLabel: '对酒馆里的 NPC 说点什么',
+      inputLabel: '对场景里的 NPC 说点什么',
       inputPlaceholder: '输入对话内容…（Enter 发送，Shift+Enter 换行）',
       inputPlaceholderNewline: '输入对话内容…（Enter 换行，⌘/Ctrl+Enter 发送）',
       sendBtn: '发言 ⚔️',
@@ -1092,7 +1092,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       secItemsLabel: '4. 随身行囊（非外显物品）',
       secItemsEmpty: '行囊空空如也',
       backstoryLabel: '5. 旅人小传',
-      backstoryEmpty: '（旅途才刚展开，在酒馆对话中慢慢写下你的故事吧）',
+      backstoryEmpty: '（旅途才刚展开，在对话中慢慢写下你的故事吧）',
       historyLedgerLabel: '🕰️ 星历异动轨迹（永不抹除）',
       suspectedUnconfirmed: '怀疑／未确认',
       closeViewBtn: '关闭查看',
@@ -1146,7 +1146,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
     localeSelectorLabel: '言語',
     header: {
       subtitle: '剣と魔法のマルチNPC冒険譚',
-      wsConnected: '酒場の通信接続中',
+      wsConnected: '物語の通信接続中',
       wsConnecting: '転移門へ接続中…',
       wsDisconnected: '再接続中…',
       signOut: '旅を終える',
@@ -1242,7 +1242,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       timeConfirmTitle: '⏳ 時間経過の確認（ナレーションとNPCは待機中）',
       timeConfirmCurrent: '現在時刻：',
       timeConfirmRecommended: '★ 推奨：',
-      inputLabel: '酒場のNPCに話しかける',
+      inputLabel: 'この場のNPCに話しかける',
       inputPlaceholder: '台詞や行動を入力…（Enterで送信、Shift+Enterで改行）',
       inputPlaceholderNewline: '台詞や行動を入力…（Enterで改行、⌘/Ctrl+Enterで送信）',
       sendBtn: '発言 ⚔️',
@@ -1431,7 +1431,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
     localeSelectorLabel: '언어',
     header: {
       subtitle: '중세 검과 마법 멀티 NPC 모험담',
-      wsConnected: '선술집 통신 연결됨',
+      wsConnected: '이야기 통신 연결됨',
       wsConnecting: '차원문 연결 중…',
       wsDisconnected: '재연결 중…',
       signOut: '여정 마치기',
@@ -1527,7 +1527,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       timeConfirmTitle: '⏳ 시간 경과 확인 (나레이션과 NPC 응답 대기 중)',
       timeConfirmCurrent: '현재 시간: ',
       timeConfirmRecommended: '★ 추천: ',
-      inputLabel: '선술집 NPC에게 말 걸기',
+      inputLabel: '장면 속 NPC에게 말 걸기',
       inputPlaceholder: '대화나 행동을 입력하세요… (Enter 전송, Shift+Enter 줄바꿈)',
       inputPlaceholderNewline: '대화나 행동을 입력하세요… (Enter 줄바꿈, ⌘/Ctrl+Enter 전송)',
       sendBtn: '말하기 ⚔️',
@@ -1662,7 +1662,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
       secItemsLabel: '4. 소지품 가방 (비공개)',
       secItemsEmpty: '가방이 비어 있습니다',
       backstoryLabel: '5. 여행자 일대기',
-      backstoryEmpty: '(여정이 막 시작되었습니다. 선술집 대화로 이야기를 써 내려가세요)',
+      backstoryEmpty: '(여정이 막 시작되었습니다. 대화로 이야기를 써 내려가세요)',
       historyLedgerLabel: '🕰️ 성력 변동 기록',
       suspectedUnconfirmed: '의심 / 미확인',
       closeViewBtn: '닫기',
@@ -1716,7 +1716,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
     localeSelectorLabel: 'Idioma',
     header: {
       subtitle: 'Relato Medieval de Espada y Magia con PNJ',
-      wsConnected: 'Enlace de Taberna Activo',
+      wsConnected: 'Enlace de Historia Activo',
       wsConnecting: 'Abriendo Portal…',
       wsDisconnected: 'Reconectando…',
       signOut: 'Finalizar Viaje',
@@ -2001,7 +2001,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
     localeSelectorLabel: 'Idioma',
     header: {
       subtitle: 'Conto Medieval de Espada e Magia Multi-NPC',
-      wsConnected: 'Conexão da Taverna Ativa',
+      wsConnected: 'Conexão da História Ativa',
       wsConnecting: 'Abrindo Portal…',
       wsDisconnected: 'Reconectando…',
       signOut: 'Encerrar Jornada',
@@ -2286,7 +2286,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
     localeSelectorLabel: 'Langue',
     header: {
       subtitle: 'Récit Médiéval d’Épées et de Magie Multi-PNJ',
-      wsConnected: 'Lien Taverne Actif',
+      wsConnected: 'Lien du Récit Actif',
       wsConnecting: 'Ouverture du Portail…',
       wsDisconnected: 'Reconnexion…',
       signOut: 'Quitter le Voyage',
@@ -2571,7 +2571,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
     localeSelectorLabel: 'Sprache',
     header: {
       subtitle: 'Mittelalterliches Schwert-und-Magie-Abenteuer',
-      wsConnected: 'Tavernen-Verbindung Aktiv',
+      wsConnected: 'Geschichten-Verbindung Aktiv',
       wsConnecting: 'Portal wird geöffnet…',
       wsDisconnected: 'Neuverbindung…',
       signOut: 'Reise beenden',
@@ -2856,7 +2856,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
     localeSelectorLabel: 'Язык',
     header: {
       subtitle: 'Средневековое приключение меча и магии с НИП',
-      wsConnected: 'Связь с таверной активна',
+      wsConnected: 'Связь с историей активна',
       wsConnecting: 'Открытие портала…',
       wsDisconnected: 'Переподключение…',
       signOut: 'Завершить путь',
@@ -3141,7 +3141,7 @@ export const TAVERN_MESSAGES: Record<SupportedLocale, TavernMessages> = {
     localeSelectorLabel: 'Bahasa',
     header: {
       subtitle: 'Kisah Petualangan Pedang & Sihir Multi-NPC',
-      wsConnected: 'Tautan Kedai Aktif',
+      wsConnected: 'Tautan Kisah Aktif',
       wsConnecting: 'Membuka Gerbang…',
       wsDisconnected: 'Menghubungkan Ulang…',
       signOut: 'Akhiri Perjalanan',

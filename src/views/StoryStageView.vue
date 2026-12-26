@@ -88,8 +88,8 @@ import {
 
 const router = useRouter()
 const { user, logout } = useAuth()
-const { locale, localeOptions, storybookMessages, tavernMessages, setLocale } = useLocale()
-const m = tavernMessages
+const { locale, localeOptions, storybookMessages, storyMessages, setLocale } = useLocale()
+const m = storyMessages
 const {
   characters,
   activeCharacter,
@@ -2750,7 +2750,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="tavern-shell" :class="weatherThemeClass">
+  <div class="story-shell" :class="weatherThemeClass">
     <!-- Top Header: Adventurer Profile & Live World Scene Status -->
     <header class="top-bar">
       <div class="brand-group">
@@ -2831,9 +2831,9 @@ onBeforeUnmount(() => {
       </div>
 
       <div class="adventurer-bar">
-        <label for="tavern-locale-select" class="visually-hidden">{{ m.localeSelectorLabel }}</label>
+        <label for="story-locale-select" class="visually-hidden">{{ m.localeSelectorLabel }}</label>
         <select
-          id="tavern-locale-select"
+          id="story-locale-select"
           class="locale-select"
           :value="locale"
           :aria-label="m.localeSelectorLabel"
@@ -4063,7 +4063,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.tavern-shell {
+.story-shell {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
@@ -4074,14 +4074,14 @@ onBeforeUnmount(() => {
   transition: background 0.6s ease;
 }
 
-.tavern-shell.weather-chilly {
+.story-shell.weather-chilly {
   background:
     radial-gradient(circle at 20% 10%, rgba(76, 201, 240, 0.18), transparent 45%),
     radial-gradient(circle at 82% 14%, rgba(120, 150, 220, 0.14), transparent 42%),
     linear-gradient(180deg, #0b101a 0%, #090a12 100%);
 }
 
-.tavern-shell.weather-storm {
+.story-shell.weather-storm {
   background:
     radial-gradient(circle at 50% 0%, rgba(114, 137, 218, 0.22), transparent 48%),
     linear-gradient(180deg, #090b14 0%, #07070c 100%);

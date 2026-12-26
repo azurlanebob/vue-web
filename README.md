@@ -6,7 +6,7 @@
 
 - **嚴格單一 Google 登入門禁 (`/`)**：採用官方 **Google Identity Services (GIS)** 驗證，未登入無法進入冒險大廳（Vue Router 路由守衛保護）。
 - **中世紀奇幻 RPG 世界觀**：支援選擇冒險者 **種族**（人類 / 精靈 / 矮人 / 獸人）與 **職業**（劍士 / 魔導師 / 遊俠 / 聖騎士）。
-- **多 NPC 動態場景即時串流 (`/tavern`)**：
+- **多 NPC 動態場景即時串流 (`/story`)**：
   - 直連 `azurlanebob/go-chat` WebSocket (`wss://ws-uat.azurlane.uk/ws/{roomId}`)
   - 獨立呈現 **場景旁白 (`narrator`)**、**多位 NPC 輪流打字機串流 (`npc`)** 與 **玩家發言 (`user`)**
   - 右側導演控制面板可一鍵切換天氣（如「微風轉涼」、「雷鳴暴雨」）、時間與地點，即時觸發旁白描寫與 NPC 互動反應
