@@ -8,7 +8,7 @@ import {
   type LoginMessages,
   type SupportedLocale,
 } from '@/i18n/locales'
-import { TAVERN_MESSAGES, type TavernMessages } from '@/i18n/tavernMessages'
+import { STORY_MESSAGES, type StoryMessages } from '@/i18n/storyMessages'
 import { STORYBOOK_MESSAGES, type StorybookMessages } from '@/i18n/storybookMessages'
 import { LOCALE_OPTIONS } from '@/i18n/gameTerms'
 
@@ -48,7 +48,7 @@ const activeLocale = ref<SupportedLocale>(detectPreferredLocale())
 export function useLocale() {
   const locale = activeLocale
   const loginMessages = computed<LoginMessages>(() => LOGIN_MESSAGES[activeLocale.value])
-  const tavernMessages = computed<TavernMessages>(() => TAVERN_MESSAGES[activeLocale.value])
+  const storyMessages = computed<StoryMessages>(() => STORY_MESSAGES[activeLocale.value])
   const storybookMessages = computed<StorybookMessages>(() => STORYBOOK_MESSAGES[activeLocale.value])
   const googleLocale = computed<string>(() => GOOGLE_GIS_LOCALE_MAP[activeLocale.value])
 
@@ -70,7 +70,7 @@ export function useLocale() {
     locale,
     localeOptions: LOCALE_OPTIONS,
     loginMessages,
-    tavernMessages,
+    storyMessages,
     storybookMessages,
     googleLocale,
     setLocale,

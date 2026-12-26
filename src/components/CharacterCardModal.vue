@@ -116,9 +116,9 @@ const emit = defineEmits<{
 
 const dialogRef = ref<HTMLDialogElement | null>(null)
 const advancedTextareaRef = ref<HTMLTextAreaElement | null>(null)
-const { locale, tavernMessages } = useLocale()
-const tm = computed(() => tavernMessages.value.modal)
-const sm = computed(() => tavernMessages.value.sidebar)
+const { locale, storyMessages } = useLocale()
+const tm = computed(() => storyMessages.value.modal)
+const sm = computed(() => storyMessages.value.sidebar)
 
 const formAge = ref<number>(20)
 const formStartPeriod = ref<CreationTimePeriod>('morning')

@@ -3,7 +3,7 @@ import { nextTick, ref, watch } from 'vue'
 import type { CharacterChatSession } from '@/composables/useCharacterSessions'
 import { isSessionTurnBusy } from '@/composables/useCharacterSessions'
 import type { SupportedLocale } from '@/i18n/locales'
-import type { TavernMessages } from '@/i18n/tavernMessages'
+import type { StoryMessages } from '@/i18n/storyMessages'
 import {
   translateCharacterName,
   translateLocationDisplay,
@@ -22,7 +22,7 @@ const props = defineProps<{
   userSub?: string
   userAvatarUrl?: string | null
   showOriginalById: Record<string, boolean>
-  messagesCopy: TavernMessages['chat']
+  messagesCopy: StoryMessages['chat']
   getNpcAvatar: (session: CharacterChatSession, senderId: string, msg?: ChatMessageItem) => string | null
   getCharacterAvatar?: (session: CharacterChatSession, characterId: string, msg?: ChatMessageItem) => string | null
 }>()

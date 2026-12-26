@@ -1,5 +1,5 @@
 import type { SupportedLocale } from '@/i18n/locales'
-import type { TavernMessages } from '@/i18n/tavernMessages'
+import type { StoryMessages } from '@/i18n/storyMessages'
 import {
   STANDARD_WEATHER_CATALOG,
   translateLocationDisplay,
@@ -233,7 +233,7 @@ export function applyPerspectiveSwitch(params: PerspectiveSwitchParams): Perspec
 export function buildPerspectiveOptions(
   activeNpcs: NpcProfile[],
   locale: SupportedLocale,
-  chatCopy: TavernMessages['chat'],
+  chatCopy: StoryMessages['chat'],
   worldRaces?: Array<{ key: string; label: string; translations?: Record<string, string>; public_description?: string }>,
 ): PerspectiveOption[] {
   const options: PerspectiveOption[] = [
@@ -317,7 +317,7 @@ export function buildAtMentionCandidates(
     .filter((item) => !q || item.searchText.includes(q))
 }
 
-export function getSlashCommands(chatCopy: TavernMessages['chat']): SlashCommandDef[] {
+export function getSlashCommands(chatCopy: StoryMessages['chat']): SlashCommandDef[] {
   return [
     {
       name: 'narrator',
@@ -422,7 +422,7 @@ export function getSlashCommands(chatCopy: TavernMessages['chat']): SlashCommand
   ]
 }
 
-export function filterSlashCommands(query: string, chatCopy: TavernMessages['chat']): SlashCommandDef[] {
+export function filterSlashCommands(query: string, chatCopy: StoryMessages['chat']): SlashCommandDef[] {
   const all = getSlashCommands(chatCopy)
   const q = query.trim().toLowerCase().replace(/^\/+/, '')
   if (!q) return all
@@ -527,7 +527,7 @@ export function parseCustomTimeDelta(raw: string, locale: SupportedLocale = 'en'
 }
 
 export function getTimePresetChoices(
-  directorCopy: TavernMessages['director'],
+  directorCopy: StoryMessages['director'],
 ): Array<{ key: StagedTimeAdvanceKey; label: string; aliases: string[] }> {
   return [
     { key: 'plus1h', label: directorCopy.plusOneHour, aliases: ['+1h', '1h', 'hour', '一小時', '小時'] },
@@ -597,7 +597,7 @@ export function parseComposerInput(
   defaultPerspective: string,
   activeNpcs: NpcProfile[],
   locale: SupportedLocale,
-  chatCopy: TavernMessages['chat'],
+  chatCopy: StoryMessages['chat'],
   publicProtagonistLabel: string,
   worldRaces?: Array<{ key: string; label: string; translations?: Record<string, string>; public_description?: string }>,
 ): ParsedCompositeDraft {

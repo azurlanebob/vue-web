@@ -2,7 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
 import LoginGateView from '@/views/LoginGateView.vue'
 import StorybookView from '@/views/StorybookView.vue'
-import TavernLobbyView from '@/views/TavernLobbyView.vue'
+import StoryStageView from '@/views/StoryStageView.vue'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -14,10 +14,18 @@ const router = createRouter({
       meta: { guestOnly: true },
     },
     {
-      path: '/tavern',
-      name: 'tavern',
-      component: TavernLobbyView,
+      path: '/story',
+      name: 'story',
+      component: StoryStageView,
       meta: { requiresAuth: true },
+    },
+    {
+      path: '/tavern',
+      redirect: { name: 'story' },
+    },
+    {
+      path: '/tavern/:pathMatch(.*)*',
+      redirect: () => ({ name: 'story' }),
     },
     {
       path: '/storybook',
@@ -38,7 +46,7 @@ const router = createRouter({
   ],
 })
 
-// Strict entry guard: unauthenticated visitors can NEVER enter /tavern
+// Strict entry guard: unauthenticated visitors can NEVER enter /story
 router.beforeEach((to) => {
   const { isAuthenticated } = useAuth()
 
@@ -46,7 +54,7 @@ router.beforeEach((to) => {
     return { name: 'login' }
   }
   if (to.meta.guestOnly && isAuthenticated.value) {
-    return { name: 'tavern' }
+    return { name: 'story' }
   }
   return true
 })

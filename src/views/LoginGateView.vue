@@ -8,7 +8,7 @@ import { formatFrontendVersionLabel } from '@/utils/appVersion'
 
 const router = useRouter()
 const { loginWithGoogleCredential } = useAuth()
-const { locale, localeOptions, loginMessages, storybookMessages, tavernMessages, googleLocale, setLocale, syncDetectedLocale } = useLocale()
+const { locale, localeOptions, loginMessages, storybookMessages, storyMessages, googleLocale, setLocale, syncDetectedLocale } = useLocale()
 
 syncDetectedLocale()
 
@@ -36,7 +36,7 @@ function mountGoogleSignIn(): void {
       try {
         errorMessage.value = null
         loginWithGoogleCredential(response.credential)
-        void router.push({ name: 'tavern' })
+        void router.push({ name: 'story' })
       } catch (err) {
         errorMessage.value =
           err instanceof Error && err.message ? err.message : loginMessages.value.authFailedError
@@ -166,12 +166,12 @@ onMounted(() => {
     <footer class="gate-footer">
       <span class="gate-version" :title="frontendVersionLabel">{{ frontendVersionLabel }}</span>
       <span class="gate-footer-dot" aria-hidden="true">·</span>
-      <label for="gate-locale-select" class="visually-hidden">{{ tavernMessages.localeSelectorLabel }}</label>
+      <label for="gate-locale-select" class="visually-hidden">{{ storyMessages.localeSelectorLabel }}</label>
       <select
         id="gate-locale-select"
         class="gate-locale-select"
         :value="locale"
-        :aria-label="tavernMessages.localeSelectorLabel"
+        :aria-label="storyMessages.localeSelectorLabel"
         @change="handleLocaleChange"
       >
         <option v-for="opt in localeOptions" :key="opt.code" :value="opt.code">

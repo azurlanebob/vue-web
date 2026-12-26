@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import CharacterChatPane from '@/components/CharacterChatPane.vue'
 import { createCharacterSession } from '@/composables/useCharacterSessions'
 import { translateNpcInfo } from '@/i18n/gameTerms'
-import { TAVERN_MESSAGES } from '@/i18n/tavernMessages'
+import { STORY_MESSAGES } from '@/i18n/storyMessages'
 import { normalizeRoomNpc } from '@/types/rpg'
 
 describe('NPC canonical_name & backend translations (BOB-24)', () => {
@@ -89,7 +89,7 @@ describe('NPC canonical_name & backend translations (BOB-24)', () => {
         wsStatus: 'connected',
         adventurerName: 'Nameless Traveler',
         showOriginalById: {},
-        messagesCopy: TAVERN_MESSAGES.en.chat,
+        messagesCopy: STORY_MESSAGES.en.chat,
         getNpcAvatar: () => null,
       },
     })
@@ -103,7 +103,7 @@ describe('NPC canonical_name & backend translations (BOB-24)', () => {
         wsStatus: 'connected',
         adventurerName: '名もなき旅人',
         showOriginalById: {},
-        messagesCopy: TAVERN_MESSAGES.ja.chat,
+        messagesCopy: STORY_MESSAGES.ja.chat,
         getNpcAvatar: () => null,
       },
     })

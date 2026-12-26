@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TAVERN_MESSAGES } from '@/i18n/tavernMessages'
+import { STORY_MESSAGES } from '@/i18n/storyMessages'
 import type { NpcProfile } from '@/types/rpg'
 import {
   applyPerspectiveSwitch,
@@ -67,7 +67,7 @@ describe('compositeComposer utilities', () => {
   })
 
   it('parses mixed protagonist, narrator, co-op NPC, action, and hidden /gm lines', () => {
-    const copy = TAVERN_MESSAGES['zh-TW'].chat
+    const copy = STORY_MESSAGES['zh-TW'].chat
     const raw = [
       '/narrator 細雨敲打木窗。',
       '@艾琳：今晚的麥酒剛好溫著。',
@@ -90,7 +90,7 @@ describe('compositeComposer utilities', () => {
   })
 
   it('applies non-default perspective to un-prefixed lines and creates perspective hotkeys', () => {
-    const copy = TAVERN_MESSAGES.en.chat
+    const copy = STORY_MESSAGES.en.chat
     const options = buildPerspectiveOptions(SAMPLE_NPCS, 'en', copy)
     expect(options[0]?.hotkeyLabel).toBe('Alt+1')
     expect(options[1]?.hotkeyLabel).toBe('Alt+2')
@@ -108,7 +108,7 @@ describe('compositeComposer utilities', () => {
   })
 
   it('filters two-tier English slash commands, all 13 weathers, custom time delta, and custom move locations', () => {
-    const copy = TAVERN_MESSAGES['zh-TW'].chat
+    const copy = STORY_MESSAGES['zh-TW'].chat
     const weatherCmds = filterSlashCommands('wea', copy)
     expect(weatherCmds[0]?.command).toBe('/weather')
 
@@ -126,7 +126,7 @@ describe('compositeComposer utilities', () => {
   })
 
   it('inserts prefix when empty, replaces prefix when prefix-only, and locks line + newline when dialogue exists', () => {
-    const copy = TAVERN_MESSAGES['zh-TW'].chat
+    const copy = STORY_MESSAGES['zh-TW'].chat
     const options = buildPerspectiveOptions(SAMPLE_NPCS, 'zh-TW', copy)
     const meOpt = options[0]!
     const narratorOpt = options[1]!
