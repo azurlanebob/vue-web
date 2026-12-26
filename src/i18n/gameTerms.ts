@@ -887,6 +887,7 @@ export function translateNpcInfo(
     translations?: Record<string, string> | null
     race?: string
     bio: string
+    appearanceTranslations?: Record<string, string> | null
   },
   locale: SupportedLocale,
   worldRaces?: Array<{ key: string; label: string; translations?: Record<string, string>; public_description?: string }>,
@@ -896,10 +897,22 @@ export function translateNpcInfo(
   const fromBackend = fallback.translations?.[locale]?.trim()
   const canonicalFallback = locale === 'en' ? fallback.canonicalName?.trim() : undefined
   const resolvedName = fromBackend || canonicalFallback || entry?.name[locale] || fallback.name
+  const appFromBackend = fallback.appearanceTranslations?.[locale]?.trim()
+  const fallbackBioTrim = fallback.bio.trim()
+  const baseBioZh = entry?.bio['zh-TW']?.trim() ?? ''
+  const isBaselineKnownBio =
+    !fallbackBioTrim ||
+    (baseBioZh !== '' && fallbackBioTrim.replace(/。$/, '') === baseBioZh.replace(/。$/, ''))
+  const resolvedBio =
+    appFromBackend ||
+    (isBaselineKnownBio ? entry?.bio[locale] : undefined) ||
+    fallback.bio ||
+    entry?.bio[locale] ||
+    ''
   return {
     name: resolvedName,
     race: localizedRace,
-    bio: entry?.bio[locale] ?? fallback.bio,
+    bio: resolvedBio,
   }
 }
 

@@ -109,4 +109,113 @@ describe('NPC canonical_name & backend translations (BOB-24)', () => {
     })
     expect(wrapperJa.text()).toContain('銀髪のエルフ')
   })
+
+  it('preserves pre-rename historical message sender_name using nameTimeline and <= msg_star_timestamp (BOB-48)', () => {
+    const session = createCharacterSession('char-bob48')
+    session.npcs = [
+      normalizeRoomNpc({
+        id: 'npc-dyn-anna',
+        canonical_name: 'Anna',
+        name: '安娜',
+        translations: {
+          en: 'Anna',
+          'zh-TW': '安娜',
+          ja: 'アンナ',
+        },
+        aliases: ['呼救女子', 'Woman Crying for Help'],
+        name_timeline: [
+          {
+            effective_star_timestamp: 0,
+            name: '呼救女子',
+            canonical_name: 'Woman Crying for Help',
+            translations: {
+              en: 'Woman Crying for Help',
+              'zh-TW': '呼救女子',
+              ja: '助けを求める女性',
+            },
+          },
+          {
+            effective_star_timestamp: 57024000810,
+            name: '安娜',
+            canonical_name: 'Anna',
+            translations: {
+              en: 'Anna',
+              'zh-TW': '安娜',
+              ja: 'アンナ',
+            },
+          },
+        ],
+        race: '人類',
+        appearance_summary: '年輕女性，膚色蒼白，已穿上借來的皮甲與斗篷。',
+        appearance_translations: {
+          en: 'Young pale-skinned woman wearing borrowed leather armor and a cloak.',
+          'zh-TW': '年輕女性，膚色蒼白，已穿上借來的皮甲與斗篷。',
+        },
+        is_active: true,
+        is_engaged: true,
+      }),
+    ]
+    session.messages = [
+      {
+        id: '01JMSGOLD0000000000000001',
+        room_id: 'tavern-1',
+        sender_type: 'npc',
+        beat_type: 'dialogue',
+        sender_id: 'npc-dyn-anna',
+        sender_name: '呼救女子',
+        star_timestamp: 57024000800,
+        content: 'Please help me!',
+        created_at: '2026-12-26T00:00:00Z',
+      },
+      {
+        id: '01JMSGNEW0000000000000002',
+        room_id: 'tavern-1',
+        sender_type: 'npc',
+        beat_type: 'dialogue',
+        sender_id: 'npc-dyn-anna',
+        sender_name: '安娜',
+        star_timestamp: 57024000820,
+        content: 'Thank you for giving me a name.',
+        created_at: '2026-12-26T00:10:00Z',
+      },
+    ]
+
+    const wrapperZh = mount(CharacterChatPane, {
+      props: {
+        session,
+        active: true,
+        locale: 'zh-TW',
+        wsStatus: 'connected',
+        adventurerName: '無名旅人',
+        showOriginalById: {},
+        messagesCopy: STORY_MESSAGES['zh-TW'].chat,
+        getNpcAvatar: () => null,
+      },
+    })
+    const rowsZh = wrapperZh.findAll('.msg-row')
+    expect(rowsZh[0]?.text()).toContain('呼救女子')
+    expect(rowsZh[0]?.text()).not.toContain('安娜')
+    expect(rowsZh[1]?.text()).toContain('安娜')
+
+    const wrapperEn = mount(CharacterChatPane, {
+      props: {
+        session,
+        active: true,
+        locale: 'en',
+        wsStatus: 'connected',
+        adventurerName: 'Nameless Traveler',
+        showOriginalById: {},
+        messagesCopy: STORY_MESSAGES.en.chat,
+        getNpcAvatar: () => null,
+      },
+    })
+    const rowsEn = wrapperEn.findAll('.msg-row')
+    expect(rowsEn[0]?.text()).toContain('Woman Crying for Help')
+    expect(rowsEn[1]?.text()).toContain('Anna')
+
+    // Appearance translation overrides static bio cleanly
+    expect(translateNpcInfo(session.npcs[0]!.id, session.npcs[0]!, 'en').bio).toBe(
+      'Young pale-skinned woman wearing borrowed leather armor and a cloak.',
+    )
+  })
 })
