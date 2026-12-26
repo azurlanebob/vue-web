@@ -246,14 +246,18 @@ export interface WorldMapLocation {
   world_id?: string
   region_id?: string | null
   name: string
+  display_name?: string
   canonical_name?: string
   subtitle?: string | null
+  display_subtitle?: string | null
   subtitle_translations?: Record<string, string>
   translations?: Record<string, string>
   location_kind?: string
   building_size?: string | null
   building_state?: 'absent' | 'under_construction' | 'intact' | string
+  lifecycle_status?: 'natural' | 'under_construction' | 'built' | 'not_built' | string
   status?: string
+  business_type?: string | null
   map_icon?: string | null
   tenancy?: WorldMapTenancy | null
   center_x: number

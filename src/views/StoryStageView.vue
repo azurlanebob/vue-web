@@ -498,7 +498,9 @@ const compassPins = computed(() => {
   const cx = currentPosX.value
   const cy = currentPosY.value
   return worldMapLocations.value
-    .filter((l) => l.building_state !== 'absent' && l.status !== 'absent')
+    .filter(
+      (l) => l.building_state !== 'absent' && l.lifecycle_status !== 'not_built' && l.status !== 'absent',
+    )
     .filter((l) => Math.hypot(l.center_x - cx, l.center_y - cy) <= 1200)
     .slice(0, 8)
     .map((l) => {
@@ -507,13 +509,17 @@ const compassPins = computed(() => {
       const scale = 30 / 1000
       const px = Math.max(-32, Math.min(32, dx * scale))
       const py = Math.max(-32, Math.min(32, -dy * scale))
-      const icon = l.building_state === 'under_construction' ? '🚧' : l.tenancy?.map_icon || l.map_icon || '📍'
+      const underBuild =
+        l.building_state === 'under_construction' ||
+        l.lifecycle_status === 'under_construction' ||
+        l.status === 'under_construction'
+      const icon = underBuild ? '🚧' : l.tenancy?.map_icon || l.map_icon || '📍'
       return {
         id: l.id,
         px: 44 + px,
         py: 44 + py,
         icon,
-        title: `${displayLocation(l.name, l.translations)} · ${formatCompassBearing(dx, dy, worldMapMsg.value)}`,
+        title: `${l.display_name || displayLocation(l.name, l.translations)} · ${formatCompassBearing(dx, dy, worldMapMsg.value)}`,
         isCurrent: (scene.value.location_id && l.id === scene.value.location_id) || l.name === scene.value.location,
       }
     })
@@ -522,21 +528,24 @@ const compassPins = computed(() => {
 function openWorldMapModal(): void {
   const worldId = activeCharacter.value?.world_id || 'world_medieval'
   worldMapOpen.value = true
-  void loadWorldMap(worldId, activeStarTimestamp.value, currentPosX.value, currentPosY.value, 4)
+  void loadWorldMap(worldId, activeStarTimestamp.value, locale.value)
 }
 
 async function estimateMapTravel(target: WorldMapLocation): Promise<TravelEstimateResponse | null> {
   const worldId = activeCharacter.value?.world_id || 'world_medieval'
   return estimateRemoteTravel({
     worldId,
+    roomId: currentRoomId.value || 'tavern-1',
     characterId: activeCharacter.value?.id,
     fromX: currentPosX.value,
     fromY: currentPosY.value,
     fromZ: currentPosZ.value,
     toLocationId: target.id,
+    toLocationName: target.name,
     toX: target.center_x,
     toY: target.center_y,
     toZ: target.center_z,
+    locale: locale.value,
   })
 }
 
@@ -1506,11 +1515,14 @@ function handleWsEvent(evt: WSEventPayload): void {
           ...(locChanged
             ? {
                 location_id: undefined,
+                location_subtitle: undefined,
+                location_subtitle_translations: undefined,
                 location_translations: undefined,
                 location_visual_url: undefined,
                 location_status: undefined,
                 location_status_label: undefined,
                 location_summary: undefined,
+                map_icon: undefined,
               }
             : {}),
           ...evt.scene,
@@ -1563,6 +1575,13 @@ function handleWsEvent(evt: WSEventPayload): void {
         }
       }
       session.sceneLoaded = true
+      if (
+        targetCharId === activeCharacterId.value &&
+        (evt.type === 'scene.snapshot' || locChanged)
+      ) {
+        const wId = activeCharacter.value?.world_id || 'world_medieval'
+        void loadWorldMap(wId, sessionStarTimestamp(session), locale.value)
+      }
       if (evt.type === 'scene.updated' && prevLocation && evt.scene?.location && evt.scene.location !== prevLocation) {
         showChapterNoticeFor(
           targetCharId,

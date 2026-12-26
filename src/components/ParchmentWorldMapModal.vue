@@ -33,14 +33,25 @@ const estimate = ref<TravelEstimateResponse | null>(null)
 const sceneDescription = ref('')
 const customDestination = ref('')
 
-const visibleLocations = computed(() =>
-  props.locations.filter((loc) => loc.building_state !== 'absent' && loc.status !== 'absent'),
-)
+function isLocationAbsent(loc: WorldMapLocation): boolean {
+  return loc.building_state === 'absent' || loc.lifecycle_status === 'not_built' || loc.status === 'absent'
+}
+
+function isLocationUnderConstruction(loc: WorldMapLocation): boolean {
+  return (
+    loc.building_state === 'under_construction' ||
+    loc.lifecycle_status === 'under_construction' ||
+    loc.status === 'under_construction'
+  )
+}
+
+const visibleLocations = computed(() => props.locations.filter((loc) => !isLocationAbsent(loc)))
 
 interface LocationCluster {
   key: string
   centerX: number
   centerY: number
+  centerZ: number
   minX: number
   maxX: number
   minY: number
@@ -53,7 +64,10 @@ const clusters = computed<LocationCluster[]>(() => {
   const sorted = [...visibleLocations.value].sort((a, b) => a.center_z - b.center_z || a.id.localeCompare(b.id))
   for (const loc of sorted) {
     const existing = groups.find(
-      (g) => Math.abs(g.centerX - loc.center_x) <= 12 && Math.abs(g.centerY - loc.center_y) <= 12,
+      (g) =>
+        Math.abs(g.centerX - loc.center_x) <= 12 &&
+        Math.abs(g.centerY - loc.center_y) <= 12 &&
+        g.floors.every((f) => Math.abs(f.center_z - loc.center_z) >= 2),
     )
     if (existing) {
       existing.floors.push(loc)
@@ -62,10 +76,13 @@ const clusters = computed<LocationCluster[]>(() => {
       existing.minY = Math.min(existing.minY, loc.min_y)
       existing.maxY = Math.max(existing.maxY, loc.max_y)
     } else {
+      const baseKey = `${Math.round(loc.center_x)}:${Math.round(loc.center_y)}`
+      const dupCount = groups.filter((g) => g.key === baseKey || g.key.startsWith(`${baseKey}#`)).length
       groups.push({
-        key: `${Math.round(loc.center_x)}:${Math.round(loc.center_y)}`,
+        key: dupCount === 0 ? baseKey : `${baseKey}#${dupCount}`,
         centerX: loc.center_x,
         centerY: loc.center_y,
+        centerZ: loc.center_z,
         minX: loc.min_x,
         maxX: loc.max_x,
         minY: loc.min_y,
@@ -134,22 +151,37 @@ function clusterBox(c: LocationCluster) {
 }
 
 function effectiveTitle(loc: WorldMapLocation): string {
-  if (loc.tenancy?.name && loc.building_state !== 'under_construction') {
+  const underBuild = isLocationUnderConstruction(loc)
+  if (loc.tenancy?.name && !underBuild) {
     if (loc.tenancy.name === loc.name) {
       return translateLocationDisplay(loc.name, props.locale, loc.translations)
     }
     return loc.tenancy.name
   }
+  const translated = loc.translations?.[props.locale]
+  if (translated && translated.trim()) {
+    return translated.trim()
+  }
+  if (loc.display_name && loc.display_name.trim()) {
+    return loc.display_name.trim()
+  }
   return translateLocationDisplay(loc.name, props.locale, loc.translations)
 }
 
 function effectiveSubtitle(loc: WorldMapLocation): string {
+  const translated = loc.subtitle_translations?.[props.locale]
+  if (translated && translated.trim()) {
+    return translated.trim()
+  }
+  if (loc.display_subtitle && loc.display_subtitle.trim()) {
+    return loc.display_subtitle.trim()
+  }
   if (!loc.subtitle) return ''
-  return loc.subtitle_translations?.[props.locale] || loc.subtitle_translations?.en || loc.subtitle
+  return loc.subtitle_translations?.en || loc.subtitle
 }
 
 function effectiveIcon(loc: WorldMapLocation): string {
-  if (loc.building_state === 'under_construction') {
+  if (isLocationUnderConstruction(loc)) {
     return '🚧'
   }
   return loc.tenancy?.map_icon || loc.map_icon || '📍'
@@ -371,7 +403,7 @@ watch(
                         : '#8b683b'
                   "
                   :stroke-width="selectedGroupKey === cluster.key || cluster.floors.some((f) => isCurrentLocation(f)) ? 2.2 : 1.1"
-                  :stroke-dasharray="primaryFloorForCluster(cluster).building_state === 'under_construction' ? '4 3' : undefined"
+                  :stroke-dasharray="isLocationUnderConstruction(primaryFloorForCluster(cluster)) ? '4 3' : undefined"
                 />
                 <text
                   :x="clusterBox(cluster).cx"
@@ -427,7 +459,7 @@ watch(
                     {{ effectiveSubtitle(selectedLocation) }}
                   </p>
                 </div>
-                <span v-if="selectedLocation.building_state === 'under_construction'" class="parchment-status-pill is-build">
+                <span v-if="isLocationUnderConstruction(selectedLocation)" class="parchment-status-pill is-build">
                   {{ msg.underConstructionBadge }}
                 </span>
                 <span v-else-if="isCurrentLocation(selectedLocation)" class="parchment-status-pill is-here">
