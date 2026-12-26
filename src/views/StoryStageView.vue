@@ -25,8 +25,10 @@ import {
   translateCardField,
   translateCharacterName,
   translateEquipment,
+  translateImpressionHeading,
   translateLocationDisplay,
   translateLocationStatus,
+  translateNarrativeImpressions,
   translateNpcInfo,
   translateOrigin,
   translateRaceInfo,
@@ -2970,6 +2972,19 @@ onBeforeUnmount(() => {
                   )
                 }}
               </p>
+              <div
+                v-if="translateNarrativeImpressions(activeCharacter.narrative_impressions, locale).length"
+                class="mini-tags impression-tags"
+                :title="translateImpressionHeading(locale)"
+              >
+                <span
+                  v-for="(note, idx) in translateNarrativeImpressions(activeCharacter.narrative_impressions, locale)"
+                  :key="`sb-imp-${idx}`"
+                  class="mini-tag is-impression"
+                >
+                  {{ note }}
+                </span>
+              </div>
               <div v-if="activeVisibleEquipment.length" class="mini-tags">
                 <template v-for="(eq, idx) in activeVisibleEquipment" :key="`${eq.value}-${idx}`">
                   <button

@@ -9,7 +9,7 @@ import {
 } from '@/i18n/locales'
 import { STORY_MESSAGES } from '@/i18n/storyMessages'
 import { STORYBOOK_MESSAGES } from '@/i18n/storybookMessages'
-import { translateNpcInfo, translateRaceInfo } from '@/i18n/gameTerms'
+import { translateAppearanceLabel, translateNarrativeImpressions, translateNpcInfo, translateRaceInfo } from '@/i18n/gameTerms'
 import { DEFAULT_CALENDARS, formatLocalCalendarYear, formatStarYear } from '@/utils/starCalendar'
 
 describe('11-locale dictionary and browser detection', () => {
@@ -138,6 +138,14 @@ describe('11-locale dictionary and browser detection', () => {
       const preOrion = formatLocalCalendarYear(900, orion, locale)
       expect(preStar).not.toContain('-400')
       expect(preOrion).not.toContain('-100')
+
+      expect(translateAppearanceLabel('stunning', locale)).toBeTruthy()
+      const imps = translateNarrativeImpressions(
+        { demeanor_note: 'striking', bearing_note: 'commanding', martial_note: 'menacing' },
+        locale,
+      )
+      expect(imps).toHaveLength(3)
+      expect(imps.join(' ')).not.toMatch(/\d|allure|presence|threat|formula/i)
 
       const humanName = translateRaceInfo('人類', locale).name
       for (const creatureRace of ['狗', '馬', '野獸']) {
