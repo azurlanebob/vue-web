@@ -159,4 +159,26 @@ describe('rpg normalizers', () => {
     expect(resolveNpcAvatarAtTimestamp(timeline, 1500)).toBe('https://cdn.azurlane.uk/npcs/npc-knight/1000_sword.png')
     expect(resolveNpcAvatarAtTimestamp(timeline, 2500)).toBe('https://cdn.azurlane.uk/npcs/npc-knight/2000_shield.png')
   })
+
+  it('preserves focus, nearby, and in-scene departed tiers while filtering generic inactive NPCs (BOB-47)', () => {
+    const npcs = normalizeRoomNpcs([
+      { id: 'npc-focus', name: '拉哈', mobility: 'companion', is_active: true, scene_tier: 'focus' },
+      { id: 'npc-nearby', name: '酒館老客', mobility: 'transient', is_active: true, scene_tier: 'nearby' },
+      {
+        id: 'npc-departed',
+        name: '灰袍旅人',
+        mobility: 'transient',
+        is_active: false,
+        scene_tier: 'departed',
+        departed_star_timestamp: 570241000,
+      },
+      { id: 'npc-elsewhere', name: '鐵匠・布朗', mobility: 'anchored', is_active: false },
+    ] as unknown[])
+
+    expect(npcs.map((n) => n.id)).toEqual(['npc-focus', 'npc-nearby', 'npc-departed'])
+    expect(npcs[0]?.sceneTier).toBe('focus')
+    expect(npcs[1]?.sceneTier).toBe('nearby')
+    expect(npcs[2]?.sceneTier).toBe('departed')
+    expect(npcs[2]?.departedStarTimestamp).toBe(570241000)
+  })
 })

@@ -577,7 +577,9 @@ export interface NpcProfile {
   appearanceSummary?: string
   isActive?: boolean
   isEngaged?: boolean
+  sceneTier?: 'focus' | 'nearby' | 'departed'
   discoveredStarTimestamp?: number
+  departedStarTimestamp?: number
 }
 
 export interface RawRoomNpc {
@@ -595,7 +597,9 @@ export interface RawRoomNpc {
   appearance_summary?: string
   is_active?: boolean
   is_engaged?: boolean
+  scene_tier?: 'focus' | 'nearby' | 'departed' | string
   discovered_star_timestamp?: number
+  departed_star_timestamp?: number
 }
 
 export interface WSEventPayload {
@@ -959,6 +963,15 @@ export function normalizeRoomNpc(raw: RawRoomNpc): NpcProfile {
     resolveNpcAvatarAtTimestamp(avatars, undefined, raw.avatars === undefined ? known?.avatar : '') ||
     ''
 
+  const sceneTier: NpcProfile['sceneTier'] =
+    raw.scene_tier === 'nearby'
+      ? 'nearby'
+      : raw.scene_tier === 'departed'
+        ? 'departed'
+        : raw.is_active === false
+          ? undefined
+          : 'focus'
+
   return {
     id: raw.id,
     canonicalName: raw.canonical_name?.trim() || known?.canonicalName,
@@ -982,7 +995,9 @@ export function normalizeRoomNpc(raw: RawRoomNpc): NpcProfile {
     appearanceSummary: raw.appearance_summary || known?.appearanceSummary,
     isActive: raw.is_active ?? true,
     isEngaged: raw.is_engaged ?? true,
+    sceneTier,
     discoveredStarTimestamp: raw.discovered_star_timestamp,
+    departedStarTimestamp: raw.departed_star_timestamp,
   }
 }
 
@@ -1111,5 +1126,5 @@ export function normalizeRoomNpcs(rawList: unknown): NpcProfile[] {
   return rawList
     .filter((item): item is RawRoomNpc => Boolean(item && typeof item === 'object' && 'id' in item))
     .map(normalizeRoomNpc)
-    .filter((npc) => npc.isActive !== false)
+    .filter((npc) => npc.isActive !== false || npc.sceneTier === 'departed')
 }

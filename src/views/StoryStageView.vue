@@ -219,6 +219,36 @@ const chatPaneRefs = ref<Record<string, InstanceType<typeof CharacterChatPane> |
 const MAX_VISIBLE_FOOTPRINTS = 5
 const scene = computed(() => activeSession.value.scene)
 const activeNpcs = computed(() => activeSession.value.npcs)
+const nearbyNpcsOpen = ref(false)
+const nearbySearchQuery = ref('')
+const focusNpcs = computed(() =>
+  activeNpcs.value.filter((n) => n.isActive !== false && n.sceneTier !== 'nearby' && n.sceneTier !== 'departed'),
+)
+const nearbyNpcs = computed(() =>
+  activeNpcs.value.filter((n) => n.isActive !== false && n.sceneTier === 'nearby'),
+)
+const filteredNearbyNpcs = computed(() => {
+  const q = nearbySearchQuery.value.trim().toLowerCase()
+  if (!q) return nearbyNpcs.value
+  return nearbyNpcs.value.filter((npc) => {
+    const loc = localizedNpc(npc)
+    const haystack = [
+      npc.name,
+      npc.canonicalName ?? '',
+      loc.name,
+      loc.race,
+      loc.bio,
+      ...Object.values(npc.translations ?? {}),
+    ]
+      .join(' ')
+      .toLowerCase()
+    return haystack.includes(q)
+  })
+})
+const departedNpcs = computed(() =>
+  activeNpcs.value.filter((n) => n.sceneTier === 'departed').slice(0, 5),
+)
+const presentNpcCount = computed(() => focusNpcs.value.length + nearbyNpcs.value.length)
 const activeTravelers = computed(() => activeSession.value.travelers)
 const activeCharacterAvatar = computed(() => {
   const char = activeCharacter.value
@@ -2300,7 +2330,29 @@ function removeTriggerFragmentAndRefocus(nextTextToInsert = ''): void {
   })
 }
 
-function selectAtMention(item: { id: string; name: string }): void {
+function engageNearbyNpc(npc: NpcProfile): void {
+  const session = activeSession.value
+  session.npcs = session.npcs.map((item) =>
+    item.id === npc.id ? { ...item, sceneTier: 'focus', isEngaged: true, isActive: true } : item,
+  )
+  if (socket && socket.readyState === WebSocket.OPEN) {
+    socket.send(
+      JSON.stringify({
+        type: 'npc.engage',
+        npc_id: npc.id,
+        character_id: activeSessionKey.value === DEFAULT_SESSION_KEY ? '' : activeSessionKey.value,
+      }),
+    )
+  }
+}
+
+function selectAtMention(item: { id: string; name: string; sceneTier?: NpcProfile['sceneTier'] }): void {
+  if (item.sceneTier === 'nearby') {
+    const matched = activeSession.value.npcs.find((n) => n.id === item.id)
+    if (matched) {
+      engageNearbyNpc(matched)
+    }
+  }
   const insertion = activeTrigger.value.atLineStart ? `@${item.name}：` : `@${item.name} `
   removeTriggerFragmentAndRefocus(insertion)
 }
@@ -3480,7 +3532,7 @@ onBeforeUnmount(() => {
             {{
               isScenePending
                 ? m.sidebar.presentNpcsLoadingHeading
-                : m.sidebar.presentNpcsHeading.replace('{n}', String(activeNpcs.length))
+                : m.sidebar.presentNpcsHeading.replace('{n}', String(presentNpcCount))
             }}
           </h2>
           <div v-if="isScenePending" class="npc-list" aria-busy="true">
@@ -3493,43 +3545,146 @@ onBeforeUnmount(() => {
             </div>
             <p class="scene-loading-hint">{{ m.sidebar.scoutingNpcsHint }}</p>
           </div>
-          <div v-else-if="activeNpcs.length > 0" class="npc-list">
-            <article
-              v-for="npc in activeNpcs"
-              :key="npc.id"
-              class="npc-card"
-              :class="{ speaking: activeSpeakerId === npc.id, passive: npc.isEngaged === false }"
-            >
-              <div class="npc-main-row">
-                <button
-                  v-if="getNpcSidebarAvatar(npc)"
-                  type="button"
-                  class="npc-avatar-btn"
-                  :title="m.sidebar.expandPortraitHint"
-                  @click="openNpcPortraitLightbox(npc)"
-                >
-                  <img
-                    :src="getNpcSidebarAvatar(npc)!"
-                    :alt="localizedNpc(npc).name"
-                    class="npc-avatar"
-                    @error="markAvatarBroken(getNpcSidebarAvatar(npc))"
-                  />
-                </button>
-                <div v-else class="npc-avatar npc-avatar-monogram" :style="{ borderColor: npc.badgeColor }">
-                  {{ localizedNpc(npc).name.slice(0, 1) }}
-                </div>
-                <div class="npc-info">
-                  <div class="npc-title-row">
-                    <strong>{{ localizedNpc(npc).name }}</strong>
-                    <span v-if="activeSpeakerId === npc.id" class="speaking-tag">{{ m.sidebar.speakingStatus }}</span>
-                    <span v-else-if="npc.mobility === 'companion'" class="npc-role-pill is-companion">{{ m.sidebar.companionBadge }}</span>
-                    <span v-else-if="npc.isEngaged === false" class="npc-role-pill is-passive">{{ m.sidebar.passiveBadge }}</span>
+          <div v-else-if="focusNpcs.length > 0 || nearbyNpcs.length > 0 || departedNpcs.length > 0" class="npc-tiered-stack">
+            <div v-if="focusNpcs.length > 0" class="npc-list">
+              <article
+                v-for="npc in focusNpcs"
+                :key="npc.id"
+                class="npc-card"
+                :class="{ speaking: activeSpeakerId === npc.id, passive: npc.isEngaged === false }"
+              >
+                <div class="npc-main-row">
+                  <button
+                    v-if="getNpcSidebarAvatar(npc)"
+                    type="button"
+                    class="npc-avatar-btn"
+                    :title="m.sidebar.expandPortraitHint"
+                    @click="openNpcPortraitLightbox(npc)"
+                  >
+                    <img
+                      :src="getNpcSidebarAvatar(npc)!"
+                      :alt="localizedNpc(npc).name"
+                      class="npc-avatar"
+                      @error="markAvatarBroken(getNpcSidebarAvatar(npc))"
+                    />
+                  </button>
+                  <div v-else class="npc-avatar npc-avatar-monogram" :style="{ borderColor: npc.badgeColor }">
+                    {{ localizedNpc(npc).name.slice(0, 1) }}
                   </div>
-                  <span class="npc-tags">{{ localizedNpc(npc).race }}</span>
-                  <p v-if="localizedNpc(npc).bio" class="npc-bio">{{ localizedNpc(npc).bio }}</p>
+                  <div class="npc-info">
+                    <div class="npc-title-row">
+                      <strong>{{ localizedNpc(npc).name }}</strong>
+                      <span v-if="activeSpeakerId === npc.id" class="speaking-tag">{{ m.sidebar.speakingStatus }}</span>
+                      <span v-else-if="npc.mobility === 'companion'" class="npc-role-pill is-companion">{{ m.sidebar.companionBadge }}</span>
+                      <span v-else-if="npc.isEngaged === false" class="npc-role-pill is-passive">{{ m.sidebar.passiveBadge }}</span>
+                    </div>
+                    <span class="npc-tags">{{ localizedNpc(npc).race }}</span>
+                    <p v-if="localizedNpc(npc).bio" class="npc-bio">{{ localizedNpc(npc).bio }}</p>
+                  </div>
                 </div>
+              </article>
+            </div>
+
+            <div v-if="nearbyNpcs.length > 0" class="nearby-npcs-section">
+              <button
+                type="button"
+                class="nearby-toggle-btn"
+                :aria-expanded="nearbyNpcsOpen"
+                @click="nearbyNpcsOpen = !nearbyNpcsOpen"
+              >
+                <span>{{ m.sidebar.nearbyNpcsHeading.replace('{n}', String(nearbyNpcs.length)) }}</span>
+                <span class="nearby-chevron">{{ nearbyNpcsOpen ? '▴' : '▾' }}</span>
+              </button>
+              <div v-if="nearbyNpcsOpen" class="nearby-npcs-body">
+                <input
+                  v-model="nearbySearchQuery"
+                  type="search"
+                  class="nearby-search-input"
+                  :placeholder="m.sidebar.nearbySearchPlaceholder"
+                  :aria-label="m.sidebar.nearbySearchPlaceholder"
+                />
+                <div v-if="filteredNearbyNpcs.length > 0" class="npc-list">
+                  <article
+                    v-for="npc in filteredNearbyNpcs"
+                    :key="npc.id"
+                    class="npc-card is-nearby"
+                    role="button"
+                    tabindex="0"
+                    :title="m.sidebar.nearbyPullToFocusHint"
+                    @click="engageNearbyNpc(npc)"
+                    @keydown.enter.prevent="engageNearbyNpc(npc)"
+                  >
+                    <div class="npc-main-row">
+                      <button
+                        v-if="getNpcSidebarAvatar(npc)"
+                        type="button"
+                        class="npc-avatar-btn"
+                        :title="m.sidebar.expandPortraitHint"
+                        @click.stop="openNpcPortraitLightbox(npc)"
+                      >
+                        <img
+                          :src="getNpcSidebarAvatar(npc)!"
+                          :alt="localizedNpc(npc).name"
+                          class="npc-avatar"
+                          @error="markAvatarBroken(getNpcSidebarAvatar(npc))"
+                        />
+                      </button>
+                      <div v-else class="npc-avatar npc-avatar-monogram" :style="{ borderColor: npc.badgeColor }">
+                        {{ localizedNpc(npc).name.slice(0, 1) }}
+                      </div>
+                      <div class="npc-info">
+                        <div class="npc-title-row">
+                          <strong>{{ localizedNpc(npc).name }}</strong>
+                          <span class="npc-role-pill is-nearby">{{ m.sidebar.nearbyPullToFocusHint }}</span>
+                        </div>
+                        <span class="npc-tags">{{ localizedNpc(npc).race }}</span>
+                        <p v-if="localizedNpc(npc).bio" class="npc-bio">{{ localizedNpc(npc).bio }}</p>
+                      </div>
+                    </div>
+                  </article>
+                </div>
+                <p v-else class="scene-empty-hint">{{ m.sidebar.nearbyNoSearchResults }}</p>
               </div>
-            </article>
+            </div>
+
+            <div v-if="departedNpcs.length > 0" class="departed-npcs-section">
+              <div class="departed-subheading">{{ m.sidebar.departedNpcsHeading }}</div>
+              <div class="npc-list">
+                <article
+                  v-for="npc in departedNpcs"
+                  :key="npc.id"
+                  class="npc-card is-departed"
+                >
+                  <div class="npc-main-row">
+                    <button
+                      v-if="getNpcSidebarAvatar(npc)"
+                      type="button"
+                      class="npc-avatar-btn"
+                      :title="m.sidebar.expandPortraitHint"
+                      @click="openNpcPortraitLightbox(npc)"
+                    >
+                      <img
+                        :src="getNpcSidebarAvatar(npc)!"
+                        :alt="localizedNpc(npc).name"
+                        class="npc-avatar"
+                        @error="markAvatarBroken(getNpcSidebarAvatar(npc))"
+                      />
+                    </button>
+                    <div v-else class="npc-avatar npc-avatar-monogram" :style="{ borderColor: npc.badgeColor }">
+                      {{ localizedNpc(npc).name.slice(0, 1) }}
+                    </div>
+                    <div class="npc-info">
+                      <div class="npc-title-row">
+                        <strong>{{ localizedNpc(npc).name }}</strong>
+                        <span class="npc-role-pill is-departed">{{ m.sidebar.departedBadge }}</span>
+                      </div>
+                      <span class="npc-tags">{{ localizedNpc(npc).race }}</span>
+                      <p v-if="localizedNpc(npc).bio" class="npc-bio">{{ localizedNpc(npc).bio }}</p>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </div>
           </div>
           <p v-else class="scene-empty-hint">{{ m.sidebar.noNpcsPresentHint }}</p>
         </section>
@@ -4126,12 +4281,16 @@ onBeforeUnmount(() => {
                 type="button"
                 role="option"
                 class="autocomplete-item"
-                :class="{ active: idx === autocompleteActiveIdx }"
+                :class="{ active: idx === autocompleteActiveIdx, 'is-departed': item.sceneTier === 'departed' }"
                 :aria-selected="idx === autocompleteActiveIdx"
                 @mousedown.prevent="selectAtMention(item)"
               >
                 <span class="autocomplete-name">@{{ item.name }}</span>
-                <span class="autocomplete-meta">{{ item.raceLabel }}</span>
+                <span class="autocomplete-meta">
+                  <span v-if="item.sceneTier === 'departed'" class="autocomplete-tier is-departed">{{ m.sidebar.departedBadge }}</span>
+                  <span v-else-if="item.sceneTier === 'nearby'" class="autocomplete-tier is-nearby">{{ m.sidebar.nearbyBadge }}</span>
+                  {{ item.raceLabel }}
+                </span>
               </button>
             </template>
             <template v-else-if="activeTrigger.mode === 'slash'">
@@ -6539,6 +6698,124 @@ onBeforeUnmount(() => {
 }
 
 .npc-card.passive {
+  border-style: dashed;
+  opacity: 0.92;
+}
+
+.npc-tiered-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.nearby-npcs-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.nearby-toggle-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.42rem 0.65rem;
+  border-radius: 0.6rem;
+  border: 1px solid rgba(214, 168, 86, 0.28);
+  background: rgba(20, 15, 30, 0.72);
+  color: #e6d7b8;
+  font-size: 0.76rem;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s;
+}
+
+.nearby-toggle-btn:hover {
+  border-color: rgba(214, 168, 86, 0.55);
+  background: rgba(28, 21, 42, 0.85);
+}
+
+.nearby-npcs-body {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.nearby-search-input {
+  width: 100%;
+  padding: 0.36rem 0.6rem;
+  border-radius: 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 8, 15, 0.85);
+  color: #f3e8d2;
+  font-size: 0.76rem;
+}
+
+.npc-card.is-nearby {
+  cursor: pointer;
+  border-color: rgba(214, 168, 86, 0.22);
+}
+
+.npc-card.is-nearby:hover {
+  border-color: rgba(214, 168, 86, 0.55);
+}
+
+.npc-role-pill.is-nearby {
+  background: rgba(214, 168, 86, 0.14);
+  color: #f5d89a;
+  border-color: rgba(214, 168, 86, 0.32);
+}
+
+.departed-npcs-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  padding-top: 0.25rem;
+  border-top: 1px dashed rgba(255, 255, 255, 0.1);
+}
+
+.departed-subheading {
+  font-size: 0.7rem;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
+.npc-card.is-departed {
+  opacity: 0.56;
+  filter: grayscale(65%);
+  border-style: dashed;
+}
+
+.npc-card.is-departed:hover {
+  opacity: 0.76;
+}
+
+.npc-role-pill.is-departed {
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+  border-color: rgba(148, 163, 184, 0.3);
+}
+
+.autocomplete-item.is-departed {
+  opacity: 0.68;
+}
+
+.autocomplete-tier {
+  display: inline-block;
+  margin-right: 0.35rem;
+  padding: 0.06rem 0.35rem;
+  border-radius: 0.35rem;
+  font-size: 0.68rem;
+}
+
+.autocomplete-tier.is-nearby {
+  background: rgba(214, 168, 86, 0.16);
+  color: #f5d89a;
+}
+
+.autocomplete-tier.is-departed {
+  background: rgba(148, 163, 184, 0.18);
+  color: #cbd5e1;
+}
   opacity: 0.86;
   border-style: dashed;
 }
