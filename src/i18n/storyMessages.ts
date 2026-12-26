@@ -104,6 +104,7 @@ export interface StoryMessages {
     inputLabel: string
     inputPlaceholder: string
     inputPlaceholderNewline: string
+    creatureActionPlaceholder: string
     sendBtn: string
     showOriginal: string
     showTranslated: string
@@ -392,6 +393,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       inputLabel: 'Speak to NPCs in the scene',
       inputPlaceholder: 'Write your action or dialogue… (Enter to send, Shift+Enter for new line)',
       inputPlaceholderNewline: 'Write your action or dialogue… (Enter for new line, ⌘/Ctrl+Enter to send)',
+      creatureActionPlaceholder: "Describe {name}'s outward movement or sound with *actions* (e.g. *ears perk up with a low, wary bark*)…",
       sendBtn: 'Speak ⚔️',
       showOriginal: 'Original',
       showTranslated: 'Translated',
@@ -678,6 +680,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       inputLabel: '對場景裡的 NPC 說點什麼',
       inputPlaceholder: '輸入對話內容…（Enter 送出，Shift+Enter 換行）',
       inputPlaceholderNewline: '輸入對話內容…（Enter 換行，⌘/Ctrl+Enter 送出）',
+      creatureActionPlaceholder: '以 *動作* 描寫「{name}」的外在舉動與聲音（例如：*耳朵豎起，發出低沉而戒備的吠聲*）…',
       sendBtn: '發言 ⚔️',
       showOriginal: '查看原文',
       showTranslated: '查看譯文',
@@ -964,6 +967,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       inputLabel: '对场景里的 NPC 说点什么',
       inputPlaceholder: '输入对话内容…（Enter 发送，Shift+Enter 换行）',
       inputPlaceholderNewline: '输入对话内容…（Enter 换行，⌘/Ctrl+Enter 发送）',
+      creatureActionPlaceholder: '以 *动作* 描写「{name}」的外在举动与声音（例如：*耳朵竖起，发出低沉而戒备的吠声*）…',
       sendBtn: '发言 ⚔️',
       showOriginal: '查看原文',
       showTranslated: '查看译文',
@@ -1250,6 +1254,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       inputLabel: 'この場のNPCに話しかける',
       inputPlaceholder: '台詞や行動を入力…（Enterで送信、Shift+Enterで改行）',
       inputPlaceholderNewline: '台詞や行動を入力…（Enterで改行、⌘/Ctrl+Enterで送信）',
+      creatureActionPlaceholder: '「{name}」の外見上の動きや鳴き声を *動作* で描写…（例：*耳を立てて低く警戒したように吠える*）',
       sendBtn: '発言 ⚔️',
       showOriginal: '原文',
       showTranslated: '訳文',
@@ -1536,6 +1541,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       inputLabel: '장면 속 NPC에게 말 걸기',
       inputPlaceholder: '대화나 행동을 입력하세요… (Enter 전송, Shift+Enter 줄바꿈)',
       inputPlaceholderNewline: '대화나 행동을 입력하세요… (Enter 줄바꿈, ⌘/Ctrl+Enter 전송)',
+      creatureActionPlaceholder: '「{name}」의 겉으로 드러나는 움직임이나 소리를 *동작*으로 묘사하세요… (예: *귀를 쫑긋 세우고 낮고 경계하는 짖음 소리를 낸다*)',
       sendBtn: '말하기 ⚔️',
       showOriginal: '원문 보기',
       showTranslated: '번역 보기',
@@ -1822,6 +1828,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       inputLabel: 'Hablar con los PNJ de la escena',
       inputPlaceholder: 'Escribe tu diálogo o acción… (Enter para enviar, Shift+Enter nueva línea)',
       inputPlaceholderNewline: 'Escribe tu diálogo o acción… (Enter nueva línea, ⌘/Ctrl+Enter para enviar)',
+      creatureActionPlaceholder: 'Describe los movimientos o sonidos externos de {name} con *acciones* (ej. *alza las orejas y suelta un ladrido grave y cauteloso*)…',
       sendBtn: 'Hablar ⚔️',
       showOriginal: 'Original',
       showTranslated: 'Traducido',
@@ -2108,6 +2115,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       inputLabel: 'Falar com os NPCs na cena',
       inputPlaceholder: 'Digite sua fala ou ação… (Enter envia, Shift+Enter quebra linha)',
       inputPlaceholderNewline: 'Digite sua fala ou ação… (Enter quebra linha, ⌘/Ctrl+Enter envia)',
+      creatureActionPlaceholder: 'Descreva os movimentos ou sons externos de {name} com *ações* (ex.: *ergue as orelhas e solta um latido baixo e cauteloso*)…',
       sendBtn: 'Falar ⚔️',
       showOriginal: 'Original',
       showTranslated: 'Traduzido',
@@ -2394,6 +2402,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       inputLabel: 'Parler aux PNJ présents',
       inputPlaceholder: 'Écrivez votre dialogue ou action… (Entrée pour envoyer, Maj+Entrée nouvelle ligne)',
       inputPlaceholderNewline: 'Écrivez votre dialogue ou action… (Entrée nouvelle ligne, ⌘/Ctrl+Entrée pour envoyer)',
+      creatureActionPlaceholder: 'Décrivez les gestes ou sons extérieurs de {name} avec *actions* (ex. *dresse les oreilles et pousse un aboiement grave et méfiant*)…',
       sendBtn: 'Parler ⚔️',
       showOriginal: 'Original',
       showTranslated: 'Traduit',
@@ -2680,6 +2689,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       inputLabel: 'Mit NSCs in der Szene sprechen',
       inputPlaceholder: 'Dialog oder Handlung eingeben… (Enter zum Senden, Shift+Enter Zeilenumbruch)',
       inputPlaceholderNewline: 'Dialog oder Handlung eingeben… (Enter Zeilenumbruch, ⌘/Ctrl+Enter zum Senden)',
+      creatureActionPlaceholder: 'Beschreibe {name}s äußere Bewegungen oder Laute mit *Aktionen* (z. B. *stellt die Ohren auf und stößt ein tiefes, wachsames Bellen aus*)…',
       sendBtn: 'Sprechen ⚔️',
       showOriginal: 'Original',
       showTranslated: 'Übersetzt',
@@ -2966,6 +2976,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       inputLabel: 'Обратиться к НИП в сцене',
       inputPlaceholder: 'Введите реплику или действие… (Enter — отправить, Shift+Enter — перенос)',
       inputPlaceholderNewline: 'Введите реплику или действие… (Enter — перенос, ⌘/Ctrl+Enter — отправить)',
+      creatureActionPlaceholder: 'Опишите внешние движения или звуки {name} через *действия* (напр.: *навострив уши, издаёт низкий настороженный лай*)…',
       sendBtn: 'Сказать ⚔️',
       showOriginal: 'Оригинал',
       showTranslated: 'Перевод',
@@ -3252,6 +3263,7 @@ export const STORY_MESSAGES: Record<SupportedLocale, StoryMessages> = {
       inputLabel: 'Bicara kepada NPC di adegan',
       inputPlaceholder: 'Tulis dialog atau aksi… (Enter kirim, Shift+Enter baris baru)',
       inputPlaceholderNewline: 'Tulis dialog atau aksi… (Enter baris baru, ⌘/Ctrl+Enter kirim)',
+      creatureActionPlaceholder: 'Gambarkan gerak atau suara luar {name} dengan *aksi* (mis. *menegakkan telinga dan menggonggong pelan penuh waspada*)…',
       sendBtn: 'Bicara ⚔️',
       showOriginal: 'Asli',
       showTranslated: 'Terjemahan',

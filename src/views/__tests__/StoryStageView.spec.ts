@@ -2835,4 +2835,71 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
 
     wrapper.unmount()
   })
+
+  it('shows non-speaking creature perspective pill with *action* placeholder guidance and wraps co-written action (BOB-42)', async () => {
+    const char = makeTestCharacter('char-creature-pill', '旅人', '港邊酒館')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/v1/characters') && !url.includes('/npc-knowledge') && !url.includes('/activate')) {
+          return { ok: true, json: async () => ({ data: [char], active_character_id: char.id }) }
+        }
+        return { ok: true, json: async () => ({ data: [], calendars: [] }) }
+      }),
+    )
+
+    const wrapper = mount(StoryStageView, {
+      global: { stubs: { CharacterCardModal: true } },
+    })
+    await flushPromises()
+    const ws = MockWebSocket.instances[0]!
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      room_id: 'tavern-1',
+      character_id: char.id,
+      scene: {
+        location: '港邊酒館',
+        weather: '晴朗微風',
+        time_of_day: '黃昏',
+        atmosphere: '溫暖',
+        star_time: { year: 1100, month: 1, day: 1, hour: 18, minute: 30 },
+        season: '冬',
+      },
+      npcs: [
+        {
+          id: 'npc-dog',
+          name: '小白狗',
+          canonical_name: 'White Puppy',
+          translations: { en: 'White Puppy', 'zh-TW': '小白狗' },
+          race: '狗',
+          entity_kind: 'creature',
+          can_speak: false,
+          mobility: 'transient',
+          is_active: true,
+        },
+      ],
+    })
+    await nextTick()
+
+    const dogPill = wrapper.findAll('.perspective-pill').find((p) => p.text().includes('小白狗'))
+    expect(dogPill).toBeDefined()
+    expect(dogPill!.classes()).toContain('is-creature')
+    expect(dogPill!.text()).toContain('*動作*')
+
+    await dogPill!.trigger('click')
+    await nextTick()
+    const textarea = wrapper.find('#rpg-chat-input')
+    expect(textarea.attributes('placeholder')).toContain('以 *動作* 描寫「小白狗」的外在舉動與聲音')
+
+    await textarea.setValue('@小白狗：發出低沉而戒備的吠聲，尾巴向下縮')
+    await textarea.trigger('keydown', { key: 'Enter', ctrlKey: true })
+    await nextTick()
+
+    const sentMsgs = ws.sent.filter((raw) => raw.includes('"type":"user.message"'))
+    expect(sentMsgs).toHaveLength(1)
+    expect(sentMsgs[0]).toContain('*發出低沉而戒備的吠聲，尾巴向下縮*')
+
+    wrapper.unmount()
+  })
 })

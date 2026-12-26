@@ -1929,6 +1929,9 @@ const hasPendingScenePatch = computed<boolean>(() => {
 const perspectiveOptions = computed(() =>
   buildPerspectiveOptions(activeNpcs.value, locale.value, m.value.chat, worldRaces.value),
 )
+const activePerspectiveOption = computed(
+  () => perspectiveOptions.value.find((opt) => opt.key === composerPerspective.value) ?? null,
+)
 
 watch(perspectiveOptions, (opts) => {
   if (!opts.some((opt) => opt.key === composerPerspective.value)) {
@@ -3854,11 +3857,12 @@ onBeforeUnmount(() => {
                 :key="opt.key"
                 type="button"
                 class="perspective-pill"
-                :class="{ active: composerPerspective === opt.key, [`kind-${opt.kind}`]: true }"
+                :class="{ active: composerPerspective === opt.key, [`kind-${opt.kind}`]: true, 'is-creature': opt.canSpeak === false }"
                 :disabled="isTurnBusy"
                 @click="handleSelectPerspective(opt)"
               >
                 <span>{{ opt.label }}</span>
+                <span v-if="opt.canSpeak === false" class="pill-action-hint">*{{ m.chat.perspectiveAction }}*</span>
                 <kbd class="pill-kbd">{{ opt.hotkeyLabel }}</kbd>
               </button>
             </div>
@@ -3977,7 +3981,7 @@ onBeforeUnmount(() => {
               rows="2"
               class="composer-input"
               :disabled="!hasActiveCharacter || !activeSession.sceneLoaded"
-              :placeholder="enterToSend ? m.chat.inputPlaceholder : m.chat.inputPlaceholderNewline"
+              :placeholder="activePerspectiveOption?.canSpeak === false ? m.chat.creatureActionPlaceholder.replace('{name}', activePerspectiveOption.label) : (enterToSend ? m.chat.inputPlaceholder : m.chat.inputPlaceholderNewline)"
               @compositionend="handleCompositionEnd"
               @input="syncCaretFromTextarea"
               @click="syncCaretFromTextarea"
@@ -6560,6 +6564,12 @@ onBeforeUnmount(() => {
   font-size: 0.66rem;
   opacity: 0.68;
   font-family: inherit;
+}
+
+.pill-action-hint {
+  font-size: 0.66rem;
+  opacity: 0.78;
+  font-style: italic;
 }
 
 .composer-toolbar-actions {
