@@ -3534,4 +3534,76 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.find('.msg-row').text()).toContain('呼救女子')
     wrapper.unmount()
   })
+
+  it('hides original toggle for native same-locale messages even after canonical English backfill (BOB-50)', async () => {
+    localStorage.setItem('storing_locale', 'zh-TW')
+    const wrapper = mount(StoryStageView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+
+    const ws = MockWebSocket.instances[0]
+    expect(ws.url).toContain('locale=zh-TW')
+
+    // Native zh-TW message with backfilled canonical_content must NOT show "檢視原文" toggle
+    ws.emitServerEvent({
+      type: 'message.created',
+      room_id: 'tavern-1',
+      message_id: 'msg-bob50-native-tw',
+      sender_type: 'npc',
+      sender_id: 'npc-innkeeper',
+      sender_name: '老闆娘・艾琳',
+      source_locale: 'zh-TW',
+      locale: 'zh-TW',
+      content: '海風帶着鹽味吹進門縫。',
+      original_content: '海風帶着鹽味吹進門縫。',
+      canonical_content: 'The sea breeze carried a tang of salt through the doorway.',
+      is_translated: false,
+      translation_pending: false,
+    })
+    await nextTick()
+
+    expect(wrapper.text()).toContain('海風帶着鹽味吹進門縫。')
+    expect(wrapper.findAll('.btn-toggle-original')).toHaveLength(0)
+
+    // Cross-locale stream.end in ja while viewer is zh-TW sets translation_pending until translation.ready arrives
+    ws.emitServerEvent({
+      type: 'message.stream.end',
+      room_id: 'tavern-1',
+      message_id: 'msg-bob50-cross-ja',
+      sender_type: 'user',
+      sender_id: 'player-ja',
+      sender_name: '無名旅人',
+      source_locale: 'ja',
+      locale: 'ja',
+      content: '今夜の酒はよく冷えているな。',
+      original_content: '今夜の酒はよく冷えているな。',
+      canonical_content: '',
+      is_translated: false,
+      translation_pending: true,
+    })
+    await nextTick()
+    expect(wrapper.findAll('.btn-toggle-original')).toHaveLength(0)
+
+    ws.emitServerEvent({
+      type: 'message.translation.ready',
+      room_id: 'tavern-1',
+      message_id: 'msg-bob50-cross-ja',
+      locale: 'zh-TW',
+      source_locale: 'ja',
+      content: '今晚的酒冰得剛剛好呢。',
+      original_content: '今夜の酒はよく冷えているな。',
+      canonical_content: 'The ale is nicely chilled tonight.',
+      is_translated: true,
+    })
+    await nextTick()
+
+    expect(wrapper.text()).toContain('今晚的酒冰得剛剛好呢。')
+    expect(wrapper.findAll('.btn-toggle-original')).toHaveLength(1)
+    wrapper.unmount()
+  })
 })

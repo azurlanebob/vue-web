@@ -42,10 +42,12 @@ const showWaitingCard = () =>
   props.session.turnBusy && !props.session.hasStreamedInTurn && !props.session.pendingTimeConfirmation
 
 function canToggleOriginal(msg: ChatMessageItem): boolean {
-  if (msg.streaming) return false
+  if (msg.streaming || msg.translation_pending) return false
   if (msg.is_translated) return true
-  if (msg.original_content && msg.original_content !== msg.content) return true
-  if (msg.canonical_content && msg.canonical_content !== msg.content) return true
+  if (msg.source_locale && msg.source_locale !== props.locale) {
+    const orig = msg.original_content || msg.canonical_content
+    return Boolean(orig && orig !== msg.content)
+  }
   return false
 }
 
