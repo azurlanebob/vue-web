@@ -60,14 +60,81 @@ function displayLocation(loc?: string | null, translations?: Record<string, stri
   return translateLocationDisplay(loc, props.locale, translations ?? props.session.scene.location_translations)
 }
 
+function matchesIdentityEntry(
+  rawSenderName: string,
+  entry: { name: string; canonical_name?: string; translations?: Record<string, string> },
+): boolean {
+  const clean = rawSenderName.trim().toLowerCase()
+  if (!clean) return false
+  if (entry.name.trim().toLowerCase() === clean) return true
+  if (entry.canonical_name && entry.canonical_name.trim().toLowerCase() === clean) return true
+  return Object.values(entry.translations ?? {}).some((v) => v.trim().toLowerCase() === clean)
+}
+
 function displayNpcSenderName(msg: ChatMessageItem): string {
   const matched = props.session.npcs.find((n) => n.id === msg.sender_id)
+  const rawSender = msg.sender_name?.trim() || ''
+  const msgTs = msg.star_timestamp || msg.scene_snapshot?.star_timestamp || 0
+
+  if (matched?.nameTimeline && matched.nameTimeline.length > 0) {
+    let resolvedEntry = matched.nameTimeline[0]
+    if (msgTs > 0) {
+      let best: (typeof matched.nameTimeline)[number] | undefined
+      for (const item of matched.nameTimeline) {
+        if (item.effective_star_timestamp > msgTs) {
+          continue
+        }
+        if (
+          item.effective_star_timestamp === msgTs &&
+          rawSender &&
+          !matchesIdentityEntry(rawSender, item) &&
+          (!item.source_message_id || msg.id <= item.source_message_id)
+        ) {
+          continue
+        }
+        best = item
+      }
+      if (best) {
+        resolvedEntry = best
+      }
+    } else if (rawSender) {
+      const exact = matched.nameTimeline.find((item) => matchesIdentityEntry(rawSender, item))
+      if (exact) {
+        resolvedEntry = exact
+      }
+    }
+
+    if (resolvedEntry) {
+      return translateNpcInfo(
+        msg.sender_id,
+        {
+          name: resolvedEntry.name || rawSender,
+          canonicalName: resolvedEntry.canonical_name,
+          translations: resolvedEntry.translations,
+          bio: '',
+        },
+        props.locale,
+      ).name
+    }
+  }
+
+  // Safeguard: never overwrite a pre-rename historical sender_name (e.g. "呼救女子") with a
+  // later renamed NPC profile ("安娜") if nameTimeline was not supplied.
+  const matchesCurrentIdentity =
+    matched &&
+    rawSender &&
+    matchesIdentityEntry(rawSender, {
+      name: matched.name,
+      canonical_name: matched.canonicalName,
+      translations: matched.translations,
+    })
+
   return translateNpcInfo(
     msg.sender_id,
     {
       name: msg.sender_name,
-      canonicalName: matched?.canonicalName,
-      translations: matched?.translations,
+      canonicalName: !rawSender || matchesCurrentIdentity ? matched?.canonicalName : undefined,
+      translations: !rawSender || matchesCurrentIdentity ? matched?.translations : undefined,
       bio: '',
     },
     props.locale,

@@ -699,7 +699,19 @@ const visibleSceneObjects = computed(() =>
 )
 
 function localizedNpc(npc: NpcProfile) {
-  return translateNpcInfo(npc.id, npc, locale.value, worldRaces.value)
+  return translateNpcInfo(
+    npc.id,
+    {
+      name: npc.name,
+      canonicalName: npc.canonicalName,
+      translations: npc.translations,
+      race: npc.race,
+      bio: npc.bio,
+      appearanceTranslations: npc.appearanceTranslations,
+    },
+    locale.value,
+    worldRaces.value,
+  )
 }
 
 const adventurerName = computed(() => translateCharacterName(activeCharacter.value?.name, locale.value))
@@ -1677,6 +1689,88 @@ function handleWsEvent(evt: WSEventPayload): void {
             location_status: evt.location_visual?.status || session.scene.location_status,
           }
         }
+      }
+      break
+    }
+
+    case 'npc.identity.updated': {
+      const npcId = evt.npc_id || evt.sender_id
+      const effTs = evt.effective_star_timestamp ?? 0
+      const nextName = evt.sender_name?.trim()
+      if (!npcId || !nextName) break
+      const witnesses = Array.isArray(evt.witness_character_ids) ? evt.witness_character_ids : []
+
+      const targetKeys = evt.character_id ? [evt.character_id] : Object.keys(sessions.value)
+      for (const key of targetKeys) {
+        const session = sessions.value[key]
+        if (!session) continue
+        if (witnesses.length > 0 && !witnesses.includes(session.characterId)) continue
+        const viewerTs = sessionStarTimestamp(session)
+        if (viewerTs > 0 && effTs > viewerTs) continue
+
+        session.npcs = session.npcs.map((npc) => {
+          if (npc.id !== npcId) return npc
+          const nextAliases = Array.isArray(evt.aliases) && evt.aliases.length > 0
+            ? evt.aliases
+            : Array.from(new Set([...(npc.aliases ?? []), npc.name, ...(npc.canonicalName ? [npc.canonicalName] : [])]))
+          const nextTimeline = Array.isArray(evt.name_timeline) && evt.name_timeline.length > 0
+            ? evt.name_timeline
+            : [
+                ...(npc.nameTimeline ?? [
+                  {
+                    effective_star_timestamp: 0,
+                    name: npc.name,
+                    canonical_name: npc.canonicalName,
+                    translations: npc.translations,
+                  },
+                ]),
+                {
+                  effective_star_timestamp: effTs,
+                  name: nextName,
+                  canonical_name: evt.canonical_name,
+                  translations: evt.translations,
+                  aliases: nextAliases,
+                },
+              ]
+          return {
+            ...npc,
+            name: nextName,
+            canonicalName: evt.canonical_name?.trim() || npc.canonicalName,
+            translations: evt.translations && Object.keys(evt.translations).length > 0 ? evt.translations : npc.translations,
+            aliases: nextAliases,
+            nameTimeline: nextTimeline,
+          }
+        })
+      }
+      break
+    }
+
+    case 'npc.appearance.updated': {
+      const npcId = evt.npc_id || evt.sender_id
+      const effTs = evt.effective_star_timestamp ?? 0
+      const nextSummary = evt.appearance_summary?.trim()
+      if (!npcId || (!nextSummary && !evt.appearance_translations)) break
+
+      const targetKeys = evt.character_id ? [evt.character_id] : Object.keys(sessions.value)
+      for (const key of targetKeys) {
+        const session = sessions.value[key]
+        if (!session) continue
+        const viewerTs = sessionStarTimestamp(session)
+        if (viewerTs > 0 && effTs > viewerTs) continue
+
+        session.npcs = session.npcs.map((npc) => {
+          if (npc.id !== npcId) return npc
+          const resolvedSummary = nextSummary || npc.appearanceSummary || npc.bio
+          return {
+            ...npc,
+            bio: resolvedSummary,
+            appearanceSummary: resolvedSummary,
+            appearanceTranslations:
+              evt.appearance_translations && Object.keys(evt.appearance_translations).length > 0
+                ? evt.appearance_translations
+                : npc.appearanceTranslations,
+          }
+        })
       }
       break
     }

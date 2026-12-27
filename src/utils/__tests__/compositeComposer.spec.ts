@@ -299,4 +299,35 @@ describe('compositeComposer utilities', () => {
     expect(pills.some((p) => p.speakerId === 'npc-nearby-1')).toBe(false)
     expect(pills.some((p) => p.speakerId === 'npc-departed-1')).toBe(false)
   })
+
+  it('matches renamed NPCs by old aliases in @ mentions and co-written prefixes (BOB-48)', () => {
+    const copy = STORY_MESSAGES['zh-TW'].chat
+    const renamedNpcs: NpcProfile[] = [
+      {
+        id: 'npc-dyn-anna',
+        name: '安娜',
+        canonicalName: 'Anna',
+        translations: { en: 'Anna', 'zh-TW': '安娜' },
+        aliases: ['呼救女子', 'Woman Crying for Help'],
+        race: '人類',
+        avatar: '',
+        badgeColor: '#a78bfa',
+        bio: '已穿上皮甲的年輕女性',
+        isActive: true,
+        isEngaged: true,
+        sceneTier: 'focus',
+        can_speak: true,
+      },
+    ]
+
+    const searchOldAlias = buildAtMentionCandidates(renamedNpcs, 'zh-TW', '呼救女子')
+    expect(searchOldAlias).toHaveLength(1)
+    expect(searchOldAlias[0]?.id).toBe('npc-dyn-anna')
+    expect(searchOldAlias[0]?.name).toBe('安娜')
+
+    const parsed = parseComposerInput('@呼救女子：謝謝你的斗篷。', 'me', renamedNpcs, 'zh-TW', copy, '無名旅人')
+    expect(parsed.segments[0]?.kind).toBe('npc')
+    expect(parsed.segments[0]?.speaker_id).toBe('npc-dyn-anna')
+    expect(parsed.segments[0]?.speaker_name).toBe('安娜')
+  })
 })

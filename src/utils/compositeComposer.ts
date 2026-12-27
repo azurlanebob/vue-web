@@ -314,7 +314,14 @@ export function buildAtMentionCandidates(
         worldRaces,
       )
       const translationVals = Object.values(npc.translations ?? {})
-      const searchText = [npc.name, npc.canonicalName ?? '', info.name, info.race, ...translationVals]
+      const searchText = [
+        npc.name,
+        npc.canonicalName ?? '',
+        info.name,
+        info.race,
+        ...translationVals,
+        ...(npc.aliases ?? []),
+      ]
         .join(' ')
         .toLowerCase()
       const sceneTier: NpcProfile['sceneTier'] =
@@ -584,6 +591,7 @@ function matchNpcByPrefix(
       (npc.canonicalName ?? '').toLowerCase(),
       localized,
       ...Object.values(npc.translations ?? {}).map((v) => v.toLowerCase()),
+      ...(npc.aliases ?? []).map((v) => v.toLowerCase()),
     ].filter(Boolean)
     if (candidates.some((c) => c === clean || c.endsWith(`・${clean}`) || c.endsWith(`· ${clean}`) || clean === c.split('・').pop()?.trim())) {
       return npc
