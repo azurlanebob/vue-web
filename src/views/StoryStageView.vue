@@ -1987,6 +1987,7 @@ function handleWsEvent(evt: WSEventPayload): void {
           canonical_content: evt.canonical_content,
           locale: evt.locale,
           is_translated: evt.is_translated,
+          translation_pending: evt.translation_pending,
           scene_snapshot: evt.scene ?? null,
           created_at: evt.created_at ?? new Date().toISOString(),
         }
@@ -2119,11 +2120,17 @@ function handleWsEvent(evt: WSEventPayload): void {
       target.original_content = evt.original_content ?? target.original_content
       target.canonical_content = evt.canonical_content ?? target.canonical_content
       target.locale = evt.locale ?? target.locale
+      if (evt.translation_pending !== undefined) {
+        target.translation_pending = evt.translation_pending
+      } else if (evt.is_translated === undefined && evt.locale !== undefined && evt.locale !== locale.value) {
+        target.translation_pending = true
+      } else {
+        target.translation_pending = false
+      }
       if (evt.is_translated !== undefined) {
         target.is_translated = evt.is_translated
-      } else if (evt.locale === 'en' && locale.value !== 'en') {
+      } else if (evt.locale !== undefined && evt.locale !== locale.value) {
         target.is_translated = false
-        target.translation_pending = true
       }
       target.created_at = evt.created_at ?? target.created_at
       target.streaming = false

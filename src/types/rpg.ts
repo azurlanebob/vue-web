@@ -668,6 +668,7 @@ export interface WSEventPayload {
   source_locale?: string
   locale?: string
   is_translated?: boolean
+  translation_pending?: boolean
   chunk?: string
   scene?: SceneSnapshot
   npcs?: RawRoomNpc[]

@@ -140,7 +140,8 @@ function formatProfileAppearance(item: StorybookProfile): string {
 
 function formatEntryContent(entry: StorybookEntry): string {
   const useOrig = Boolean(showOriginalById.value[entry.id]) || showAllOriginal.value
-  let raw = useOrig && entry.original_content ? entry.original_content : entry.content
+  const orig = entry.original_content || (entry.is_translated ? entry.canonical_content : undefined)
+  let raw = useOrig && orig ? orig : entry.content
   if (entry.entry_type === 'action') {
     raw = raw.replace(/^\*+|\*+$/g, '').trim()
   }
@@ -148,6 +149,11 @@ function formatEntryContent(entry: StorybookEntry): string {
 }
 
 function canToggleOriginal(entry: StorybookEntry): boolean {
+  if (entry.translation_pending) return false
+  if (entry.is_translated) {
+    const orig = entry.original_content || entry.canonical_content
+    return Boolean(orig && orig.trim() !== '' && orig !== entry.content)
+  }
   return Boolean(entry.original_content && entry.original_content.trim() !== '' && entry.original_content !== entry.content)
 }
 
