@@ -1140,3 +1140,579 @@ export function translateNarrativeImpressions(
   }
   return out
 }
+
+const STATURE_HEADINGS: Record<SupportedLocale, string> = {
+  en: 'Stature & Build',
+  'zh-TW': '體格與身形印象',
+  'zh-CN': '体格与身形印象',
+  ja: '体格と身の丈の印象',
+  ko: '체격 및 신장 인상',
+  es: 'Estaturay Complexión',
+  'pt-BR': 'Estatura e Porte',
+  fr: 'Stature et Carrure',
+  de: 'Statur & Körperbau',
+  ru: 'Сложение и стать',
+  id: 'Perawakan & Postur',
+}
+
+const HEIGHT_IMPRESSION_LABELS: Record<string, Record<SupportedLocale, string>> = {
+  infant_tiny: {
+    en: 'Infant stature',
+    'zh-TW': '繈褓幼齡身形',
+    'zh-CN': '襁褓幼龄身形',
+    ja: '乳幼児ほどの小さな体つき',
+    ko: '아기 같은 작은 체구',
+    es: 'Complexión infantil',
+    'pt-BR': 'Estatura infantil',
+    fr: 'Stature de nourrisson',
+    de: 'Kleinkindstatur',
+    ru: 'Младенческий рост',
+    id: 'Perawakan bayi',
+  },
+  child_growing: {
+    en: 'Child-sized growing stature',
+    'zh-TW': '稚齡成長期體態',
+    'zh-CN': '稚龄成长期体态',
+    ja: '育ち盛りの幼い背丈',
+    ko: '자라나는 어린 체구',
+    es: 'Estatura infantil en crecimiento',
+    'pt-BR': 'Estatura infantil em crescimento',
+    fr: 'Stature enfantine en pleine croissance',
+    de: 'Kindliche Wuchsstatur',
+    ru: 'Подростковый невысокий рост',
+    id: 'Perawakan anak yang sedang tumbuh',
+  },
+  adolescent_growing: {
+    en: 'Adolescent growing stature',
+    'zh-TW': '青澀抽條期身形',
+    'zh-CN': '青涩抽条期身形',
+    ja: '伸び盛りの少年少女の背丈',
+    ko: '성장 중인 청소년 체격',
+    es: 'Estatura adolescente en desarrollo',
+    'pt-BR': 'Estatura adolescente em crescimento',
+    fr: 'Stature adolescente élancée',
+    de: 'Jugendliche Statur im Wachstum',
+    ru: 'Юношеское сложение',
+    id: 'Perawakan remaja dalam masa tumbuh',
+  },
+  petite_short: {
+    en: 'Petite stature',
+    'zh-TW': '同族中偏嬌小',
+    'zh-CN': '同族中偏娇小',
+    ja: '同族の中でも小柄',
+    ko: '동족 중 아담한 편',
+    es: 'Estatura menuda',
+    'pt-BR': 'Estatura miúda',
+    fr: 'Petite stature',
+    de: 'Zierliche Statur',
+    ru: 'Невысокий склад для своего рода',
+    id: 'Bertubuh mungil',
+  },
+  below_average: {
+    en: 'Slightly short stature',
+    'zh-TW': '同族中略偏矮小',
+    'zh-CN': '同族中略偏矮小',
+    ja: 'やや小柄な体つき',
+    ko: '다소 작은 키',
+    es: 'Algo bajo de estatura',
+    'pt-BR': 'Um pouco baixo',
+    fr: 'Stature légèrement menue',
+    de: 'Etwas unterdurchschnittliche Größe',
+    ru: 'Чуть ниже среднего роста',
+    id: 'Sedikit pendek',
+  },
+  average_height: {
+    en: 'Average stature',
+    'zh-TW': '同族中等身量',
+    'zh-CN': '同族中等身量',
+    ja: '平均的な背丈',
+    ko: '평균적인 신장',
+    es: 'Estatura media',
+    'pt-BR': 'Estatura mediana',
+    fr: 'Stature moyenne',
+    de: 'Durchschnittliche Statur',
+    ru: 'Средний рост',
+    id: 'Postur sedang',
+  },
+  tall: {
+    en: 'Tall stature',
+    'zh-TW': '同族中稱得上高䠷',
+    'zh-CN': '同族中称得上高挑',
+    ja: 'すらりと背が高い',
+    ko: '동족 중 큰 편',
+    es: 'Estatura alta',
+    'pt-BR': 'Estatura alta',
+    fr: 'Grande stature',
+    de: 'Hochgewachsene Statur',
+    ru: 'Высокий рост',
+    id: 'Postur tinggi',
+  },
+  towering: {
+    en: 'Towering stature',
+    'zh-TW': '鶴立雞群的巍峨身形',
+    'zh-CN': '鹤立鸡群的巍峨身形',
+    ja: '際立って長身で堂々とした体躯',
+    ko: '우뚝 솟은 장신',
+    es: 'Estatura imponente',
+    'pt-BR': 'Estatura imponente',
+    fr: 'Stature imposante',
+    de: 'Hünenhafte Statur',
+    ru: 'Величественный высокий рост',
+    id: 'Perawakan menjulang tinggi',
+  },
+}
+
+const ATTRIBUTE_HEADINGS: Record<SupportedLocale, string> = {
+  en: 'Innate & Cultivated Traits',
+  'zh-TW': '稟賦與資質輪廓',
+  'zh-CN': '禀赋与资质轮廓',
+  ja: '天賦と鍛錬の資質',
+  ko: '선천적 자질과 역량',
+  es: 'Dotes y Aptitudes',
+  'pt-BR': 'Aptidões e Dotes',
+  fr: 'Dispositions et Aptitudes',
+  de: 'Veranlagung & Fähigkeiten',
+  ru: 'Природные задатки',
+  id: 'Bakat & Pembawaan',
+}
+
+const CORE_ATTRIBUTE_LABELS: Record<string, Record<SupportedLocale, string>> = {
+  strength: {
+    en: 'Strength',
+    'zh-TW': '力量',
+    'zh-CN': '力量',
+    ja: '筋力',
+    ko: '근력',
+    es: 'Fuerza',
+    'pt-BR': 'Força',
+    fr: 'Force',
+    de: 'Stärke',
+    ru: 'Сила',
+    id: 'Kekuatan',
+  },
+  constitution: {
+    en: 'Constitution',
+    'zh-TW': '體質',
+    'zh-CN': '体质',
+    ja: '頑強',
+    ko: '체질',
+    es: 'Constitución',
+    'pt-BR': 'Constituição',
+    fr: 'Constitution',
+    de: 'Konstitution',
+    ru: 'Выносливость',
+    id: 'Ketahanan',
+  },
+  agility: {
+    en: 'Agility',
+    'zh-TW': '敏捷',
+    'zh-CN': '敏捷',
+    ja: '敏捷',
+    ko: '민첩',
+    es: 'Agilidad',
+    'pt-BR': 'Agilidade',
+    fr: 'Agilité',
+    de: 'Gewandtheit',
+    ru: 'Ловкость',
+    id: 'Kelincahan',
+  },
+  magic: {
+    en: 'Arcana',
+    'zh-TW': '魔力',
+    'zh-CN': '魔力',
+    ja: '魔力',
+    ko: '마력',
+    es: 'Magia',
+    'pt-BR': 'Magia',
+    fr: 'Magie',
+    de: 'Magie',
+    ru: 'Магия',
+    id: 'Sihir',
+  },
+}
+
+const ATTRIBUTE_TIER_LABELS: Record<string, Record<SupportedLocale, string>> = {
+  feeble: {
+    en: 'Feeble',
+    'zh-TW': '羸弱',
+    'zh-CN': '羸弱',
+    ja: 'ひ弱',
+    ko: '허약함',
+    es: 'Débil',
+    'pt-BR': 'Frágil',
+    fr: 'Chétif',
+    de: 'Schwächlich',
+    ru: 'Хрупкий',
+    id: 'Lemah',
+  },
+  below_average: {
+    en: 'Modest',
+    'zh-TW': '略遜常人',
+    'zh-CN': '略逊常人',
+    ja: 'やや控えめ',
+    ko: '다소 부족함',
+    es: 'Modesto',
+    'pt-BR': 'Modesto',
+    fr: 'Modeste',
+    de: 'Unterdurchschnittlich',
+    ru: 'Скромный',
+    id: 'Cukup lemah',
+  },
+  ordinary: {
+    en: 'Ordinary',
+    'zh-TW': '平實尋常',
+    'zh-CN': '平实寻常',
+    ja: '並程度',
+    ko: '평범함',
+    es: 'Común',
+    'pt-BR': 'Comum',
+    fr: 'Ordinaire',
+    de: 'Gewöhnlich',
+    ru: 'Обычный',
+    id: 'Biasa',
+  },
+  capable: {
+    en: 'Capable',
+    'zh-TW': '頗具火候',
+    'zh-CN': '颇具火候',
+    ja: '相応の実力',
+    ko: '능숙함',
+    es: 'Capaz',
+    'pt-BR': 'Capaz',
+    fr: 'Capable',
+    de: 'Tüchtig',
+    ru: 'Способный',
+    id: 'Cakap',
+  },
+  exceptional: {
+    en: 'Exceptional',
+    'zh-TW': '出類拔萃',
+    'zh-CN': '出类拔萃',
+    ja: '傑出している',
+    ko: '뛰어남',
+    es: 'Excepcional',
+    'pt-BR': 'Excepcional',
+    fr: 'Exceptionnel',
+    de: 'Herausragend',
+    ru: 'Исключительный',
+    id: 'Luar biasa',
+  },
+  masterful: {
+    en: 'Masterful',
+    'zh-TW': '登峰造極之姿',
+    'zh-CN': '登峰造极之姿',
+    ja: '達人の域',
+    ko: '거장의 경지',
+    es: 'Magistral',
+    'pt-BR': 'Magistral',
+    fr: 'Magistral',
+    de: 'Meisterhaft',
+    ru: 'Мастерский',
+    id: 'Ahli',
+  },
+  pinnacle: {
+    en: 'Mortal Pinnacle',
+    'zh-TW': '凡俗頂尖',
+    'zh-CN': '凡俗顶尖',
+    ja: '人域の極み',
+    ko: '필멸자의 정점',
+    es: 'Cúspide mortal',
+    'pt-BR': 'Ápice mortal',
+    fr: 'Sommet mortel',
+    de: 'Gipfel der Sterblichen',
+    ru: 'Предел смертных',
+    id: 'Puncak fana',
+  },
+  transcendent: {
+    en: 'Transcendent',
+    'zh-TW': '超越凡俗界限',
+    'zh-CN': '超越凡俗界限',
+    ja: '常理を超越',
+    ko: '초월적',
+    es: 'Trascendente',
+    'pt-BR': 'Transcendente',
+    fr: 'Transcendant',
+    de: 'Transzendent',
+    ru: 'Запредельный',
+    id: 'Melampaui batas',
+  },
+}
+
+const HAIR_COLOR_LABELS: Record<string, Record<SupportedLocale, string>> = {
+  jet_black: {
+    en: 'Jet-black',
+    'zh-TW': '烏黑',
+    'zh-CN': '乌黑',
+    ja: '漆黒',
+    ko: '칠흑색',
+    es: 'Negro azabache',
+    'pt-BR': 'Preto azeviche',
+    fr: 'Noir corbeau',
+    de: 'Tiefschwarz',
+    ru: 'Иссиня-чёрный',
+    id: 'Hitam legam',
+  },
+  dark_brown: {
+    en: 'Dark brown',
+    'zh-TW': '深棕',
+    'zh-CN': '深棕',
+    ja: '濃い茶色',
+    ko: '짙은 갈색',
+    es: 'Castaño oscuro',
+    'pt-BR': 'Castanho-escuro',
+    fr: 'Brun foncé',
+    de: 'Dunkelbraun',
+    ru: 'Тёмно-русый',
+    id: 'Cokelat tua',
+  },
+  chestnut: {
+    en: 'Chestnut',
+    'zh-TW': '栗棕',
+    'zh-CN': '栗棕',
+    ja: '栗色',
+    ko: '밤색',
+    es: 'Castaño',
+    'pt-BR': 'Castanho',
+    fr: 'Châtain',
+    de: 'Kastanienbraun',
+    ru: 'Каштановый',
+    id: 'Cokelat berangan',
+  },
+  auburn: {
+    en: 'Auburn',
+    'zh-TW': '赤褐',
+    'zh-CN': '赤褐',
+    ja: '赤褐色',
+    ko: '적갈색',
+    es: 'Cobrizo',
+    'pt-BR': 'Ruivo-acastanhado',
+    fr: 'Auburn',
+    de: 'Rotbraun',
+    ru: 'Рыже-каштановый',
+    id: 'Cokelat kemerahan',
+  },
+  golden_blonde: {
+    en: 'Golden blonde',
+    'zh-TW': '金黃',
+    'zh-CN': '金黄',
+    ja: '黄金色',
+    ko: '금발',
+    es: 'Rubio dorado',
+    'pt-BR': 'Loiro dourado',
+    fr: 'Blond doré',
+    de: 'Goldblond',
+    ru: 'Золотистый блонд',
+    id: 'Pirang keemasan',
+  },
+  ash_blonde: {
+    en: 'Ash blonde',
+    'zh-TW': '灰金',
+    'zh-CN': '灰金',
+    ja: 'アッシュブロンド',
+    ko: '애쉬 블론드',
+    es: 'Rubio ceniza',
+    'pt-BR': 'Loiro acinzentado',
+    fr: 'Blond cendré',
+    de: 'Aschblond',
+    ru: 'Пепельный блонд',
+    id: 'Pirang abu',
+  },
+  silver_white: {
+    en: 'Silver-white',
+    'zh-TW': '銀白',
+    'zh-CN': '银白',
+    ja: '銀白',
+    ko: '은백색',
+    es: 'Blanco plateado',
+    'pt-BR': 'Branco-prateado',
+    fr: 'Blanc argenté',
+    de: 'Silberweiß',
+    ru: 'Серебристо-белый',
+    id: 'Putih keperakan',
+  },
+  crimson: {
+    en: 'Crimson',
+    'zh-TW': '緋紅',
+    'zh-CN': '绯红',
+    ja: '真紅',
+    ko: '진홍빛',
+    es: 'Carmesí',
+    'pt-BR': 'Carmesim',
+    fr: 'Cramoisi',
+    de: 'Karmesinrot',
+    ru: 'Багровый',
+    id: 'Merah tua',
+  },
+  emerald: {
+    en: 'Emerald',
+    'zh-TW': '蒼翠',
+    'zh-CN': '苍翠',
+    ja: '翠緑',
+    ko: '비취색',
+    es: 'Esmeralda',
+    'pt-BR': 'Esmeralda',
+    fr: 'Émeraude',
+    de: 'Smaragdgrün',
+    ru: 'Изумрудный',
+    id: 'Zamrud',
+  },
+}
+
+const HAIR_LENGTH_LABELS: Record<string, Record<SupportedLocale, string>> = {
+  bald: {
+    en: 'shaved head',
+    'zh-TW': '剃光短髮',
+    'zh-CN': '剃光短发',
+    ja: '剃り上げた頭',
+    ko: '민머리',
+    es: 'cabeza rapada',
+    'pt-BR': 'cabeça raspada',
+    fr: 'crâne rasé',
+    de: 'kahlrasiert',
+    ru: 'бритая голова',
+    id: 'kepala plontos',
+  },
+  buzz_short: {
+    en: 'close-cropped hair',
+    'zh-TW': '俐落寸髮',
+    'zh-CN': '利落寸发',
+    ja: '刈り込んだ短髪',
+    ko: '짧게 깎은 머리',
+    es: 'pelo muy corto',
+    'pt-BR': 'cabelo bem curto',
+    fr: 'cheveux très courts',
+    de: 'sehr kurzes Haar',
+    ru: 'очень короткие волосы',
+    id: 'rambut cepak',
+  },
+  short: {
+    en: 'short hair',
+    'zh-TW': '短髮',
+    'zh-CN': '短发',
+    ja: '短髪',
+    ko: '단발',
+    es: 'pelo corto',
+    'pt-BR': 'cabelo curto',
+    fr: 'cheveux courts',
+    de: 'kurzes Haar',
+    ru: 'короткие волосы',
+    id: 'rambut pendek',
+  },
+  shoulder: {
+    en: 'shoulder-length hair',
+    'zh-TW': '及肩髮',
+    'zh-CN': '及肩发',
+    ja: '肩までの髪',
+    ko: '어깨 길이 머리',
+    es: 'melena hasta los hombros',
+    'pt-BR': 'cabelo nos ombros',
+    fr: 'cheveux aux épaules',
+    de: 'schulterlanges Haar',
+    ru: 'волосы до плеч',
+    id: 'rambut sebahu',
+  },
+  long_waist: {
+    en: 'long flowing hair',
+    'zh-TW': '及腰長髮',
+    'zh-CN': '及腰长发',
+    ja: '腰まで届く長髪',
+    ko: '허리까지 내려오는 긴 머리',
+    es: 'cabello largo hasta la cintura',
+    'pt-BR': 'cabelo longo na cintura',
+    fr: 'longue chevelure jusqu’à la taille',
+    de: 'langes, hüftlanges Haar',
+    ru: 'длинные волосы до пояса',
+    id: 'rambut panjang sepinggang',
+  },
+}
+
+const MUTABLE_APPEARANCE_HEADINGS: Record<SupportedLocale, string> = {
+  en: 'Current Grooming & Marks',
+  'zh-TW': '當前髮式與歲月印記',
+  'zh-CN': '当前发式与岁月印记',
+  ja: '現在の髪と刻まれた印',
+  ko: '현재 머리 스타일과 흔적',
+  es: 'Cabello y Marcas Actuales',
+  'pt-BR': 'Aparência Mutável e Marcas',
+  fr: 'Coiffure et Marques Actuelles',
+  de: 'Aktuelle Frisur & Merkmale',
+  ru: 'Текущая причёска и приметы',
+  id: 'Gaya Rambut & Tanda Saat Ini',
+}
+
+export function translateStatureHeading(locale: SupportedLocale): string {
+  return STATURE_HEADINGS[locale] ?? STATURE_HEADINGS.en
+}
+
+export function translateStatureImpression(
+  attrs: { height_impression?: string; build_impression?: string } | null | undefined,
+  locale: SupportedLocale,
+): string {
+  if (!attrs) return ''
+  const hKey = (attrs.height_impression || '').trim()
+  const hLabel = HEIGHT_IMPRESSION_LABELS[hKey]?.[locale] ?? HEIGHT_IMPRESSION_LABELS[hKey]?.en ?? ''
+  const rawBuild = (attrs.build_impression || '').trim()
+  const bLabel = rawBuild ? translateBodyType(rawBuild, locale) : ''
+  return [hLabel, bLabel].filter(Boolean).join(' · ')
+}
+
+export function translateAttributeHeading(locale: SupportedLocale): string {
+  return ATTRIBUTE_HEADINGS[locale] ?? ATTRIBUTE_HEADINGS.en
+}
+
+export function translateAttributeTiers(
+  attrs: { attribute_tiers?: Record<string, string | undefined> } | null | undefined,
+  locale: SupportedLocale,
+): Array<{ key: string; label: string; tierLabel: string; tierKey: string }> {
+  if (!attrs?.attribute_tiers) return []
+  const order = ['strength', 'constitution', 'agility', 'magic']
+  const out: Array<{ key: string; label: string; tierLabel: string; tierKey: string }> = []
+  for (const key of order) {
+    const tierKey = (attrs.attribute_tiers[key] || '').trim()
+    if (!tierKey) continue
+    const label = CORE_ATTRIBUTE_LABELS[key]?.[locale] ?? CORE_ATTRIBUTE_LABELS[key]?.en ?? key
+    const tierLabel = ATTRIBUTE_TIER_LABELS[tierKey]?.[locale] ?? ATTRIBUTE_TIER_LABELS[tierKey]?.en ?? tierKey
+    out.push({ key, label, tierLabel, tierKey })
+  }
+  return out
+}
+
+export function translateMutableAppearanceHeading(locale: SupportedLocale): string {
+  return MUTABLE_APPEARANCE_HEADINGS[locale] ?? MUTABLE_APPEARANCE_HEADINGS.en
+}
+
+export function translateMutableAppearanceSummary(
+  mut:
+    | {
+        hair_color?: string
+        hair_length?: string
+        hair_texture?: string
+        facial_hair?: string
+        scars?: string[]
+        tattoos?: string[]
+      }
+    | null
+    | undefined,
+  locale: SupportedLocale,
+): string[] {
+  if (!mut) return []
+  const out: string[] = []
+  const color = (mut.hair_color || '').trim()
+  const len = (mut.hair_length || '').trim()
+  const colorText = color ? HAIR_COLOR_LABELS[color]?.[locale] ?? HAIR_COLOR_LABELS[color]?.en ?? color : ''
+  const lenText = len ? HAIR_LENGTH_LABELS[len]?.[locale] ?? HAIR_LENGTH_LABELS[len]?.en ?? len : ''
+  if (len === 'bald' && lenText) {
+    out.push(lenText)
+  } else if (colorText || lenText) {
+    const sep = locale.startsWith('zh') || locale === 'ja' ? '' : ' '
+    out.push([colorText, lenText].filter(Boolean).join(sep))
+  }
+  for (const s of mut.scars ?? []) {
+    if (s && s.trim()) out.push(s.trim())
+  }
+  for (const t of mut.tattoos ?? []) {
+    if (t && t.trim()) out.push(t.trim())
+  }
+  return out
+}
+

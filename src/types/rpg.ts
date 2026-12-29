@@ -57,6 +57,8 @@ export interface WorldRaceConfig {
   playable?: boolean
   entity_kind?: string
   size_tier?: string
+  natural_lifespan_years?: number
+  adult_age?: number
   base_allure?: number
   base_presence?: number
   base_threat?: number
@@ -68,6 +70,31 @@ export interface NarrativeImpressions {
   demeanor_note?: string
   bearing_note?: string
   martial_note?: string
+}
+
+export interface MutableAppearanceView {
+  hair_color?: string
+  hair_length?: string
+  hair_texture?: string
+  facial_hair?: string
+  scars?: string[]
+  tattoos?: string[]
+}
+
+export interface NarrativeAttributes {
+  growth_stage?: 'infant' | 'child' | 'adolescent' | 'adult' | string
+  height_impression?: string
+  build_impression?: string
+  attribute_tiers?: {
+    strength?: string
+    constitution?: string
+    agility?: string
+    magic?: string
+    [key: string]: string | undefined
+  }
+  has_external_bonuses?: boolean
+  external_bonus_labels?: string[]
+  mutable_appearance?: MutableAppearanceView
 }
 
 export interface WorldPublicConfig {
@@ -113,6 +140,7 @@ export interface AdvancedCreationPreview {
   wealth_notes: string[]
   traits: AdvancedCreationPreviewTrait[]
   downgraded_notices: string[]
+  narrative_attributes?: NarrativeAttributes | null
 }
 
 export interface IdentityCard {
@@ -313,6 +341,7 @@ export interface PlayerCharacter {
   appearance_seed_prompt?: string | null
   visibility_profile: VisibilityProfile
   narrative_impressions?: NarrativeImpressions | null
+  narrative_attributes?: NarrativeAttributes | null
   identity_card: IdentityCard
   wallets?: WalletBalance[]
   inventories?: InventoryItem[]
