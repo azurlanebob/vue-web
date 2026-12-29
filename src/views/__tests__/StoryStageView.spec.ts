@@ -455,7 +455,7 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     await wrapper.find('#story-locale-select').setValue('ja')
     await flushPromises()
 
-    expect(localStorage.getItem('storing_locale')).toBe('ja')
+    expect(localStorage.getItem('taleweaving_locale')).toBe('ja')
     expect(wrapper.text()).toContain('旅人の履歴書')
     expect(ws.sent.some((raw) => raw.includes('"type":"session.locale"') && raw.includes('"locale":"ja"'))).toBe(true)
     expect(ws.sent.some((raw) => raw.includes('"type":"messages.translate"') && raw.includes('msg-hist-1'))).toBe(true)
@@ -2534,7 +2534,7 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     expect(checkbox.exists()).toBe(true)
     await checkbox.setValue(true)
     await nextTick()
-    expect(localStorage.getItem('storing_writing_guide_dismissed')).toBe('1')
+    expect(localStorage.getItem('taleweaving_writing_guide_dismissed')).toBe('1')
 
     await guideBtn.trigger('click')
     await nextTick()
@@ -2553,7 +2553,7 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     await nextTick()
     await wrapper2.find('#writing-guide-dismiss-checkbox').setValue(false)
     await nextTick()
-    expect(localStorage.getItem('storing_writing_guide_dismissed')).toBeNull()
+    expect(localStorage.getItem('taleweaving_writing_guide_dismissed')).toBeNull()
     await wrapper2.find('.btn-writing-guide').trigger('click')
     await nextTick()
     expect(wrapper2.find('.btn-writing-guide').classes()).toContain('is-highlighted')
@@ -3536,7 +3536,7 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
   })
 
   it('hides original toggle for native same-locale messages even after canonical English backfill (BOB-50)', async () => {
-    localStorage.setItem('storing_locale', 'zh-TW')
+    localStorage.setItem('taleweaving_locale', 'zh-TW')
     const wrapper = mount(StoryStageView, {
       global: {
         stubs: {

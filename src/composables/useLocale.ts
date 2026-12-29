@@ -12,13 +12,24 @@ import { STORY_MESSAGES, type StoryMessages } from '@/i18n/storyMessages'
 import { STORYBOOK_MESSAGES, type StorybookMessages } from '@/i18n/storybookMessages'
 import { LOCALE_OPTIONS } from '@/i18n/gameTerms'
 
-export const LOCALE_STORAGE_KEY = 'storing_locale'
+export const LOCALE_STORAGE_KEY = 'taleweaving_locale'
+const LEGACY_LOCALE_STORAGE_KEY = 'storing_locale'
 
 export function loadStoredLocale(): SupportedLocale | null {
   try {
     if (typeof localStorage === 'undefined') return null
     const raw = localStorage.getItem(LOCALE_STORAGE_KEY)
-    return matchLocaleTag(raw)
+    const matched = matchLocaleTag(raw)
+    if (matched) return matched
+
+    const legacyRaw = localStorage.getItem(LEGACY_LOCALE_STORAGE_KEY)
+    const legacyMatched = matchLocaleTag(legacyRaw)
+    if (legacyMatched) {
+      localStorage.setItem(LOCALE_STORAGE_KEY, legacyMatched)
+      localStorage.removeItem(LEGACY_LOCALE_STORAGE_KEY)
+      return legacyMatched
+    }
+    return null
   } catch {
     return null
   }

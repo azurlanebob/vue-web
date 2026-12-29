@@ -26,7 +26,7 @@ describe('StorybookView memoirs library, novel formatting, dual reading modes & 
   beforeEach(() => {
     localStorage.clear()
     sessionStorage.clear()
-    localStorage.setItem('storing_locale', 'zh-TW')
+    localStorage.setItem('taleweaving_locale', 'zh-TW')
     mockRoute.params = {}
     pushMock.mockReset()
     vi.restoreAllMocks()

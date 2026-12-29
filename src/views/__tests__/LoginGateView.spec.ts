@@ -52,12 +52,12 @@ describe('LoginGateView hero lockup, 11-locale detection, and immersive copy', (
     await flushPromises()
 
     expect(document.documentElement.lang).toBe('zh-TW')
-    expect(document.title).toContain('Storing')
+    expect(document.title).toContain('Taleweaving')
 
     const heroImg = wrapper.find('img.hero-emblem')
     expect(heroImg.exists()).toBe(true)
-    expect(heroImg.attributes('src')).toBe('/assets/storing-hero-title.png')
-    expect(heroImg.attributes('alt')).toBe('STORING')
+    expect(heroImg.attributes('src')).toBe('/assets/taleweaving-hero-title.png')
+    expect(heroImg.attributes('alt')).toBe('Taleweaving')
 
     expect(wrapper.find('.realm-subtitle').text()).toBe('劍與魔法之境')
     expect(wrapper.find('#portal-title').text()).toBe('推開世界之門')
@@ -154,11 +154,21 @@ describe('LoginGateView hero lockup, 11-locale detection, and immersive copy', (
     await flushPromises()
 
     expect(document.documentElement.lang).toBe('ko')
-    expect(localStorage.getItem('storing_locale')).toBe('ko')
+    expect(localStorage.getItem('taleweaving_locale')).toBe('ko')
     expect(wrapper.find('#portal-title').text()).toBe('세계의 문을 열다')
     expect(renderButtonMock).toHaveBeenLastCalledWith(
       expect.any(HTMLElement),
       expect.objectContaining({ locale: 'ko' }),
     )
+  })
+
+  it('migrates legacy storing_locale localStorage key to taleweaving_locale', async () => {
+    localStorage.setItem('storing_locale', 'fr')
+    const { loadStoredLocale, LOCALE_STORAGE_KEY } = await import('@/composables/useLocale')
+
+    expect(LOCALE_STORAGE_KEY).toBe('taleweaving_locale')
+    expect(loadStoredLocale()).toBe('fr')
+    expect(localStorage.getItem('taleweaving_locale')).toBe('fr')
+    expect(localStorage.getItem('storing_locale')).toBeNull()
   })
 })

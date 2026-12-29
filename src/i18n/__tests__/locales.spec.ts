@@ -22,7 +22,7 @@ import {
 import { DEFAULT_CALENDARS, formatLocalCalendarYear, formatStarYear } from '@/utils/starCalendar'
 
 describe('11-locale dictionary and browser detection', () => {
-  it('supports exactly the 11 canonical Storing locales with en as default', () => {
+  it('supports exactly the 11 canonical Taleweaving locales with en as default', () => {
     expect(DEFAULT_LOCALE).toBe('en')
     expect(SUPPORTED_LOCALES).toEqual([
       'en',
@@ -40,7 +40,9 @@ describe('11-locale dictionary and browser detection', () => {
 
     for (const locale of SUPPORTED_LOCALES) {
       const msg = LOGIN_MESSAGES[locale]
-      expect(msg.pageTitle).toBeTruthy()
+      expect(msg.pageTitle).toContain('Taleweaving')
+      expect(msg.heroAlt).toBe('Taleweaving')
+      expect(msg.googleButtonAriaLabel).toContain('Taleweaving')
       expect(msg.realmSubtitle).toBeTruthy()
       expect(msg.portalTitle).toBeTruthy()
       expect(msg.portalSubtitle).toBeTruthy()

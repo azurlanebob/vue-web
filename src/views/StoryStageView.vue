@@ -170,12 +170,19 @@ const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const composerPerspective = ref<string>('me')
 const silentMode = ref<boolean>(false)
 const enterToSend = ref<boolean>(false)
-const WRITING_GUIDE_DISMISSED_KEY = 'storing_writing_guide_dismissed'
+const WRITING_GUIDE_DISMISSED_KEY = 'taleweaving_writing_guide_dismissed'
+const LEGACY_WRITING_GUIDE_DISMISSED_KEY = 'storing_writing_guide_dismissed'
 
 function loadWritingGuideDismissed(): boolean {
   try {
     if (typeof localStorage === 'undefined') return false
-    return localStorage.getItem(WRITING_GUIDE_DISMISSED_KEY) === '1'
+    if (localStorage.getItem(WRITING_GUIDE_DISMISSED_KEY) === '1') return true
+    if (localStorage.getItem(LEGACY_WRITING_GUIDE_DISMISSED_KEY) === '1') {
+      localStorage.setItem(WRITING_GUIDE_DISMISSED_KEY, '1')
+      localStorage.removeItem(LEGACY_WRITING_GUIDE_DISMISSED_KEY)
+      return true
+    }
+    return false
   } catch {
     return false
   }
@@ -186,8 +193,10 @@ function saveWritingGuideDismissed(dismissed: boolean): void {
     if (typeof localStorage === 'undefined') return
     if (dismissed) {
       localStorage.setItem(WRITING_GUIDE_DISMISSED_KEY, '1')
+      localStorage.removeItem(LEGACY_WRITING_GUIDE_DISMISSED_KEY)
     } else {
       localStorage.removeItem(WRITING_GUIDE_DISMISSED_KEY)
+      localStorage.removeItem(LEGACY_WRITING_GUIDE_DISMISSED_KEY)
     }
   } catch {
     // ignore storage quota errors
@@ -3102,10 +3111,10 @@ onBeforeUnmount(() => {
     <!-- Top Header: Adventurer Profile & Live World Scene Status -->
     <header class="top-bar">
       <div class="brand-group">
-        <img src="/favicon.svg" alt="Storing Crest" class="brand-logo" />
+        <img src="/favicon.svg" alt="Taleweaving Crest" class="brand-logo" />
         <div>
           <h1 class="brand-title">
-            Storing
+            Taleweaving
             <span class="brand-version" :title="`Web ${frontendVersionLabel}`">{{ frontendVersionLabel }}</span>
           </h1>
           <p class="brand-sub">{{ m.header.subtitle }}</p>
