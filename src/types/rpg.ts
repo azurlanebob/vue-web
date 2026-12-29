@@ -598,6 +598,21 @@ export interface NpcNameTimelineEntry {
   source_message_id?: string
 }
 
+export type NpcErrandStatus =
+  | 'traveling_to_errand'
+  | 'at_errand'
+  | 'traveling_to_reunion'
+  | 'waiting_reunion'
+  | 'timed_out'
+
+export interface NpcErrandView {
+  status: NpcErrandStatus | string
+  errand_location?: string
+  errand_location_translations?: Record<string, string>
+  reunion_location?: string
+  reunion_location_translations?: Record<string, string>
+}
+
 export interface NpcProfile {
   id: string
   canonicalName?: string
@@ -618,7 +633,8 @@ export interface NpcProfile {
   appearanceTranslations?: Record<string, string>
   isActive?: boolean
   isEngaged?: boolean
-  sceneTier?: 'focus' | 'nearby' | 'departed'
+  sceneTier?: 'focus' | 'nearby' | 'departed' | 'errand'
+  errand?: NpcErrandView
   discoveredStarTimestamp?: number
   departedStarTimestamp?: number
 }
@@ -641,7 +657,8 @@ export interface RawRoomNpc {
   appearance_translations?: Record<string, string>
   is_active?: boolean
   is_engaged?: boolean
-  scene_tier?: 'focus' | 'nearby' | 'departed' | string
+  scene_tier?: 'focus' | 'nearby' | 'departed' | 'errand' | string
+  errand?: NpcErrandView
   discovered_star_timestamp?: number
   departed_star_timestamp?: number
 }
@@ -1016,13 +1033,15 @@ export function normalizeRoomNpc(raw: RawRoomNpc): NpcProfile {
     ''
 
   const sceneTier: NpcProfile['sceneTier'] =
-    raw.scene_tier === 'nearby'
-      ? 'nearby'
-      : raw.scene_tier === 'departed'
-        ? 'departed'
-        : raw.is_active === false
-          ? undefined
-          : 'focus'
+    raw.scene_tier === 'errand' || Boolean(raw.errand)
+      ? 'errand'
+      : raw.scene_tier === 'nearby'
+        ? 'nearby'
+        : raw.scene_tier === 'departed'
+          ? 'departed'
+          : raw.is_active === false
+            ? undefined
+            : 'focus'
 
   return {
     id: raw.id,
@@ -1054,6 +1073,7 @@ export function normalizeRoomNpc(raw: RawRoomNpc): NpcProfile {
     isActive: raw.is_active ?? true,
     isEngaged: raw.is_engaged ?? true,
     sceneTier,
+    errand: raw.errand,
     discoveredStarTimestamp: raw.discovered_star_timestamp,
     departedStarTimestamp: raw.departed_star_timestamp,
   }
@@ -1186,5 +1206,5 @@ export function normalizeRoomNpcs(rawList: unknown): NpcProfile[] {
   return rawList
     .filter((item): item is RawRoomNpc => Boolean(item && typeof item === 'object' && 'id' in item))
     .map(normalizeRoomNpc)
-    .filter((npc) => npc.isActive !== false || npc.sceneTier === 'departed')
+    .filter((npc) => npc.isActive !== false || npc.sceneTier === 'departed' || npc.sceneTier === 'errand')
 }

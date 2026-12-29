@@ -3606,4 +3606,91 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.findAll('.btn-toggle-original')).toHaveLength(1)
     wrapper.unmount()
   })
+
+  it('renders Option B errand companion card excluded from focus count and perspective pills with Lightbox support (BOB-54)', async () => {
+    const ownerChar = {
+      ...makeTestCharacter('char-owner-54', '艾爾', '港邊酒館'),
+      is_active: true,
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/v1/characters') && !url.includes('/npc-knowledge') && !url.includes('/activate')) {
+          return Promise.resolve({
+            ok: true,
+            json: async () => ({ data: [ownerChar], active_character_id: ownerChar.id }),
+          })
+        }
+        return Promise.resolve({ ok: true, json: async () => ({ data: [], calendars: [] }) })
+      }),
+    )
+
+    const wrapper = mount(StoryStageView, {
+      global: { stubs: { CharacterCardModal: true } },
+    })
+    await flushPromises()
+
+    const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1]!
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      character_id: ownerChar.id,
+      scene: {
+        location: '港邊酒館',
+        weather: '晴朗微風',
+        time_of_day: '正午',
+        atmosphere: '安靜',
+        star_time: { year: 1085, month: 1, day: 1, hour: 12, minute: 0 },
+        star_timestamp: 570240000,
+      },
+      npcs: [
+        {
+          id: 'npc-innkeeper',
+          name: '酒館掌櫃・瑪莎',
+          canonical_name: 'Martha',
+          race: '人類',
+          mobility: 'anchored',
+          appearance_summary: '擦拭吧台的女掌櫃',
+          is_active: true,
+          is_engaged: true,
+          scene_tier: 'focus',
+        },
+        {
+          id: 'npc-knight',
+          name: '流浪劍士・雷恩',
+          canonical_name: 'Raine',
+          race: '半精靈',
+          mobility: 'companion',
+          appearance_summary: '正在替旅人跑腿修劍的劍士',
+          avatar_url: 'https://cdn.azurlane.uk/npcs/npc-knight/0_initial.jpg',
+          is_active: false,
+          is_engaged: false,
+          scene_tier: 'errand',
+          errand: {
+            status: 'traveling_to_errand',
+            errand_location: '鐵匠鋪',
+            errand_location_translations: { 'zh-TW': '鐵匠鋪', en: 'Iron Forge' },
+            reunion_location: '港邊酒館',
+            reunion_location_translations: { 'zh-TW': '港邊酒館', en: 'Harbor Tavern' },
+          },
+        },
+      ],
+    })
+    await flushPromises()
+
+    // Focus/Present heading counts only 1 present NPC (errand NPC excluded)
+    expect(wrapper.text()).toContain('🧙 在場 NPC（1）')
+
+    const errandCard = wrapper.find('.npc-card.is-errand')
+    expect(errandCard.exists()).toBe(true)
+    expect(errandCard.text()).toContain('辦事中')
+    expect(errandCard.text()).toContain('正趕往鐵匠鋪')
+    expect(wrapper.findAll('.perspective-pill').some((p) => p.text().includes('雷恩'))).toBe(false)
+
+    // Clicking errand companion avatar opens full-body Lightbox
+    await errandCard.find('.npc-avatar-btn').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.portrait-lightbox-backdrop').exists()).toBe(true)
+    wrapper.unmount()
+  })
 })

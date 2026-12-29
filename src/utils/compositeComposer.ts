@@ -258,7 +258,7 @@ export function buildPerspectiveOptions(
   ]
 
   const visibleNpcs = activeNpcs.filter(
-    (n) => n.isActive !== false && n.sceneTier !== 'departed' && n.sceneTier !== 'nearby',
+    (n) => n.isActive !== false && n.sceneTier !== 'departed' && n.sceneTier !== 'nearby' && n.sceneTier !== 'errand',
   )
   visibleNpcs.forEach((npc, idx) => {
     const localizedName = translateNpcInfo(
@@ -299,7 +299,7 @@ export function buildAtMentionCandidates(
     return 0
   }
   return activeNpcs
-    .filter((npc) => npc.isActive !== false || npc.sceneTier === 'departed')
+    .filter((npc) => npc.sceneTier !== 'errand' && (npc.isActive !== false || npc.sceneTier === 'departed'))
     .map((npc) => {
       const info = translateNpcInfo(
         npc.id,

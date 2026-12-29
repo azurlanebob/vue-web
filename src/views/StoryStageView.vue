@@ -231,11 +231,44 @@ const activeNpcs = computed(() => activeSession.value.npcs)
 const nearbyNpcsOpen = ref(false)
 const nearbySearchQuery = ref('')
 const focusNpcs = computed(() =>
-  activeNpcs.value.filter((n) => n.isActive !== false && n.sceneTier !== 'nearby' && n.sceneTier !== 'departed'),
+  activeNpcs.value.filter(
+    (n) => n.isActive !== false && n.sceneTier !== 'nearby' && n.sceneTier !== 'departed' && n.sceneTier !== 'errand',
+  ),
 )
 const nearbyNpcs = computed(() =>
   activeNpcs.value.filter((n) => n.isActive !== false && n.sceneTier === 'nearby'),
 )
+const errandNpcs = computed(() =>
+  activeNpcs.value.filter((n) => n.sceneTier === 'errand'),
+)
+function localizedErrandStatus(npc: NpcProfile): string {
+  const err = npc.errand
+  if (!err) return ''
+  const errLoc =
+    err.errand_location_translations?.[locale.value] ||
+    err.errand_location_translations?.en ||
+    err.errand_location ||
+    ''
+  const reunionLoc =
+    err.reunion_location_translations?.[locale.value] ||
+    err.reunion_location_translations?.en ||
+    err.reunion_location ||
+    errLoc
+  switch (err.status) {
+    case 'traveling_to_errand':
+      return m.value.sidebar.errandTravelingTo.replace('{loc}', errLoc)
+    case 'at_errand':
+      return m.value.sidebar.errandAtLocation.replace('{loc}', errLoc)
+    case 'traveling_to_reunion':
+      return m.value.sidebar.errandReturningTo.replace('{loc}', reunionLoc)
+    case 'waiting_reunion':
+      return m.value.sidebar.errandWaitingAt.replace('{loc}', reunionLoc)
+    case 'timed_out':
+      return m.value.sidebar.errandTimedOut.replace('{loc}', reunionLoc)
+    default:
+      return m.value.sidebar.errandBadge
+  }
+}
 const filteredNearbyNpcs = computed(() => {
   const q = nearbySearchQuery.value.trim().toLowerCase()
   if (!q) return nearbyNpcs.value
@@ -3709,7 +3742,7 @@ onBeforeUnmount(() => {
             </div>
             <p class="scene-loading-hint">{{ m.sidebar.scoutingNpcsHint }}</p>
           </div>
-          <div v-else-if="focusNpcs.length > 0 || nearbyNpcs.length > 0 || departedNpcs.length > 0" class="npc-tiered-stack">
+          <div v-else-if="focusNpcs.length > 0 || nearbyNpcs.length > 0 || departedNpcs.length > 0 || errandNpcs.length > 0" class="npc-tiered-stack">
             <div v-if="focusNpcs.length > 0" class="npc-list">
               <article
                 v-for="npc in focusNpcs"
@@ -3844,6 +3877,45 @@ onBeforeUnmount(() => {
                       </div>
                       <span class="npc-tags">{{ localizedNpc(npc).race }}</span>
                       <p v-if="localizedNpc(npc).bio" class="npc-bio">{{ localizedNpc(npc).bio }}</p>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </div>
+
+            <div v-if="errandNpcs.length > 0" class="departed-npcs-section errand-npcs-section">
+              <div class="departed-subheading">{{ m.sidebar.errandNpcsHeading }}</div>
+              <div class="npc-list">
+                <article
+                  v-for="npc in errandNpcs"
+                  :key="npc.id"
+                  class="npc-card is-errand"
+                >
+                  <div class="npc-main-row">
+                    <button
+                      v-if="getNpcSidebarAvatar(npc)"
+                      type="button"
+                      class="npc-avatar-btn"
+                      :title="m.sidebar.expandPortraitHint"
+                      @click="openNpcPortraitLightbox(npc)"
+                    >
+                      <img
+                        :src="getNpcSidebarAvatar(npc)!"
+                        :alt="localizedNpc(npc).name"
+                        class="npc-avatar"
+                        @error="markAvatarBroken(getNpcSidebarAvatar(npc))"
+                      />
+                    </button>
+                    <div v-else class="npc-avatar npc-avatar-monogram" :style="{ borderColor: npc.badgeColor }">
+                      {{ localizedNpc(npc).name.slice(0, 1) }}
+                    </div>
+                    <div class="npc-info">
+                      <div class="npc-title-row">
+                        <strong>{{ localizedNpc(npc).name }}</strong>
+                        <span class="npc-role-pill is-errand">{{ m.sidebar.errandBadge }}</span>
+                      </div>
+                      <span class="npc-tags">{{ localizedNpc(npc).race }}</span>
+                      <p v-if="localizedErrandStatus(npc)" class="npc-errand-status">{{ localizedErrandStatus(npc) }}</p>
                     </div>
                   </div>
                 </article>
@@ -6960,6 +7032,25 @@ onBeforeUnmount(() => {
   background: rgba(148, 163, 184, 0.16);
   color: #cbd5e1;
   border-color: rgba(148, 163, 184, 0.3);
+}
+
+.npc-card.is-errand {
+  opacity: 0.68;
+  border-style: dashed;
+  border-color: rgba(214, 168, 86, 0.35);
+}
+
+.npc-role-pill.is-errand {
+  background: rgba(214, 168, 86, 0.16);
+  color: #f5d89a;
+  border-color: rgba(214, 168, 86, 0.34);
+}
+
+.npc-errand-status {
+  margin: 0.18rem 0 0;
+  font-size: 0.74rem;
+  color: #e6d5a9;
+  line-height: 1.35;
 }
 
 .autocomplete-item.is-departed {

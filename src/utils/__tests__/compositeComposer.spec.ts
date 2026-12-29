@@ -330,4 +330,34 @@ describe('compositeComposer utilities', () => {
     expect(parsed.segments[0]?.speaker_id).toBe('npc-dyn-anna')
     expect(parsed.segments[0]?.speaker_name).toBe('安娜')
   })
+
+  it('excludes errand companions from both @ mentions and perspective pills (BOB-54)', () => {
+    const copy = STORY_MESSAGES['zh-TW'].chat
+    const npcs: NpcProfile[] = [
+      { ...SAMPLE_NPCS[0]!, sceneTier: 'focus' },
+      {
+        id: 'npc-errand-1',
+        name: '流浪劍士・雷恩',
+        canonicalName: 'Wandering Blade · Raine',
+        race: '半精靈',
+        avatar: '',
+        badgeColor: '#60a5fa',
+        bio: 'On an errand',
+        isActive: false,
+        sceneTier: 'errand',
+        errand: {
+          status: 'traveling_to_errand',
+          errand_location: '鐵匠鋪',
+          reunion_location: '港邊酒館',
+        },
+        can_speak: true,
+      },
+    ]
+
+    const mentions = buildAtMentionCandidates(npcs, 'zh-TW', '')
+    expect(mentions.map((m) => m.id)).toEqual(['npc-innkeeper'])
+
+    const pills = buildPerspectiveOptions(npcs, 'zh-TW', copy)
+    expect(pills.some((p) => p.speakerId === 'npc-errand-1')).toBe(false)
+  })
 })
