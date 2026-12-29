@@ -108,10 +108,10 @@ onMounted(() => {
     <main class="gate-stage">
       <header class="hero-lockup">
         <img
-          src="/assets/storing-hero-title.png"
+          src="/assets/taleweaving-hero-title.png"
           :alt="loginMessages.heroAlt"
-          width="508"
-          height="370"
+          width="1128"
+          height="895"
           fetchpriority="high"
           class="hero-emblem"
         />
@@ -321,7 +321,7 @@ onMounted(() => {
   display: block;
   width: clamp(14.5rem, 48vw, 22.5rem);
   height: auto;
-  aspect-ratio: 508 / 370;
+  aspect-ratio: 1128 / 895;
   object-fit: contain;
   filter: drop-shadow(0 10px 26px rgba(0, 0, 0, 0.72));
   user-select: none;

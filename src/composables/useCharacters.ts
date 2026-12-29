@@ -65,6 +65,10 @@ const apiSynced = ref(false)
 const characterError = ref<string | null>(null)
 
 function localStorageKey(sub: string): string {
+  return `taleweaving_characters_cache_v2_${sub}`
+}
+
+function legacyLocalStorageKey(sub: string): string {
   return `storing_characters_cache_v2_${sub}`
 }
 
@@ -124,10 +128,22 @@ function saveLocalCache(sub: string, list: PlayerCharacter[]): void {
 
 function loadLocalCache(sub: string): PlayerCharacter[] | null {
   try {
-    const raw = localStorage.getItem(localStorageKey(sub))
+    const key = localStorageKey(sub)
+    let raw = localStorage.getItem(key)
+    let fromLegacy = false
+    if (!raw) {
+      raw = localStorage.getItem(legacyLocalStorageKey(sub))
+      fromLegacy = Boolean(raw)
+    }
     if (!raw) return null
     const parsed = JSON.parse(raw) as PlayerCharacter[]
-    return Array.isArray(parsed) && parsed.length > 0 ? parsed.map(normalizePlayerCharacter) : null
+    if (!Array.isArray(parsed) || parsed.length === 0) return null
+    const normalized = parsed.map(normalizePlayerCharacter)
+    if (fromLegacy) {
+      localStorage.setItem(key, JSON.stringify(normalized))
+      localStorage.removeItem(legacyLocalStorageKey(sub))
+    }
+    return normalized
   } catch {
     return null
   }
