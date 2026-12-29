@@ -13,6 +13,12 @@ import {
   translateImpressionHeading,
   translateLocationDisplay,
   translateNarrativeImpressions,
+  translateStatureHeading,
+  translateStatureImpression,
+  translateAttributeHeading,
+  translateAttributeTiers,
+  translateMutableAppearanceHeading,
+  translateMutableAppearanceSummary,
   translateOrigin,
   translateRaceInfo,
   translateSeason,
@@ -901,6 +907,25 @@ onBeforeUnmount(() => {
                   <span class="meta-label">{{ tm.genderTitle }} / {{ tm.bodyTypeTitle }}</span>
                   <strong>{{ translateGender(previewResult.gender, locale) }} · {{ translateBodyType(previewResult.body_type, locale) }}</strong>
                 </div>
+                <div v-if="translateStatureImpression(previewResult.narrative_attributes, locale)" class="preview-kv">
+                  <span class="meta-label">{{ translateStatureHeading(locale) }}</span>
+                  <strong>{{ translateStatureImpression(previewResult.narrative_attributes, locale) }}</strong>
+                </div>
+                <div
+                  v-if="translateAttributeTiers(previewResult.narrative_attributes, locale).length"
+                  class="preview-kv"
+                >
+                  <span class="meta-label">{{ translateAttributeHeading(locale) }}</span>
+                  <div class="mini-tags">
+                    <span
+                      v-for="tier in translateAttributeTiers(previewResult.narrative_attributes, locale)"
+                      :key="`pv-attr-${tier.key}`"
+                      class="mini-tag is-impression"
+                    >
+                      {{ tier.label }} · {{ tier.tierLabel }}
+                    </span>
+                  </div>
+                </div>
                 <div class="preview-kv">
                   <span class="meta-label">{{ tm.previewOriginLabel }}</span>
                   <strong>{{ translateOrigin(previewResult.origin_label, locale) }}</strong>
@@ -1066,6 +1091,53 @@ onBeforeUnmount(() => {
                   class="mini-tag is-impression"
                 >
                   {{ note }}
+                </span>
+              </div>
+            </div>
+            <div
+              v-if="translateStatureImpression(character.narrative_attributes, locale)"
+              class="impression-strip stature-strip"
+              :aria-label="translateStatureHeading(locale)"
+            >
+              <span class="meta-label">{{ translateStatureHeading(locale) }}</span>
+              <p class="readonly-text">{{ translateStatureImpression(character.narrative_attributes, locale) }}</p>
+            </div>
+            <div
+              v-if="translateMutableAppearanceSummary(character.narrative_attributes?.mutable_appearance, locale).length"
+              class="impression-strip mutable-appearance-strip"
+              :aria-label="translateMutableAppearanceHeading(locale)"
+            >
+              <span class="meta-label">{{ translateMutableAppearanceHeading(locale) }}</span>
+              <div class="mini-tags">
+                <span
+                  v-for="(item, idx) in translateMutableAppearanceSummary(character.narrative_attributes?.mutable_appearance, locale)"
+                  :key="`ro-mut-${idx}`"
+                  class="mini-tag"
+                >
+                  {{ item }}
+                </span>
+              </div>
+            </div>
+            <div
+              v-if="translateAttributeTiers(character.narrative_attributes, locale).length"
+              class="impression-strip attribute-tier-strip"
+              :aria-label="translateAttributeHeading(locale)"
+            >
+              <span class="meta-label">{{ translateAttributeHeading(locale) }}</span>
+              <div class="mini-tags">
+                <span
+                  v-for="tier in translateAttributeTiers(character.narrative_attributes, locale)"
+                  :key="`ro-attr-${tier.key}`"
+                  class="mini-tag is-impression"
+                >
+                  {{ tier.label }} · {{ tier.tierLabel }}
+                </span>
+                <span
+                  v-for="(lbl, idx) in character.narrative_attributes?.external_bonus_labels ?? []"
+                  :key="`ro-boon-${idx}`"
+                  class="mini-tag is-public"
+                >
+                  {{ lbl }}
                 </span>
               </div>
             </div>

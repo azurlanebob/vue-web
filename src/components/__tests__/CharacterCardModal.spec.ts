@@ -598,4 +598,79 @@ describe('CharacterCardModal', () => {
     expect(stripText).toContain('姿容出眾')
     expect(stripText).not.toMatch(/\d+%?|allure|presence|threat|charm/i)
   })
+
+  it('BOB-39: renders qualitative stature, attribute tiers, and mutable traits with zero numbers', () => {
+    const character: PlayerCharacter = {
+      id: 'char-bob39-ui',
+      user_sub: 'sub-bob39',
+      name: '無名旅人',
+      is_active: true,
+      age: 24,
+      birth_star_year: 1076,
+      starting_star_time: { year: 1100, month: 1, day: 1, hour: 12, minute: 0 },
+      current_star_time: { year: 1100, month: 1, day: 1, hour: 12, minute: 0 },
+      visibility_profile: {
+        race: '龍裔',
+        gender: '男性',
+        body_type: '高大結實',
+        appearance_template: 'ordinary',
+        appearance_notes: '紅銅龍鱗的龍裔戰士',
+        visible_equipment: [],
+      },
+      narrative_attributes: {
+        growth_stage: 'adult',
+        height_impression: 'towering',
+        build_impression: '高大結實',
+        attribute_tiers: {
+          strength: 'pinnacle',
+          constitution: 'exceptional',
+          agility: 'below_average',
+          magic: 'transcendent',
+        },
+        has_external_bonuses: true,
+        external_bonus_labels: ['龍魂聖印'],
+        mutable_appearance: {
+          hair_color: 'silver_white',
+          hair_length: 'short',
+          scars: ['左眉斜疤'],
+          tattoos: ['右臂焰紋'],
+        },
+      },
+      identity_card: {
+        names: [],
+        origins: [{ value: '旅人', status: 'confirmed' }],
+        titles: [],
+        skills: [],
+        passives: [],
+        items: [],
+        backstory: '',
+      },
+      card_history: [],
+    }
+
+    const wrapper = mount(CharacterCardModal, {
+      props: {
+        open: true,
+        mode: 'view',
+        character,
+        saving: false,
+      },
+    })
+
+    const statureText = wrapper.find('.stature-strip').text()
+    expect(statureText).toContain('鶴立雞群')
+    expect(statureText).toContain('高大結實')
+    expect(statureText).not.toMatch(/\b(cm|kg)\b|\d+/i)
+
+    const mutableText = wrapper.find('.mutable-appearance-strip').text()
+    expect(mutableText).toContain('銀白短髮')
+    expect(mutableText).toContain('左眉斜疤')
+    expect(mutableText).toContain('右臂焰紋')
+
+    const attrText = wrapper.find('.attribute-tier-strip').text()
+    expect(attrText).toContain('力量 · 凡俗頂尖')
+    expect(attrText).toContain('魔力 · 超越凡俗界限')
+    expect(attrText).toContain('龍魂聖印')
+    expect(attrText).not.toMatch(/\d+/)
+  })
 })

@@ -10,7 +10,15 @@ import {
 import { STORY_MESSAGES } from '@/i18n/storyMessages'
 import { STORYBOOK_MESSAGES } from '@/i18n/storybookMessages'
 import { WORLD_MAP_MESSAGES } from '@/i18n/worldMapMessages'
-import { translateAppearanceLabel, translateNarrativeImpressions, translateNpcInfo, translateRaceInfo } from '@/i18n/gameTerms'
+import {
+  translateAppearanceLabel,
+  translateAttributeTiers,
+  translateMutableAppearanceSummary,
+  translateNarrativeImpressions,
+  translateNpcInfo,
+  translateRaceInfo,
+  translateStatureImpression,
+} from '@/i18n/gameTerms'
 import { DEFAULT_CALENDARS, formatLocalCalendarYear, formatStarYear } from '@/utils/starCalendar'
 
 describe('11-locale dictionary and browser detection', () => {
@@ -161,6 +169,34 @@ describe('11-locale dictionary and browser detection', () => {
         expect(translated.race).toBeTruthy()
         expect(translated.race).not.toBe(humanName)
       }
+
+      const stature = translateStatureImpression(
+        { height_impression: 'tall', build_impression: '高大結實' },
+        locale,
+      )
+      expect(stature).toBeTruthy()
+      expect(stature).not.toMatch(/\d|cm|kg/i)
+
+      const tiers = translateAttributeTiers(
+        {
+          attribute_tiers: {
+            strength: 'capable',
+            constitution: 'ordinary',
+            agility: 'below_average',
+            magic: 'transcendent',
+          },
+        },
+        locale,
+      )
+      expect(tiers).toHaveLength(4)
+      expect(tiers.map((t) => `${t.label}:${t.tierLabel}`).join(' ')).not.toMatch(/\d/)
+
+      const mutable = translateMutableAppearanceSummary(
+        { hair_color: 'golden_blonde', hair_length: 'long_waist' },
+        locale,
+      )
+      expect(mutable).toHaveLength(1)
+      expect(mutable[0]).not.toMatch(/_/i)
     }
   })
 })
