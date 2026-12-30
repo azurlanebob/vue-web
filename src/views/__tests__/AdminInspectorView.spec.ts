@@ -522,4 +522,178 @@ describe('AdminInspectorView Time-Slice Console', () => {
     await wrapper.find('[data-testid="copy-json-btn"]').trigger('click')
     expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('"npc-mara"'))
   })
+
+  it('renders player character 4D attributes, physical stats, and NPC evaluations on the character tab', async () => {
+    mockRoute.name = 'admin-character-detail'
+    mockRoute.params = { characterId: 'char-meg' }
+    mockRoute.query = {}
+
+    const fetchMock = vi.fn().mockImplementation(async (input: string) => {
+      if (input.includes('/v1/admin/inspector/characters/char-meg')) {
+        return new Response(
+          JSON.stringify({
+            meta: {
+              world_id: 'world_medieval',
+              anchor: {
+                mode: 'omniscient',
+                is_omniscient: true,
+                world_id: 'world_medieval',
+                as_of_character_id: null,
+                as_of_character: null,
+                as_of_star_timestamp: null,
+                as_of_star_time: null,
+                as_of_star_label: '上帝全知（不截斷未來）',
+                sort_by: 'star_time',
+              },
+              eval_star_timestamp: 570243246,
+              eval_star_label: '星歷 1100 年 1 月 3 日 06:06',
+              characters: [],
+              worlds: [{ id: 'world_medieval', name: 'Taleweaving' }],
+              keyframes: [
+                {
+                  kind: 'spawn',
+                  label: '創角起始',
+                  star_timestamp: 570240480,
+                  star_label: '星歷 1100 年 1 月 1 日 08:00',
+                  is_future: false,
+                },
+              ],
+            },
+            snapshot: {
+              identity: {
+                id: 'char-meg',
+                user_sub: 'google-oauth2|owner',
+                world_id: 'world_medieval',
+                name: 'Meg',
+                is_active: true,
+                race: '人類',
+                gender: '女性',
+                body_type: '纖細',
+                appearance_template: 'ordinary',
+                appearance_notes: '旅人裝扮',
+                starting_location: '港邊酒館門口',
+                pos_x: 10,
+                pos_y: 20,
+                pos_z: 0,
+                travel_mode: 'walk',
+                starting_star_timestamp: 570240480,
+                starting_star_label: '星歷 1100 年 1 月 1 日 08:00',
+                current_star_timestamp: 570243246,
+                current_star_label: '星歷 1100 年 1 月 3 日 06:06',
+                appearance_seed_prompt: 'young woman traveler',
+                visual_seed: 12345,
+                avatar_url: null,
+              },
+              lifespan: mockNpcDetail.snapshot.lifespan,
+              physical: {
+                adult_height_cm: 166,
+                adult_weight_kg: 55,
+                effective_height_cm: 166,
+                effective_weight_kg: 55,
+                appearance_profile: {},
+                mutable_appearance_at_anchor: null,
+                mutable_appearance_history: [],
+              },
+              attributes: {
+                has_explicit_base: true,
+                stats: {
+                  strength: { base: 52, training_delta: 0, training_cap: 10, natural: 52, external_bonus: 0, effective: 52 },
+                  constitution: { base: 58, training_delta: 0, training_cap: 12, natural: 58, external_bonus: 0, effective: 58 },
+                  agility: { base: 64, training_delta: 6, training_cap: 13, natural: 70, external_bonus: 0, effective: 70 },
+                  magic: { base: 70, training_delta: 0, training_cap: 14, natural: 70, external_bonus: 0, effective: 70 },
+                },
+                active_external_labels: [],
+                external_bonuses: [],
+                training_records: [],
+              },
+              identity_card: {
+                visible_equipment: [{ value: '長弓', status: 'confirmed' }],
+                names: [{ value: 'Meg', status: 'confirmed' }],
+                origins: [],
+                titles: [],
+                skills: [{ value: '箭術', status: 'confirmed' }],
+                passives: [],
+                items: [],
+                backstory: '來自港口的弓箭手',
+                suspected_fields: {},
+                card_history: [],
+              },
+              avatars: [],
+              assets: {
+                wallets: [],
+                current_inventories: [],
+                historical_items: [],
+              },
+              npc_relationships: [
+                {
+                  npc_id: 'npc-mara',
+                  npc_name: '馬拉',
+                  acquaintance_status: 'acquaintance',
+                  affinity: 35,
+                  trust: 20,
+                  evaluation_summary: '值得信賴的同行者',
+                  impression_tags: ['友善'],
+                  active_agenda: null,
+                  pending_hook: null,
+                  pending_debt_amount: 0,
+                  pending_debt_currency_id: null,
+                  recent_thoughts: ['她拉弓的姿勢很穩。'],
+                  updated_at: '2026-12-30T00:05:00Z',
+                },
+              ],
+              npc_knowledge: [],
+            },
+            timeline_events: [],
+          }),
+          { status: 200 },
+        )
+      }
+      return new Response(
+        JSON.stringify({
+          meta: {
+            world_id: 'world_medieval',
+            anchor: mockNpcDetail.meta.anchor,
+            characters: [],
+            worlds: [{ id: 'world_medieval', name: 'Taleweaving' }],
+            counts: { total: 1, sentient: 7, creature: 1, characters: 1, present: 0, errand: 0, departed: 0, dead: 0 },
+          },
+          data: [
+            {
+              id: 'char-meg',
+              user_sub: 'google-oauth2|owner',
+              world_id: 'world_medieval',
+              name: 'Meg',
+              is_active: true,
+              race: '人類',
+              gender: '女性',
+              body_type: '纖細',
+              appearance_template: 'ordinary',
+              starting_location: '港邊酒館門口',
+              current_star_timestamp: 570243246,
+              current_star_label: '星歷 1100 年 1 月 3 日 06:06',
+              adult_height_cm: 166,
+              adult_weight_kg: 55,
+              base_attributes: { strength: 52, constitution: 58, agility: 64, magic: 70 },
+              lifespan: mockNpcDetail.snapshot.lifespan,
+              avatar_url: null,
+              counts: { wallets: 0, held_items: 0 },
+              created_at: '2026-12-30T00:00:00Z',
+              updated_at: '2026-12-30T00:05:00Z',
+            },
+          ],
+        }),
+        { status: 200 },
+      )
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = mount(AdminInspectorView)
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="tab-player-characters"]').classes()).toContain('active')
+    expect(wrapper.find('[data-testid="character-inspector-pane"]').text()).toContain('Meg')
+    expect(wrapper.find('[data-testid="character-attributes-grid"]').text()).toContain('70')
+    expect(wrapper.text()).toContain('166 cm / 55 kg')
+    expect(wrapper.text()).toContain('她拉弓的姿勢很穩。')
+  })
 })

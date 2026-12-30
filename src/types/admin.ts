@@ -162,6 +162,7 @@ export interface AdminNpcListResponse {
       total: number
       sentient: number
       creature: number
+      characters?: number
       present: number
       errand: number
       departed: number
@@ -535,5 +536,246 @@ export interface AdminItemProvenanceResponse {
     effective_star_label: string
     created_at: string | null
     is_future: boolean
+  }>
+}
+
+export interface AdminPlayerCharacterSummary {
+  id: string
+  user_sub: string
+  world_id: string
+  name: string
+  is_active: boolean
+  race: string
+  gender: string
+  body_type: string
+  appearance_template: string
+  starting_location: string
+  current_star_timestamp: number
+  current_star_label: string
+  adult_height_cm: number | null
+  adult_weight_kg: number | null
+  base_attributes: Record<string, number> | null
+  lifespan: AdminLifespanSnapshot
+  avatar_url: string | null
+  counts: {
+    wallets: number
+    held_items: number
+  }
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface AdminPlayerCharacterListResponse {
+  meta: {
+    world_id: string
+    anchor: AdminAnchorState
+    characters: AdminAnchorCharacter[]
+    worlds: Array<{ id: string; name: string }>
+    counts: {
+      total: number
+      sentient: number
+      creature: number
+      characters: number
+      present: number
+      errand: number
+      departed: number
+      dead: number
+    }
+  }
+  data: AdminPlayerCharacterSummary[]
+}
+
+export interface AdminPlayerCharacterCardEntry {
+  value: string
+  status: string
+  recorded_at?: string | null
+  recorded_star_time?: Record<string, number> | null
+  note?: string | null
+}
+
+export interface AdminPlayerCharacterDetailResponse {
+  meta: {
+    world_id: string
+    anchor: AdminAnchorState
+    eval_star_timestamp: number
+    eval_star_label: string
+    characters: AdminAnchorCharacter[]
+    worlds: Array<{ id: string; name: string }>
+    keyframes: Array<{
+      kind: string
+      label: string
+      star_timestamp: number
+      star_label: string
+      is_future: boolean
+    }>
+  }
+  snapshot: {
+    identity: {
+      id: string
+      user_sub: string
+      world_id: string
+      name: string
+      is_active: boolean
+      race: string
+      gender: string
+      body_type: string
+      appearance_template: string
+      appearance_notes: string
+      starting_location: string
+      pos_x: number
+      pos_y: number
+      pos_z: number
+      travel_mode: string
+      starting_star_timestamp: number
+      starting_star_label: string
+      current_star_timestamp: number
+      current_star_label: string
+      appearance_seed_prompt: string
+      visual_seed: number | null
+      avatar_url: string | null
+    }
+    lifespan: AdminLifespanSnapshot
+    physical: {
+      adult_height_cm: number | null
+      adult_weight_kg: number | null
+      effective_height_cm: number | null
+      effective_weight_kg: number | null
+      appearance_profile: Record<string, unknown>
+      mutable_appearance_at_anchor: Record<string, unknown> | null
+      mutable_appearance_history: Array<Record<string, unknown>>
+    }
+    attributes: {
+      has_explicit_base: boolean
+      stats: Record<'strength' | 'constitution' | 'agility' | 'magic', AdminAttributeStat>
+      active_external_labels: string[]
+      external_bonuses: Array<{
+        id: string
+        source_label: string
+        is_permanent: boolean
+        effective_star_timestamp: number
+        ends_at_star_timestamp: number | null
+        is_future: boolean
+        is_expired: boolean
+        is_active: boolean
+        bonuses: Record<'strength' | 'constitution' | 'agility' | 'magic', number>
+      }>
+      training_records: Array<Record<string, unknown>>
+    }
+    identity_card: {
+      visible_equipment: AdminPlayerCharacterCardEntry[]
+      names: AdminPlayerCharacterCardEntry[]
+      origins: AdminPlayerCharacterCardEntry[]
+      titles: AdminPlayerCharacterCardEntry[]
+      skills: AdminPlayerCharacterCardEntry[]
+      passives: AdminPlayerCharacterCardEntry[]
+      items: AdminPlayerCharacterCardEntry[]
+      backstory: string
+      suspected_fields: Record<string, unknown>
+      card_history: Array<Record<string, unknown>>
+    }
+    avatars: Array<{
+      id: string
+      image_url: string
+      visual_prompt: string
+      appearance_delta: string | null
+      trigger_reason: string
+      effective_star_timestamp: number
+      effective_star_label: string
+      source_message_id: string | null
+      created_at: string | null
+      is_future: boolean
+      is_active_at_anchor: boolean
+    }>
+    assets: {
+      wallets: Array<{
+        id: string
+        currency_id: string
+        balance: number
+        currency?: {
+          code?: string
+          name?: string
+          symbol?: string
+        } | null
+        formatted?: string
+      }>
+      current_inventories: Array<{
+        id: string
+        canonical_name: string
+        original_name: string | null
+        custom_name: string | null
+        category: string
+        quantity: number
+        item_status: string
+        condition_score: number | null
+        is_trackable: boolean
+        acquired_star_timestamp: number
+        acquired_star_label: string
+        is_future: boolean
+      }>
+      historical_items: Array<{
+        inventory_id: string
+        item_name: string
+        category: string
+        current_status: string
+        currently_held: boolean
+        events: Array<{
+          id: string
+          inventory_id: string
+          item_name: string
+          status: string
+          summary_en: string
+          summary_original: string
+          from_owner: AdminOwnerRef | null
+          to_owner: AdminOwnerRef | null
+          effective_star_timestamp: number
+          effective_star_label: string
+          created_at: string | null
+          is_future: boolean
+        }>
+      }>
+    }
+    npc_relationships: Array<{
+      npc_id: string
+      npc_name: string
+      acquaintance_status: string
+      affinity: number
+      trust: number
+      evaluation_summary: string
+      impression_tags: string[]
+      active_agenda: string | null
+      pending_hook: string | null
+      pending_debt_amount: number
+      pending_debt_currency_id: string | null
+      recent_thoughts: string[]
+      updated_at: string | null
+    }>
+    npc_knowledge: Array<{
+      id: string
+      npc_id: string
+      npc_name: string
+      fact_key: string
+      fact_value: string
+      is_suspected: boolean
+      visibility: string
+      source: string
+      learned_star_timestamp: number
+      learned_star_label: string
+      created_at: string | null
+      is_future: boolean
+    }>
+  }
+  timeline_events: Array<{
+    id: string
+    category: string
+    title: string
+    summary: string
+    star_timestamp: number
+    star_label: string
+    created_at: string | null
+    is_future: boolean
+    is_active_at_anchor: boolean
+    causal_character_id: string | null
+    causal_character_name: string | null
+    payload: Record<string, unknown>
   }>
 }
