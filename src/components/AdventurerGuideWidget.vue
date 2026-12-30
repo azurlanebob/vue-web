@@ -123,7 +123,7 @@ onBeforeUnmount(() => {
   position: fixed;
   left: 14px;
   bottom: max(12px, env(safe-area-inset-bottom));
-  z-index: 45;
+  z-index: 25;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
