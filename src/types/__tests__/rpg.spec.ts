@@ -181,4 +181,29 @@ describe('rpg normalizers', () => {
     expect(npcs[2]?.sceneTier).toBe('departed')
     expect(npcs[2]?.departedStarTimestamp).toBe(570241000)
   })
+
+  it('preserves Option B errand companions even when is_active is false (BOB-54)', () => {
+    const npcs = normalizeRoomNpcs([
+      { id: 'npc-focus', name: '巴爾', mobility: 'anchored', is_active: true, scene_tier: 'focus' },
+      {
+        id: 'npc-errand',
+        name: '雷恩',
+        mobility: 'companion',
+        is_active: false,
+        scene_tier: 'errand',
+        errand: {
+          status: 'at_errand',
+          errand_location: '鐵匠鋪',
+          errand_location_translations: { en: 'Iron Forge', 'zh-TW': '鐵匠鋪' },
+          reunion_location: '港邊酒館',
+        },
+      },
+    ] as unknown[])
+
+    expect(npcs.map((n) => n.id)).toEqual(['npc-focus', 'npc-errand'])
+    expect(npcs[1]?.sceneTier).toBe('errand')
+    expect(npcs[1]?.isActive).toBe(false)
+    expect(npcs[1]?.errand?.status).toBe('at_errand')
+    expect(npcs[1]?.errand?.errand_location_translations?.en).toBe('Iron Forge')
+  })
 })
