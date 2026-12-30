@@ -696,4 +696,93 @@ describe('AdminInspectorView Time-Slice Console', () => {
     expect(wrapper.text()).toContain('166 cm / 55 kg')
     expect(wrapper.text()).toContain('她拉弓的姿勢很穩。')
   })
+
+  it('renders dedicated 3-layer goals section and keeps long NPC IDs on a separate row', async () => {
+    mockRoute.name = 'admin-npc-detail'
+    mockRoute.params = { npcId: 'npc-dyn-01ma19yazwfqe09jzewaf07d50' }
+    mockRoute.query = {}
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes('/v1/auth/me')) {
+        return new Response(JSON.stringify({ is_admin: true }), { status: 200 })
+      }
+      if (url.includes('/v1/admin/inspector/npcs/')) {
+        return new Response(JSON.stringify(mockNpcDetail), { status: 200 })
+      }
+      return new Response(
+        JSON.stringify({
+          meta: {
+            world_id: 'world_medieval',
+            anchor: mockNpcDetail.meta.anchor,
+            characters: [],
+            worlds: [{ id: 'world_medieval', name: 'Taleweaving' }],
+            counts: { total: 1, sentient: 1, creature: 0, characters: 0, present: 1, errand: 0, departed: 0, dead: 0 },
+          },
+          data: [
+            {
+              id: 'npc-dyn-01ma19yazwfqe09jzewaf07d50',
+              world_id: 'world_medieval',
+              name: '矮人酒客',
+              effective_name: '矮人酒客',
+              canonical_name: '',
+              effective_canonical_name: '',
+              entity_kind: 'sentient',
+              can_speak: true,
+              race: '矮人',
+              gender: '男性',
+              size_tier: 'medium',
+              body_type: '壯碩',
+              rpg_class: '礦工',
+              mobility: 'transient',
+              companion_tier: null,
+              companion_purpose: null,
+              is_dynamic: true,
+              home_location: '港邊酒館',
+              effective_location_id: 'loc-tavern',
+              effective_location_name: '港邊酒館',
+              presence_status: 'present',
+              filter_status: 'present',
+              errand_projection: null,
+              lifespan: mockNpcDetail.snapshot.lifespan,
+              avatar_url: null,
+              visual_seed: 12345,
+              appearance_summary: '滿臉絡腮鬍的矮人',
+              personality_profile: mockNpcDetail.snapshot.personality,
+              charm_profile: mockNpcDetail.snapshot.charm_profile,
+              mobility_profile: null,
+              current_activity: 'Walking to smithy',
+              activity_state: 'carrying buckler',
+              life_goal: 'Reunite with family.',
+              short_term_goal: 'Fix cracked buckler',
+              counts: { relationships: 1, knowledge: 0, wallets: 0, held_items: 0, messages: 0 },
+              created_at: '2026-12-30T00:00:00Z',
+              updated_at: '2026-12-30T00:05:00Z',
+            },
+          ],
+        }),
+        { status: 200 },
+      )
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = mount(AdminInspectorView)
+    await flushPromises()
+
+    const goalsSection = wrapper.find('[data-testid="npc-goals-section"]')
+    expect(goalsSection.exists()).toBe(true)
+    expect(goalsSection.text()).toContain('三層目標與短期盤算')
+    expect(goalsSection.text()).toContain('Walking to smithy')
+    expect(goalsSection.text()).toContain('Fix cracked buckler')
+
+    const agendaSummary = wrapper.find('[data-testid="npc-short-term-agendas-summary"]')
+    expect(agendaSummary.exists()).toBe(true)
+    expect(agendaSummary.text()).toContain('Ask about ship')
+
+    // Long dynamic NPC ID is placed in its own .npc-list-id line, separate from .npc-list-name
+    const listNames = wrapper.findAll('.npc-list-name').map((n) => n.text())
+    const listIds = wrapper.findAll('.npc-list-id').map((n) => n.text())
+    expect(listNames).toContain('矮人酒客')
+    expect(listIds).toContain('npc-dyn-01ma19yazwfqe09jzewaf07d50')
+    expect(wrapper.findAll('.npc-list-title').every((t) => !t.text().includes('npc-dyn-'))).toBe(true)
+  })
 })

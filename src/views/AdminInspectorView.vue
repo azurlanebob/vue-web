@@ -566,9 +566,9 @@ onMounted(() => {
               </div>
               <div class="npc-list-meta">
                 <div class="npc-list-title">
-                  <strong>{{ ch.name }}</strong>
-                  <span class="mono-id">{{ ch.id }}</span>
+                  <strong class="npc-list-name" :title="ch.name">{{ ch.name }}</strong>
                 </div>
+                <div class="npc-list-id mono-id" :title="ch.id">{{ ch.id }}</div>
                 <div class="npc-list-sub">
                   <span>{{ ch.race }} · {{ ch.gender }} · {{ ch.lifespan.age_at_anchor_years }} 歲</span>
                 </div>
@@ -598,12 +598,15 @@ onMounted(() => {
             </div>
             <div class="npc-list-meta">
               <div class="npc-list-title">
-                <strong>{{ npc.effective_name }}</strong>
-                <span class="mono-id">{{ npc.id }}</span>
+                <strong class="npc-list-name" :title="npc.effective_name">{{ npc.effective_name }}</strong>
               </div>
+              <div class="npc-list-id mono-id" :title="npc.id">{{ npc.id }}</div>
               <div class="npc-list-sub">
-                <span>{{ npc.effective_canonical_name || npc.canonical_name }}</span>
-                <span>· {{ npc.race }} · {{ npc.lifespan.age_at_anchor_years }} 歲</span>
+                <template v-if="npc.effective_canonical_name || npc.canonical_name">
+                  <span>{{ npc.effective_canonical_name || npc.canonical_name }}</span>
+                  <span> · </span>
+                </template>
+                <span>{{ npc.race }} · {{ npc.lifespan.age_at_anchor_years }} 歲</span>
               </div>
               <div class="npc-list-badges">
                 <span class="mini-badge" :class="npc.filter_status">{{ presenceBadgeLabel(npc.presence_status) }}</span>
@@ -1311,17 +1314,67 @@ onMounted(() => {
                 </div>
               </div>
 
-              <!-- Hidden Persona, 3-Layer Goals, Activity, Identity/Appearance/Avatars -->
+              <!-- Dedicated 3-Layer Goals & Per-Character Short-Term Agendas Section -->
+              <div class="sub-section goals-section" data-testid="npc-goals-section">
+                <h5>🎯 三層目標與短期盤算（長期目標 / 當下事務 / 全域短期目標 / 對玩家盤算）</h5>
+                <div class="kv-grid">
+                  <div>
+                    <span>長期人生目標 (life_goal)</span>
+                    <strong>{{ detail.snapshot.goals_and_persona.life_goal || '—' }}</strong>
+                  </div>
+                  <div>
+                    <span>當下生活事務 (current_activity)</span>
+                    <strong>{{ detail.snapshot.goals_and_persona.current_activity || '—' }}</strong>
+                  </div>
+                  <div>
+                    <span>手邊動作進度 (activity_state)</span>
+                    <strong>{{ detail.snapshot.goals_and_persona.activity_state || '—' }}</strong>
+                  </div>
+                  <div>
+                    <span>全域短期目標 (effective_short_term_goal)</span>
+                    <strong>
+                      {{ detail.snapshot.goals_and_persona.effective_short_term_goal || '—' }}
+                      <span
+                        v-if="detail.snapshot.goals_and_persona.base_short_term_goal && detail.snapshot.goals_and_persona.base_short_term_goal !== detail.snapshot.goals_and_persona.effective_short_term_goal"
+                        class="mono-dim"
+                      >
+                        （初始基準：{{ detail.snapshot.goals_and_persona.base_short_term_goal }}）
+                      </span>
+                    </strong>
+                  </div>
+                </div>
+                <div class="agenda-summary-box" data-testid="npc-short-term-agendas-summary">
+                  <div class="agenda-summary-title">📌 對特定玩家的短期盤算與未解鉤子（依角色隔離）</div>
+                  <div v-if="detail.snapshot.relationships.character_relationships.length === 0" class="empty-inline">
+                    尚無對特定玩家的短期盤算紀錄
+                  </div>
+                  <ul v-else class="agenda-summary-list">
+                    <li
+                      v-for="rel in detail.snapshot.relationships.character_relationships"
+                      :key="`goal-rel-${rel.target_id}`"
+                      class="agenda-summary-item"
+                    >
+                      <div class="agenda-target-row">
+                        <strong>{{ rel.target_name }}</strong>
+                        <span class="mono-dim">{{ rel.target_id }}</span>
+                      </div>
+                      <div class="agenda-detail-row">
+                        <span><strong>短期盤算：</strong>{{ rel.active_agenda || '—' }}</span>
+                        <span><strong>未解鉤子：</strong>{{ rel.pending_hook || '—' }}</span>
+                        <span v-if="rel.pending_debt !== 0"><strong>待結欠款：</strong>{{ rel.pending_debt }} ({{ rel.pending_debt_currency_id || 'base' }})</span>
+                      </div>
+                    </li>
+                  </ul>
+                </div>
+              </div>
+
+              <!-- Hidden Persona, Identity/Appearance/Avatars -->
               <div class="sub-section">
-                <h5>🎭 隱藏人設、三層目標、手邊動作進度與外觀／立繪時間軸</h5>
+                <h5>🎭 隱藏人設與外觀／立繪時間軸</h5>
                 <div class="text-stack">
                   <div><strong>persona_prompt：</strong>{{ detail.snapshot.goals_and_persona.persona_prompt || '—' }}</div>
                   <div><strong>outward_demeanor：</strong>{{ detail.snapshot.goals_and_persona.outward_demeanor || '—' }}</div>
                   <div><strong>inner_motivation：</strong>{{ detail.snapshot.goals_and_persona.inner_motivation || '—' }}</div>
-                  <div><strong>life_goal：</strong>{{ detail.snapshot.goals_and_persona.life_goal || '—' }}</div>
-                  <div><strong>current_activity：</strong>{{ detail.snapshot.goals_and_persona.current_activity || '—' }}</div>
-                  <div><strong>activity_state：</strong>{{ detail.snapshot.goals_and_persona.activity_state || '—' }}</div>
-                  <div><strong>effective_short_term_goal：</strong>{{ detail.snapshot.goals_and_persona.effective_short_term_goal || '—' }}</div>
                   <div><strong>effective_appearance_summary：</strong>{{ detail.snapshot.goals_and_persona.effective_appearance_summary || '—' }}</div>
                   <div><strong>appearance_seed_prompt：</strong><code class="prompt-code">{{ detail.snapshot.goals_and_persona.appearance_seed_prompt || '—' }}</code></div>
                 </div>
@@ -1384,8 +1437,8 @@ onMounted(() => {
                 </div>
                 <div class="rel-body">
                   <div v-if="rel.evaluation_summary"><strong>主觀評價：</strong>{{ rel.evaluation_summary }}</div>
-                  <div v-if="rel.active_agenda"><strong>短期盤算 (active_agenda)：</strong>{{ rel.active_agenda }}</div>
-                  <div v-if="rel.pending_hook"><strong>未解鉤子 (pending_hook)：</strong>{{ rel.pending_hook }}</div>
+                  <div><strong>短期盤算 (active_agenda)：</strong>{{ rel.active_agenda || '—' }}</div>
+                  <div><strong>未解鉤子 (pending_hook)：</strong>{{ rel.pending_hook || '—' }}</div>
                   <div v-if="rel.pending_debt !== 0"><strong>待結欠款：</strong>{{ rel.pending_debt }} ({{ rel.pending_debt_currency_id || 'base' }})</div>
                   <div class="eff-line">
                     有效性格：利他 {{ rel.effective_personality.altruism }} · 守信 {{ rel.effective_personality.integrity }} · 疑心 {{ rel.effective_personality.suspicion }}
@@ -1949,9 +2002,77 @@ onMounted(() => {
 
 .npc-list-title {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.npc-list-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.npc-list-id {
+  display: block;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  opacity: 0.78;
+}
+
+.goals-section {
+  border: 1px solid rgba(224, 178, 92, 0.28);
+  background: rgba(224, 178, 92, 0.05);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+
+.agenda-summary-box {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.12);
+}
+
+.agenda-summary-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent-gold);
+  margin-bottom: 6px;
+}
+
+.agenda-summary-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.agenda-summary-item {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: rgba(15, 11, 20, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 12px;
+}
+
+.agenda-target-row {
+  display: flex;
   align-items: baseline;
   gap: 6px;
+  margin-bottom: 3px;
+}
+
+.agenda-detail-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--text-muted);
 }
 
 .npc-list-sub {
