@@ -61,6 +61,7 @@ export function useStorybook() {
       }
       const res = await fetch(`${apiBaseUrl}/v1/storybooks?${qs.toString()}`, {
         headers: buildHeaders(false),
+        credentials: 'include',
       })
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`)
@@ -111,7 +112,7 @@ export function useStorybook() {
 
       const res = await fetch(
         `${apiBaseUrl}/v1/storybooks/${encodeURIComponent(entityType)}/${encodeURIComponent(entityId)}?${qs.toString()}`,
-        { headers: buildHeaders(false) },
+        { headers: buildHeaders(false), credentials: 'include' },
       )
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`)
@@ -157,6 +158,7 @@ export function useStorybook() {
       const res = await fetch(`${apiBaseUrl}/v1/storybooks/chapters/${encodeURIComponent(chapterId)}`, {
         method: 'PATCH',
         headers: buildHeaders(true),
+        credentials: 'include',
         body: JSON.stringify({
           title,
           reset_to_default: resetToDefault,

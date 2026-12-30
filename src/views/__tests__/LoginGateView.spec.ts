@@ -80,11 +80,30 @@ describe('LoginGateView hero lockup, 11-locale detection, and immersive copy', (
       expect.objectContaining({ locale: 'zh_TW' }),
     )
 
-    // Verify Google credential callback navigates to the /story route
-    const initConfig = initializeMock.mock.calls[0]?.[0] as { callback?: (res: { credential: string }) => void } | undefined
+    // Verify Google credential callback exchanges token via /v1/auth/google and navigates to /story
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            authenticated: true,
+            is_admin: false,
+            auth_mode: 'app_jwt',
+            access_token: 'app.jwt.token',
+            user: { sub: 'sub-login', name: 'Arthur', email: 'a@example.com', picture: '' },
+          }),
+          { status: 200 },
+        ),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    const initConfig = initializeMock.mock.calls[0]?.[0] as { callback?: (res: { credential: string }) => Promise<void> | void } | undefined
     const encode = (obj: object) => btoa(JSON.stringify(obj)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '')
     const fakeJwt = `${encode({ alg: 'RS256' })}.${encode({ sub: 'sub-login', name: 'Arthur', email: 'a@example.com', exp: Math.floor(Date.now() / 1000) + 3600 })}.sig`
-    initConfig?.callback?.({ credential: fakeJwt })
+    await initConfig?.callback?.({ credential: fakeJwt })
+    await flushPromises()
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringMatching(/\/v1\/auth\/google$/),
+      expect.objectContaining({ method: 'POST', credentials: 'include' }),
+    )
     expect(pushMock).toHaveBeenCalledWith({ name: 'story' })
   })
 

@@ -7,7 +7,7 @@ import type { SupportedLocale } from '@/i18n/locales'
 import { formatFrontendVersionLabel } from '@/utils/appVersion'
 
 const router = useRouter()
-const { loginWithGoogleCredential } = useAuth()
+const { exchangeGoogleCredential, sessionExpired } = useAuth()
 const { locale, localeOptions, loginMessages, storybookMessages, storyMessages, googleLocale, setLocale, syncDetectedLocale } = useLocale()
 
 syncDetectedLocale()
@@ -15,6 +15,7 @@ syncDetectedLocale()
 const googleBtnContainer = ref<HTMLElement | null>(null)
 const errorMessage = ref<string | null>(null)
 const isSdkReady = ref(false)
+const isSigningIn = ref(false)
 const frontendVersionLabel = formatFrontendVersionLabel()
 
 const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined
@@ -32,14 +33,17 @@ function mountGoogleSignIn(): void {
 
   gsi.initialize({
     client_id: googleClientId,
-    callback: (response) => {
+    callback: async (response) => {
       try {
         errorMessage.value = null
-        loginWithGoogleCredential(response.credential)
-        void router.push({ name: 'story' })
+        isSigningIn.value = true
+        await exchangeGoogleCredential(response.credential)
+        await router.push({ name: 'story' })
       } catch (err) {
         errorMessage.value =
           err instanceof Error && err.message ? err.message : loginMessages.value.authFailedError
+      } finally {
+        isSigningIn.value = false
       }
     },
     auto_select: false,
@@ -142,6 +146,14 @@ onMounted(() => {
 
           <p v-if="!isSdkReady && !errorMessage" class="status-hint">
             {{ loginMessages.loadingGateHint }}
+          </p>
+
+          <p v-if="isSigningIn" class="status-hint">
+            {{ loginMessages.loadingGateHint }}
+          </p>
+
+          <p v-if="sessionExpired && !errorMessage" class="status-hint" role="status">
+            {{ loginMessages.portalSubtitle }}
           </p>
 
           <p v-if="errorMessage" class="error-banner" role="alert">

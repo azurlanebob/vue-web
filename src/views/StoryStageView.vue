@@ -93,7 +93,7 @@ import {
 } from '@/utils/starCalendar'
 
 const router = useRouter()
-const { user, logout, isAdmin, checkAdminStatus } = useAuth()
+const { user, logout, isAdmin, checkAdminStatus, sessionExpired } = useAuth()
 const { locale, localeOptions, storybookMessages, storyMessages, setLocale } = useLocale()
 const m = storyMessages
 const {
@@ -1559,7 +1559,14 @@ function connectWebSocket(roomId: string): void {
   const charQuery = activeCharacter.value?.id
     ? `&character_id=${encodeURIComponent(activeCharacter.value.id)}`
     : ''
-  const wsUrl = `${wsBaseUrl.replace(/\/$/, '')}/ws/${encodeURIComponent(roomId)}?locale=${encodeURIComponent(locale.value)}${charQuery}`
+  const isLocalHost =
+    typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+  const tokenQuery =
+    isLocalHost && user.value?.idToken
+      ? `&token=${encodeURIComponent(user.value.idToken)}`
+      : ''
+  const wsUrl = `${wsBaseUrl.replace(/\/$/, '')}/ws/${encodeURIComponent(roomId)}?locale=${encodeURIComponent(locale.value)}${charQuery}${tokenQuery}`
   const ws = new WebSocket(wsUrl)
   socket = ws
 
@@ -3095,8 +3102,21 @@ function handleSignOut(): void {
     socket.onclose = null
     socket.close()
   }
-  logout()
+  logout(apiBaseUrl)
   void router.push({ name: 'login' })
+}
+
+if (sessionExpired) {
+  watch(sessionExpired, (expired) => {
+    if (expired) {
+      if (socket) {
+        socket.onclose = null
+        socket.close()
+        socket = null
+      }
+      void router.push({ name: 'login' })
+    }
+  })
 }
 
 onMounted(async () => {

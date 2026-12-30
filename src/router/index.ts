@@ -88,8 +88,12 @@ const router = createRouter({
 })
 
 // Strict entry guard: unauthenticated visitors can NEVER enter /story
-router.beforeEach((to) => {
-  const { isAuthenticated } = useAuth()
+router.beforeEach(async (to) => {
+  const { isAuthenticated, bootstrapSession } = useAuth()
+
+  if (to.meta.requiresAuth && !isAuthenticated.value && import.meta.env.MODE !== 'test') {
+    await bootstrapSession()
+  }
 
   if (to.meta.requiresAuth && !isAuthenticated.value) {
     return { name: 'login' }
