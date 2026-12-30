@@ -63,6 +63,14 @@ export function useAdminInspector() {
   const forbidden = ref(false)
   const error = ref<string | null>(null)
 
+  let listController: AbortController | null = null
+  let detailController: AbortController | null = null
+  let itemController: AbortController | null = null
+
+  function isAbortError(err: unknown): boolean {
+    return (err instanceof DOMException || err instanceof Error) && err.name === 'AbortError'
+  }
+
   function buildHeaders(): Record<string, string> {
     const headers: Record<string, string> = {
       Accept: 'application/json',
@@ -100,12 +108,16 @@ export function useAdminInspector() {
   }
 
   async function fetchNpcs(): Promise<AdminNpcSummary[]> {
+    listController?.abort()
+    const controller = new AbortController()
+    listController = controller
     loadingList.value = true
     error.value = null
     try {
       const qs = buildSliceQueryParams(true).toString()
       const resp = await fetch(`${apiBaseUrl}/v1/admin/inspector/npcs?${qs}`, {
         headers: buildHeaders(),
+        signal: controller.signal,
       })
       if (resp.status === 403 || resp.status === 401) {
         forbidden.value = true
@@ -123,21 +135,30 @@ export function useAdminInspector() {
       counts.value = payload.meta?.counts ?? counts.value
       return npcs.value
     } catch (err) {
+      if (isAbortError(err)) {
+        return npcs.value
+      }
       error.value = err instanceof Error ? err.message : '無法讀取 NPC 名單'
       return []
     } finally {
-      loadingList.value = false
+      if (listController === controller) {
+        loadingList.value = false
+      }
     }
   }
 
   async function fetchNpcDetail(npcId: string): Promise<AdminNpcDetailResponse | null> {
     if (!npcId) return null
+    detailController?.abort()
+    const controller = new AbortController()
+    detailController = controller
     loadingDetail.value = true
     error.value = null
     try {
       const qs = buildSliceQueryParams(false).toString()
       const resp = await fetch(`${apiBaseUrl}/v1/admin/inspector/npcs/${encodeURIComponent(npcId)}?${qs}`, {
         headers: buildHeaders(),
+        signal: controller.signal,
       })
       if (resp.status === 403 || resp.status === 401) {
         forbidden.value = true
@@ -158,14 +179,22 @@ export function useAdminInspector() {
       }
       return parsed
     } catch (err) {
+      if (isAbortError(err)) {
+        return detail.value
+      }
       error.value = err instanceof Error ? err.message : '無法讀取 NPC 詳情'
       return null
     } finally {
-      loadingDetail.value = false
+      if (detailController === controller) {
+        loadingDetail.value = false
+      }
     }
   }
 
   async function fetchItemProvenance(inventoryId: string): Promise<AdminItemProvenanceResponse | null> {
+    itemController?.abort()
+    const controller = new AbortController()
+    itemController = controller
     loadingItem.value = true
     try {
       const params = new URLSearchParams()
@@ -176,6 +205,7 @@ export function useAdminInspector() {
       }
       const resp = await fetch(`${apiBaseUrl}/v1/admin/inspector/items/${encodeURIComponent(inventoryId)}?${params.toString()}`, {
         headers: buildHeaders(),
+        signal: controller.signal,
       })
       if (!resp.ok) {
         throw new Error(`HTTP ${resp.status}`)
@@ -184,10 +214,15 @@ export function useAdminInspector() {
       itemModal.value = data
       return data
     } catch (err) {
+      if (isAbortError(err)) {
+        return itemModal.value
+      }
       error.value = err instanceof Error ? err.message : '無法讀取道具履歷'
       return null
     } finally {
-      loadingItem.value = false
+      if (itemController === controller) {
+        loadingItem.value = false
+      }
     }
   }
 
