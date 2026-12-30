@@ -508,6 +508,16 @@ describe('AdminInspectorView Time-Slice Console', () => {
       expect.anything(),
     )
 
+    // Stepping to next keyframe queries detail at next distinct star_timestamp without redundant list fetch
+    const callsBeforeNext = fetchMock.mock.calls.length
+    const nextBtn = wrapper.findAll('button').find((b) => b.text().includes('下一事件'))
+    expect(nextBtn).toBeDefined()
+    await nextBtn!.trigger('click')
+    await flushPromises()
+    const newCalls = fetchMock.mock.calls.slice(callsBeforeNext).map((c) => String(c[0]))
+    expect(newCalls.some((u) => u.includes('/v1/admin/inspector/npcs/npc-mara') && u.includes('as_of_star_timestamp=570243610'))).toBe(true)
+    expect(newCalls.some((u) => u.includes('/v1/admin/inspector/npcs?'))).toBe(false)
+
     // Copy single-source-of-truth JSON
     await wrapper.find('[data-testid="copy-json-btn"]').trigger('click')
     expect(writeTextMock).toHaveBeenCalledWith(expect.stringContaining('"npc-mara"'))

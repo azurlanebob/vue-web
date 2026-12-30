@@ -117,10 +117,12 @@ function syncUrlQuery(): void {
 }
 
 async function reloadAll(): Promise<void> {
-  const list = await fetchNpcs()
   if (selectedNpcId.value) {
-    await fetchNpcDetail(selectedNpcId.value)
-  } else if (list.length > 0 && !forbidden.value) {
+    await Promise.all([fetchNpcs(), fetchNpcDetail(selectedNpcId.value)])
+    return
+  }
+  const list = await fetchNpcs()
+  if (list.length > 0 && !forbidden.value) {
     const first = list[0]
     if (first) {
       await router.replace({
@@ -181,7 +183,11 @@ function applyTimestampAnchor(ts: number): void {
   asOfStarTimestamp.value = safeTs
   customStarTsInput.value = String(safeTs)
   syncUrlQuery()
-  void reloadAll()
+  if (selectedNpcId.value) {
+    void fetchNpcDetail(selectedNpcId.value)
+  } else {
+    void reloadAll()
+  }
 }
 
 function applyManualStarDate(): void {
@@ -197,29 +203,27 @@ function applyRawTimestampInput(): void {
   }
 }
 
-const currentKeyframeIndex = computed(() => {
-  const kfs = detail.value?.meta.keyframes ?? []
-  const currentTs = detail.value?.meta.anchor.as_of_star_timestamp
-  if (currentTs === null || currentTs === undefined || kfs.length === 0) return -1
-  let bestIdx = 0
-  for (let i = 0; i < kfs.length; i++) {
-    const kf = kfs[i]
-    if (kf && kf.star_timestamp <= currentTs) {
-      bestIdx = i
-    }
-  }
-  return bestIdx
-})
-
 function stepKeyframe(delta: -1 | 1): void {
   const kfs = detail.value?.meta.keyframes ?? []
   if (kfs.length === 0) return
-  const baseIdx = currentKeyframeIndex.value >= 0 ? currentKeyframeIndex.value : 0
-  const nextIdx = Math.max(0, Math.min(kfs.length - 1, baseIdx + delta))
-  const target = kfs[nextIdx]
-  if (target) {
-    applyTimestampAnchor(target.star_timestamp)
+  const currentTs = detail.value?.meta.anchor.as_of_star_timestamp
+  if (currentTs === null || currentTs === undefined) {
+    const target = delta > 0 ? kfs[0] : kfs[kfs.length - 1]
+    if (target) applyTimestampAnchor(target.star_timestamp)
+    return
   }
+  if (delta > 0) {
+    const nextKf = kfs.find((kf) => kf.star_timestamp > currentTs) ?? kfs[kfs.length - 1]
+    if (nextKf) applyTimestampAnchor(nextKf.star_timestamp)
+    return
+  }
+  let prevKf = kfs[0]
+  for (const kf of kfs) {
+    if (kf.star_timestamp < currentTs) {
+      prevKf = kf
+    }
+  }
+  if (prevKf) applyTimestampAnchor(prevKf.star_timestamp)
 }
 
 function toggleSortBy(nextSort: 'star_time' | 'created_at'): void {
@@ -657,7 +661,7 @@ onMounted(() => {
         </section>
 
         <div v-if="error" class="error-banner">{{ error }}</div>
-        <div v-else-if="loadingDetail && !detail" class="empty-stage">載入實體時空切片中…</div>
+        <div v-if="loadingDetail && !detail" class="empty-stage">載入實體時空切片中…</div>
         <div v-else-if="!detail" class="empty-stage">請於左側選擇一位智慧 NPC 或生物以檢視時空切片</div>
 
         <!-- Dual-Column Split Main Stage: Left Active Snapshot (<= T) vs Right Causal Event Ledger (<= T + > T) -->
