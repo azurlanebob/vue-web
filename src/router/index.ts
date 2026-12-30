@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuth } from '@/composables/useAuth'
+import AdminInspectorView from '@/views/AdminInspectorView.vue'
 import LoginGateView from '@/views/LoginGateView.vue'
 import StorybookView from '@/views/StorybookView.vue'
 import StoryStageView from '@/views/StoryStageView.vue'
@@ -38,6 +39,34 @@ const router = createRouter({
       name: 'storybook-reader',
       component: StorybookView,
       meta: { publicObserver: true },
+    },
+    {
+      path: '/admin',
+      redirect: { name: 'admin-npcs' },
+    },
+    {
+      path: '/admin/npcs',
+      name: 'admin-npcs',
+      component: AdminInspectorView,
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/admin/npcs/:npcId',
+      name: 'admin-npc-detail',
+      component: AdminInspectorView,
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/admin/creatures',
+      name: 'admin-creatures',
+      component: AdminInspectorView,
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/admin/creatures/:npcId',
+      name: 'admin-creature-detail',
+      component: AdminInspectorView,
+      meta: { requiresAuth: true, requiresAdmin: true },
     },
     {
       path: '/:pathMatch(.*)*',

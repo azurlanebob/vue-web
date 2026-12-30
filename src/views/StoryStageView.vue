@@ -93,7 +93,7 @@ import {
 } from '@/utils/starCalendar'
 
 const router = useRouter()
-const { user, logout } = useAuth()
+const { user, logout, isAdmin, checkAdminStatus } = useAuth()
 const { locale, localeOptions, storybookMessages, storyMessages, setLocale } = useLocale()
 const m = storyMessages
 const {
@@ -3110,6 +3110,7 @@ onMounted(async () => {
   }
   wsStatus.value = 'disconnected'
   void fetchLLMStatus()
+  void checkAdminStatus?.(apiBaseUrl)
   try {
     await loadCharacters()
     if (activeCharacterId.value) {
@@ -3247,6 +3248,15 @@ onBeforeUnmount(() => {
               <span v-if="user.email && user.email !== user.name" class="user-email">{{ user.email }}</span>
             </div>
           </div>
+          <button
+            v-if="isAdmin"
+            type="button"
+            class="btn-logout"
+            data-testid="admin-console-entry"
+            @click="void router.push({ name: 'admin-npcs' })"
+          >
+            🛡️ 世界觀測台
+          </button>
           <button type="button" class="btn-logout" @click="void router.push({ name: 'storybook-library' })">
             📖 {{ storybookMessages.libraryTitle }}
           </button>

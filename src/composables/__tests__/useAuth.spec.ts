@@ -72,4 +72,28 @@ describe('useAuth', () => {
     expect(sessionStorage.getItem('azurlane_rpg_adventurer_session_v1')).toBeNull()
     expect(disableAutoSelect).toHaveBeenCalledTimes(1)
   })
+
+  it('checks admin status via /v1/auth/me and resets isAdmin on logout', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ is_admin: true }), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { isAdmin, checkAdminStatus, loginWithGoogleCredential, logout } = useAuth()
+    loginWithGoogleCredential(
+      makeFakeJwt({ sub: 'sub-admin', email: 'owner@example.com', exp: Math.floor(Date.now() / 1000) + 3600 }),
+    )
+
+    const ok = await checkAdminStatus('https://api-uat.azurlane.uk')
+    expect(ok).toBe(true)
+    expect(isAdmin.value).toBe(true)
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api-uat.azurlane.uk/v1/auth/me',
+      expect.objectContaining({
+        headers: expect.objectContaining({ Authorization: expect.stringMatching(/^Bearer /) }),
+      }),
+    )
+
+    logout()
+    expect(isAdmin.value).toBe(false)
+    vi.unstubAllGlobals()
+  })
 })
