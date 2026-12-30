@@ -29,9 +29,41 @@ function loadStoredUser(): AdventurerUser | null {
 }
 
 const currentUser = ref<AdventurerUser | null>(loadStoredUser())
+const isAdmin = ref(false)
+const checkingAdmin = ref(false)
 
 export function useAuth() {
   const isAuthenticated = computed(() => currentUser.value !== null)
+
+  async function checkAdminStatus(apiBaseUrl: string): Promise<boolean> {
+    const token = currentUser.value?.idToken
+    if (!token) {
+      isAdmin.value = false
+      return false
+    }
+    checkingAdmin.value = true
+    try {
+      const cleanBase = apiBaseUrl.replace(/\/+$/, '')
+      const resp = await fetch(`${cleanBase}/v1/auth/me`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json',
+        },
+      })
+      if (!resp.ok) {
+        isAdmin.value = false
+        return false
+      }
+      const data = (await resp.json()) as { is_admin?: boolean }
+      isAdmin.value = data.is_admin === true
+      return isAdmin.value
+    } catch {
+      isAdmin.value = false
+      return false
+    } finally {
+      checkingAdmin.value = false
+    }
+  }
 
   function loginWithGoogleCredential(idToken: string): AdventurerUser {
     const payload = decodeJwtPayload(idToken)
@@ -49,12 +81,14 @@ export function useAuth() {
     }
 
     currentUser.value = user
+    isAdmin.value = false
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(user))
     return user
   }
 
   function logout(): void {
     currentUser.value = null
+    isAdmin.value = false
     sessionStorage.removeItem(STORAGE_KEY)
     window.google?.accounts?.id?.disableAutoSelect()
   }
@@ -62,6 +96,9 @@ export function useAuth() {
   return {
     user: currentUser,
     isAuthenticated,
+    isAdmin,
+    checkingAdmin,
+    checkAdminStatus,
     loginWithGoogleCredential,
     logout,
   }

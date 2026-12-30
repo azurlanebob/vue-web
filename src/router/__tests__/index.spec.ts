@@ -63,5 +63,9 @@ describe('vue-router /story & /tavern compatibility redirects', () => {
     await router.push('/tavern/legacy-room')
     expect(router.currentRoute.value.name).toBe('story')
     expect(router.currentRoute.value.path).toBe('/story')
+
+    await router.push('/admin')
+    expect(router.currentRoute.value.name).toBe('admin-npcs')
+    expect(router.currentRoute.value.path).toBe('/admin/npcs')
   }, 15000)
 })
