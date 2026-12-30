@@ -6,6 +6,9 @@ import type {
   AdminNpcDetailResponse,
   AdminNpcListResponse,
   AdminNpcSummary,
+  AdminPlayerCharacterDetailResponse,
+  AdminPlayerCharacterListResponse,
+  AdminPlayerCharacterSummary,
 } from '@/types/admin'
 
 export function formatRelativeTimeZh(iso: string | null | undefined): string {
@@ -28,7 +31,7 @@ export function useAdminInspector() {
   const apiBaseUrl = ((import.meta.env.VITE_API_BASE_URL as string) || 'https://api-uat.azurlane.uk').replace(/\/+$/, '')
 
   const worldId = ref('world_medieval')
-  const entityKind = ref<'sentient' | 'creature'>('sentient')
+  const entityKind = ref<'sentient' | 'creature' | 'character'>('sentient')
   const statusFilter = ref<'all' | 'present' | 'errand' | 'departed' | 'dead'>('all')
   const searchQuery = ref('')
 
@@ -41,12 +44,14 @@ export function useAdminInspector() {
   const debugKey = ref<string>('')
 
   const npcs = ref<AdminNpcSummary[]>([])
+  const playerCharacters = ref<AdminPlayerCharacterSummary[]>([])
   const characters = ref<AdminAnchorCharacter[]>([])
   const worlds = ref<Array<{ id: string; name: string }>>([])
   const counts = ref({
     total: 0,
     sentient: 0,
     creature: 0,
+    characters: 0,
     present: 0,
     errand: 0,
     departed: 0,
@@ -54,6 +59,7 @@ export function useAdminInspector() {
   })
 
   const detail = ref<AdminNpcDetailResponse | null>(null)
+  const characterDetail = ref<AdminPlayerCharacterDetailResponse | null>(null)
   const rawDetailJson = ref<string>('')
   const itemModal = ref<AdminItemProvenanceResponse | null>(null)
   const loadingItem = ref(false)
@@ -132,7 +138,11 @@ export function useAdminInspector() {
       npcs.value = payload.data ?? []
       characters.value = payload.meta?.characters ?? []
       worlds.value = payload.meta?.worlds ?? []
-      counts.value = payload.meta?.counts ?? counts.value
+      counts.value = {
+        ...counts.value,
+        ...(payload.meta?.counts ?? {}),
+        characters: payload.meta?.counts?.characters ?? payload.meta?.characters?.length ?? counts.value.characters,
+      }
       return npcs.value
     } catch (err) {
       if (isAbortError(err)) {
@@ -183,6 +193,107 @@ export function useAdminInspector() {
         return detail.value
       }
       error.value = err instanceof Error ? err.message : '無法讀取 NPC 詳情'
+      return null
+    } finally {
+      if (detailController === controller) {
+        loadingDetail.value = false
+      }
+    }
+  }
+
+  async function fetchCharacters(): Promise<AdminPlayerCharacterSummary[]> {
+    listController?.abort()
+    const controller = new AbortController()
+    listController = controller
+    loadingList.value = true
+    error.value = null
+    try {
+      const params = new URLSearchParams()
+      params.set('world_id', worldId.value)
+      params.set('sort_by', sortBy.value)
+      if (anchorMode.value === 'timestamp' && asOfStarTimestamp.value !== null) {
+        params.set('as_of_star_timestamp', String(asOfStarTimestamp.value))
+      }
+      if (searchQuery.value.trim()) {
+        params.set('q', searchQuery.value.trim())
+      }
+      const resp = await fetch(`${apiBaseUrl}/v1/admin/inspector/characters?${params.toString()}`, {
+        headers: buildHeaders(),
+        signal: controller.signal,
+      })
+      if (resp.status === 403 || resp.status === 401) {
+        forbidden.value = true
+        playerCharacters.value = []
+        return []
+      }
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`)
+      }
+      forbidden.value = false
+      const payload = (await resp.json()) as AdminPlayerCharacterListResponse
+      playerCharacters.value = payload.data ?? []
+      characters.value = payload.meta?.characters ?? []
+      worlds.value = payload.meta?.worlds ?? []
+      counts.value = {
+        ...counts.value,
+        ...(payload.meta?.counts ?? {}),
+        characters: payload.meta?.counts?.characters ?? playerCharacters.value.length,
+      }
+      return playerCharacters.value
+    } catch (err) {
+      if (isAbortError(err)) {
+        return playerCharacters.value
+      }
+      error.value = err instanceof Error ? err.message : '無法讀取玩家角色名單'
+      return []
+    } finally {
+      if (listController === controller) {
+        loadingList.value = false
+      }
+    }
+  }
+
+  async function fetchCharacterDetail(characterId: string): Promise<AdminPlayerCharacterDetailResponse | null> {
+    if (!characterId) return null
+    detailController?.abort()
+    const controller = new AbortController()
+    detailController = controller
+    loadingDetail.value = true
+    error.value = null
+    try {
+      const params = new URLSearchParams()
+      params.set('world_id', worldId.value)
+      params.set('sort_by', sortBy.value)
+      if (anchorMode.value === 'timestamp' && asOfStarTimestamp.value !== null) {
+        params.set('as_of_star_timestamp', String(asOfStarTimestamp.value))
+      }
+      const resp = await fetch(`${apiBaseUrl}/v1/admin/inspector/characters/${encodeURIComponent(characterId)}?${params.toString()}`, {
+        headers: buildHeaders(),
+        signal: controller.signal,
+      })
+      if (resp.status === 403 || resp.status === 401) {
+        forbidden.value = true
+        characterDetail.value = null
+        rawDetailJson.value = ''
+        return null
+      }
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`)
+      }
+      forbidden.value = false
+      const rawText = await resp.text()
+      const parsed = JSON.parse(rawText) as AdminPlayerCharacterDetailResponse
+      characterDetail.value = parsed
+      rawDetailJson.value = JSON.stringify(parsed, null, 2)
+      if (parsed.meta?.characters?.length) {
+        characters.value = parsed.meta.characters
+      }
+      return parsed
+    } catch (err) {
+      if (isAbortError(err)) {
+        return characterDetail.value
+      }
+      error.value = err instanceof Error ? err.message : '無法讀取玩家角色詳情'
       return null
     } finally {
       if (detailController === controller) {
@@ -243,10 +354,12 @@ export function useAdminInspector() {
     dialogueCharacterId,
     debugKey,
     npcs,
+    playerCharacters,
     characters,
     worlds,
     counts,
     detail,
+    characterDetail,
     rawDetailJson,
     itemModal,
     loadingItem,
@@ -257,6 +370,8 @@ export function useAdminInspector() {
     buildSliceQueryParams,
     fetchNpcs,
     fetchNpcDetail,
+    fetchCharacters,
+    fetchCharacterDetail,
     fetchItemProvenance,
     closeItemModal,
   }

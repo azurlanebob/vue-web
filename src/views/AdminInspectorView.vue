@@ -3,7 +3,12 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { formatRelativeTimeZh, useAdminInspector } from '@/composables/useAdminInspector'
 import { useAuth } from '@/composables/useAuth'
-import type { AdminHistoricalItemGroup, AdminNpcSummary, AdminPersonalityProfile } from '@/types/admin'
+import type {
+  AdminHistoricalItemGroup,
+  AdminNpcSummary,
+  AdminPersonalityProfile,
+  AdminPlayerCharacterSummary,
+} from '@/types/admin'
 
 const route = useRoute()
 const router = useRouter()
@@ -21,10 +26,12 @@ const {
   dialogueCharacterId,
   debugKey,
   npcs,
+  playerCharacters,
   characters,
   worlds,
   counts,
   detail,
+  characterDetail,
   rawDetailJson,
   itemModal,
   loadingItem,
@@ -35,6 +42,8 @@ const {
   buildSliceQueryParams,
   fetchNpcs,
   fetchNpcDetail,
+  fetchCharacters,
+  fetchCharacterDetail,
   fetchItemProvenance,
   closeItemModal,
 } = useAdminInspector()
@@ -67,9 +76,12 @@ const ATTRIBUTE_LABELS: Array<{ key: 'strength' | 'constitution' | 'agility' | '
 ]
 
 const selectedNpcId = computed(() => (typeof route.params.npcId === 'string' ? route.params.npcId : ''))
+const selectedCharacterId = computed(() => (typeof route.params.characterId === 'string' ? route.params.characterId : ''))
 
 function syncStateFromRoute(): void {
-  if (route.name === 'admin-creatures' || route.name === 'admin-creature-detail') {
+  if (route.name === 'admin-characters' || route.name === 'admin-character-detail') {
+    entityKind.value = 'character'
+  } else if (route.name === 'admin-creatures' || route.name === 'admin-creature-detail') {
     entityKind.value = 'creature'
   } else {
     entityKind.value = 'sentient'
@@ -110,13 +122,37 @@ function syncUrlQuery(): void {
     query.as_of_star_timestamp = String(asOfStarTimestamp.value)
   }
   void router.replace({
-    name: route.name ?? (entityKind.value === 'creature' ? 'admin-creatures' : 'admin-npcs'),
+    name:
+      route.name ??
+      (entityKind.value === 'character'
+        ? 'admin-characters'
+        : entityKind.value === 'creature'
+          ? 'admin-creatures'
+          : 'admin-npcs'),
     params: route.params,
     query,
   })
 }
 
 async function reloadAll(): Promise<void> {
+  if (entityKind.value === 'character') {
+    if (selectedCharacterId.value) {
+      await Promise.all([fetchCharacters(), fetchCharacterDetail(selectedCharacterId.value)])
+      return
+    }
+    const list = await fetchCharacters()
+    if (list.length > 0 && !forbidden.value) {
+      const first = list[0]
+      if (first) {
+        await router.replace({
+          name: 'admin-character-detail',
+          params: { characterId: first.id },
+          query: Object.fromEntries(buildSliceQueryParams(false).entries()),
+        })
+      }
+    }
+    return
+  }
   if (selectedNpcId.value) {
     await Promise.all([fetchNpcs(), fetchNpcDetail(selectedNpcId.value)])
     return
@@ -134,11 +170,13 @@ async function reloadAll(): Promise<void> {
   }
 }
 
-function switchEntityKind(kind: 'sentient' | 'creature'): void {
+function switchEntityKind(kind: 'sentient' | 'creature' | 'character'): void {
   activeReservedNotice.value = ''
   entityKind.value = kind
+  const targetName =
+    kind === 'character' ? 'admin-characters' : kind === 'creature' ? 'admin-creatures' : 'admin-npcs'
   void router.push({
-    name: kind === 'creature' ? 'admin-creatures' : 'admin-npcs',
+    name: targetName,
     query: Object.fromEntries(buildSliceQueryParams(false).entries()),
   })
 }
@@ -147,6 +185,14 @@ function selectNpc(npc: AdminNpcSummary): void {
   void router.push({
     name: entityKind.value === 'creature' ? 'admin-creature-detail' : 'admin-npc-detail',
     params: { npcId: npc.id },
+    query: Object.fromEntries(buildSliceQueryParams(false).entries()),
+  })
+}
+
+function selectCharacter(ch: AdminPlayerCharacterSummary): void {
+  void router.push({
+    name: 'admin-character-detail',
+    params: { characterId: ch.id },
     query: Object.fromEntries(buildSliceQueryParams(false).entries()),
   })
 }
@@ -183,7 +229,9 @@ function applyTimestampAnchor(ts: number): void {
   asOfStarTimestamp.value = safeTs
   customStarTsInput.value = String(safeTs)
   syncUrlQuery()
-  if (selectedNpcId.value) {
+  if (entityKind.value === 'character' && selectedCharacterId.value) {
+    void fetchCharacterDetail(selectedCharacterId.value)
+  } else if (selectedNpcId.value) {
     void fetchNpcDetail(selectedNpcId.value)
   } else {
     void reloadAll()
@@ -204,9 +252,15 @@ function applyRawTimestampInput(): void {
 }
 
 function stepKeyframe(delta: -1 | 1): void {
-  const kfs = detail.value?.meta.keyframes ?? []
+  const kfs =
+    entityKind.value === 'character'
+      ? (characterDetail.value?.meta.keyframes ?? [])
+      : (detail.value?.meta.keyframes ?? [])
   if (kfs.length === 0) return
-  const currentTs = detail.value?.meta.anchor.as_of_star_timestamp
+  const currentTs =
+    entityKind.value === 'character'
+      ? characterDetail.value?.meta.anchor.as_of_star_timestamp
+      : detail.value?.meta.anchor.as_of_star_timestamp
   if (currentTs === null || currentTs === undefined) {
     const target = delta > 0 ? kfs[0] : kfs[kfs.length - 1]
     if (target) applyTimestampAnchor(target.star_timestamp)
@@ -229,7 +283,9 @@ function stepKeyframe(delta: -1 | 1): void {
 function toggleSortBy(nextSort: 'star_time' | 'created_at'): void {
   sortBy.value = nextSort
   syncUrlQuery()
-  if (selectedNpcId.value) {
+  if (entityKind.value === 'character' && selectedCharacterId.value) {
+    void fetchCharacterDetail(selectedCharacterId.value)
+  } else if (selectedNpcId.value) {
     void fetchNpcDetail(selectedNpcId.value)
   }
 }
@@ -324,7 +380,7 @@ function itemGroupLabel(group: AdminHistoricalItemGroup): string {
 }
 
 watch(
-  () => [route.name, route.params.npcId],
+  () => [route.name, route.params.npcId, route.params.characterId],
   () => {
     syncStateFromRoute()
     void reloadAll()
@@ -332,7 +388,11 @@ watch(
 )
 
 watch([statusFilter, searchQuery], () => {
-  void fetchNpcs()
+  if (entityKind.value === 'character') {
+    void fetchCharacters()
+  } else {
+    void fetchNpcs()
+  }
 })
 
 onMounted(() => {
@@ -369,6 +429,15 @@ onMounted(() => {
           @click="switchEntityKind('creature')"
         >
           獸類・坐騎・怪物 ({{ counts.creature }})
+        </button>
+        <button
+          type="button"
+          class="entity-tab"
+          :class="{ active: entityKind === 'character' && !activeReservedNotice }"
+          data-testid="tab-player-characters"
+          @click="switchEntityKind('character')"
+        >
+          玩家角色 ({{ counts.characters ?? characters.length }})
         </button>
         <button
           type="button"
@@ -460,7 +529,7 @@ onMounted(() => {
             class="admin-input"
             placeholder="搜尋中英名 / 別名 / ID / 種族 / 職業…"
           />
-          <div class="status-pills">
+          <div v-if="entityKind !== 'character'" class="status-pills">
             <button
               v-for="opt in [
                 { key: 'all', label: `全部 (${counts.total})` },
@@ -481,6 +550,39 @@ onMounted(() => {
         </div>
 
         <div v-if="loadingList" class="sidebar-empty">載入世界實體中…</div>
+        <template v-else-if="entityKind === 'character'">
+          <div v-if="playerCharacters.length === 0" class="sidebar-empty">查無符合條件的玩家角色</div>
+          <ul v-else class="npc-list" data-testid="character-list">
+            <li
+              v-for="ch in playerCharacters"
+              :key="ch.id"
+              class="npc-list-item"
+              :class="{ selected: ch.id === selectedCharacterId }"
+              @click="selectCharacter(ch)"
+            >
+              <div class="npc-thumb">
+                <img v-if="ch.avatar_url" :src="ch.avatar_url" :alt="ch.name" />
+                <span v-else class="thumb-fallback">🧭</span>
+              </div>
+              <div class="npc-list-meta">
+                <div class="npc-list-title">
+                  <strong>{{ ch.name }}</strong>
+                  <span class="mono-id">{{ ch.id }}</span>
+                </div>
+                <div class="npc-list-sub">
+                  <span>{{ ch.race }} · {{ ch.gender }} · {{ ch.lifespan.age_at_anchor_years }} 歲</span>
+                </div>
+                <div class="npc-list-badges">
+                  <span v-if="ch.is_active" class="mini-badge present">使用中</span>
+                  <span class="mini-badge neutral">{{ ch.starting_location || '未知地點' }}</span>
+                  <span v-if="ch.base_attributes" class="mini-badge neutral">
+                    力{{ ch.base_attributes.strength ?? 50 }} 體{{ ch.base_attributes.constitution ?? 50 }} 敏{{ ch.base_attributes.agility ?? 50 }} 魔{{ ch.base_attributes.magic ?? 50 }}
+                  </span>
+                </div>
+              </div>
+            </li>
+          </ul>
+        </template>
         <div v-else-if="npcs.length === 0" class="sidebar-empty">查無符合條件的實體</div>
         <ul v-else class="npc-list">
           <li
@@ -520,7 +622,7 @@ onMounted(() => {
         <!-- Sticky Top Time-Anchor Bar -->
         <section class="time-anchor-bar" aria-label="時空觀測錨點列">
           <div class="anchor-modes">
-            <label class="mode-radio" :class="{ active: anchorMode === 'character' }">
+            <label v-if="entityKind !== 'character'" class="mode-radio" :class="{ active: anchorMode === 'character' }">
               <input
                 type="radio"
                 name="anchor_mode"
@@ -587,8 +689,55 @@ onMounted(() => {
             </div>
           </div>
 
-          <!-- Keyframe Scrubber + Custom Timestamp Input -->
-          <div v-if="detail" class="scrubber-row">
+          <!-- Keyframe Scrubber + Custom Timestamp Input (Player Character) -->
+          <div v-if="entityKind === 'character' && characterDetail" class="scrubber-row">
+            <div class="anchor-readout">
+              <span class="anchor-badge" :class="characterDetail.meta.anchor.is_omniscient ? 'omniscient' : 'sliced'">
+                🕰️ 錨點 T：{{ characterDetail.meta.anchor.is_omniscient ? `角色當前進度 (${characterDetail.meta.eval_star_label})` : characterDetail.meta.anchor.as_of_star_label }}
+              </span>
+              <span class="mono-dim">ts={{ characterDetail.meta.eval_star_timestamp }}</span>
+            </div>
+
+            <div class="keyframe-strip">
+              <button type="button" class="btn-mini" @click="stepKeyframe(-1)">◀ 上一事件</button>
+              <div class="keyframe-nodes">
+                <button
+                  v-for="(kf, idx) in characterDetail.meta.keyframes"
+                  :key="`${kf.kind}-${kf.star_timestamp}-${idx}`"
+                  type="button"
+                  class="kf-node"
+                  :class="{ future: kf.is_future, current: characterDetail.meta.anchor.as_of_star_timestamp === kf.star_timestamp }"
+                  :title="`${kf.star_label} · ${kf.label}`"
+                  @click="applyTimestampAnchor(kf.star_timestamp)"
+                >
+                  <span class="kf-dot">●</span>
+                  <span class="kf-label">{{ kf.label }}</span>
+                </button>
+              </div>
+              <button type="button" class="btn-mini" @click="stepKeyframe(1)">下一事件 ▶</button>
+            </div>
+
+            <div v-if="anchorMode === 'timestamp'" class="manual-ts-row">
+              <input v-model.number="customStarYear" type="number" class="ts-num" aria-label="星歷年" /> 年
+              <input v-model.number="customStarMonth" type="number" min="1" max="12" class="ts-num sm" aria-label="月" /> 月
+              <input v-model.number="customStarDay" type="number" min="1" max="30" class="ts-num sm" aria-label="日" /> 日
+              <input v-model.number="customStarHour" type="number" min="0" max="23" class="ts-num sm" aria-label="時" />:
+              <input v-model.number="customStarMinute" type="number" min="0" max="59" class="ts-num sm" aria-label="分" />
+              <button type="button" class="btn-mini" @click="applyManualStarDate">套用日期</button>
+              <span class="divider-pipe">|</span>
+              <input
+                v-model="customStarTsInput"
+                type="text"
+                class="ts-raw"
+                placeholder="star_timestamp"
+                @keydown.enter="applyRawTimestampInput"
+              />
+              <button type="button" class="btn-mini" @click="applyRawTimestampInput">跳轉 ts</button>
+            </div>
+          </div>
+
+          <!-- Keyframe Scrubber + Custom Timestamp Input (NPC / Creature) -->
+          <div v-else-if="entityKind !== 'character' && detail" class="scrubber-row">
             <div class="anchor-readout">
               <span class="anchor-badge" :class="detail.meta.anchor.is_omniscient ? 'omniscient' : 'sliced'">
                 🕰️ 錨點 T：{{ detail.meta.anchor.as_of_star_label }}
@@ -661,6 +810,333 @@ onMounted(() => {
         </section>
 
         <div v-if="error" class="error-banner">{{ error }}</div>
+
+        <!-- Player Character Dual-Pane View -->
+        <template v-if="entityKind === 'character'">
+          <div v-if="loadingDetail && !characterDetail" class="empty-stage">載入玩家角色時空切片中…</div>
+          <div v-else-if="!characterDetail" class="empty-stage">請於左側選擇一位玩家角色以檢視完整素質與時空切片</div>
+          <div v-else class="dual-pane" data-testid="character-inspector-pane">
+            <div class="snapshot-pane">
+              <div class="pane-banner">
+                <h2>🧭 【錨點 T 玩家角色完整素質快照】</h2>
+                <span class="pane-sub">含四維基礎能力、後天鍛鍊、外部加成、身高體重、身份卡、資產與 NPC 評價（前台玩家完全隱藏）</span>
+              </div>
+
+              <!-- Character Hero Summary Card -->
+              <section class="panel-card hero-card">
+                <div class="hero-avatar">
+                  <img
+                    v-if="characterDetail.snapshot.identity.avatar_url"
+                    :src="characterDetail.snapshot.identity.avatar_url"
+                    :alt="characterDetail.snapshot.identity.name"
+                  />
+                  <div v-else class="hero-avatar-fallback">🧭</div>
+                </div>
+                <div class="hero-meta">
+                  <div class="hero-title-row">
+                    <h3>{{ characterDetail.snapshot.identity.name }}</h3>
+                    <span class="mini-badge present">{{ characterDetail.snapshot.identity.is_active ? '使用中' : '封存/未啟用' }}</span>
+                    <span class="mini-badge neutral">{{ characterDetail.snapshot.identity.race }}</span>
+                    <span class="mini-badge neutral">{{ characterDetail.snapshot.identity.gender }}</span>
+                  </div>
+                  <p class="hero-sub">
+                    ID: <span class="mono-id">{{ characterDetail.snapshot.identity.id }}</span>
+                    · User: <span class="mono-id">{{ characterDetail.snapshot.identity.user_sub }}</span>
+                  </p>
+                  <p class="hero-sub">
+                    起始地點：<strong>{{ characterDetail.snapshot.identity.starting_location || '—' }}</strong>
+                    · 座標：<code>({{ characterDetail.snapshot.identity.pos_x }}, {{ characterDetail.snapshot.identity.pos_y }}, {{ characterDetail.snapshot.identity.pos_z }})</code>
+                    · 移動方式：{{ characterDetail.snapshot.identity.travel_mode }}
+                  </p>
+                  <p class="hero-sub">
+                    起始星歷：{{ characterDetail.snapshot.identity.starting_star_label }}
+                    · 當前進度：<strong>{{ characterDetail.snapshot.identity.current_star_label }}</strong>
+                  </p>
+                </div>
+              </section>
+
+              <!-- Panel 1: Lifespan, Physical & 4D Attributes -->
+              <section class="panel-card">
+                <h4>1. 壽命年齡、體格與四維基礎能力</h4>
+                <div class="lifespan-box">
+                  <div class="lifespan-head">
+                    <strong>⏳ 壽命與成長階段</strong>
+                    <span>
+                      {{ characterDetail.snapshot.lifespan.age_at_anchor }} 歲
+                      （{{ characterDetail.snapshot.lifespan.is_adult ? '已成年定型' : `成長期 · 成年歲數 ${characterDetail.snapshot.lifespan.adult_age} 歲` }}）
+                    </span>
+                  </div>
+                  <div class="progress-track">
+                    <div
+                      class="progress-fill gold"
+                      :style="{ width: `${characterDetail.snapshot.lifespan.lifespan_progress_pct}%` }"
+                    />
+                  </div>
+                  <div class="kv-grid">
+                    <div>
+                      <span>創角歲數</span>
+                      <strong>{{ characterDetail.snapshot.lifespan.age_at_spawn ?? '—' }} 歲</strong>
+                    </div>
+                    <div>
+                      <span>出生星歷</span>
+                      <strong>{{ characterDetail.snapshot.lifespan.birth_star_label || '—' }}</strong>
+                    </div>
+                    <div>
+                      <span>天生自然壽限</span>
+                      <strong>{{ characterDetail.snapshot.lifespan.natural_lifespan_years }} 年</strong>
+                    </div>
+                    <div>
+                      <span>預計壽終（剩餘 {{ characterDetail.snapshot.lifespan.remaining_years }} 年）</span>
+                      <strong>{{ characterDetail.snapshot.lifespan.expected_death_star_label || '—' }}</strong>
+                    </div>
+                  </div>
+                </div>
+
+                <h5>📏 體格與四維能力（Strength / Constitution / Agility / Magic）</h5>
+                <div class="kv-grid">
+                  <div>
+                    <span>身高 / 體重（當下 ⇐ 成年）</span>
+                    <strong>
+                      {{ characterDetail.snapshot.physical.effective_height_cm ?? '—' }} cm /
+                      {{ characterDetail.snapshot.physical.effective_weight_kg ?? '—' }} kg
+                      <span v-if="characterDetail.snapshot.physical.adult_height_cm" class="mono-dim">
+                        (成年 {{ characterDetail.snapshot.physical.adult_height_cm }}cm / {{ characterDetail.snapshot.physical.adult_weight_kg }}kg)
+                      </span>
+                    </strong>
+                  </div>
+                  <div>
+                    <span>體型 / 外觀模板</span>
+                    <strong>{{ characterDetail.snapshot.identity.body_type }} · {{ characterDetail.snapshot.identity.appearance_template }}</strong>
+                  </div>
+                  <div>
+                    <span>外觀備註</span>
+                    <strong>{{ characterDetail.snapshot.identity.appearance_notes }}</strong>
+                  </div>
+                  <div>
+                    <span>Visual Seed</span>
+                    <strong class="mono-id">{{ characterDetail.snapshot.identity.visual_seed ?? '—' }}</strong>
+                  </div>
+                </div>
+
+                <div class="attr-grid" data-testid="character-attributes-grid">
+                  <div v-for="attr in ATTRIBUTE_LABELS" :key="attr.key" class="attr-cell">
+                    <div class="attr-head">
+                      <span>{{ attr.label }}</span>
+                      <strong>{{ characterDetail.snapshot.attributes.stats[attr.key].effective }}</strong>
+                    </div>
+                    <div class="progress-track">
+                      <div
+                        class="progress-fill teal"
+                        :style="{ width: `${Math.min(100, characterDetail.snapshot.attributes.stats[attr.key].effective)}%` }"
+                      />
+                    </div>
+                    <div class="attr-sub">
+                      基礎 {{ characterDetail.snapshot.attributes.stats[attr.key].base }}
+                      · 鍛鍊 {{ characterDetail.snapshot.attributes.stats[attr.key].training_delta >= 0 ? '+' : '' }}{{ characterDetail.snapshot.attributes.stats[attr.key].training_delta }}
+                      (上限 ±{{ characterDetail.snapshot.attributes.stats[attr.key].training_cap }})
+                      · 外部 {{ characterDetail.snapshot.attributes.stats[attr.key].external_bonus >= 0 ? '+' : '' }}{{ characterDetail.snapshot.attributes.stats[attr.key].external_bonus }}
+                    </div>
+                  </div>
+                </div>
+
+                <div v-if="characterDetail.snapshot.attributes.external_bonuses.length > 0" class="sub-block">
+                  <h5>✨ 外部能力加成紀錄</h5>
+                  <ul class="mini-list">
+                    <li v-for="eb in characterDetail.snapshot.attributes.external_bonuses" :key="eb.id">
+                      <span class="causal-pill" :class="eb.is_future ? 'future' : 'active'">
+                        {{ eb.is_future ? 'FUTURE > T' : (eb.is_expired ? '已過期' : '生效中') }}
+                      </span>
+                      <strong>{{ eb.source_label }}</strong>
+                      <span class="mono-dim">
+                        力{{ eb.bonuses.strength }} 體{{ eb.bonuses.constitution }} 敏{{ eb.bonuses.agility }} 魔{{ eb.bonuses.magic }}
+                      </span>
+                    </li>
+                  </ul>
+                </div>
+              </section>
+
+              <!-- Panel 2: Identity Card & Avatars -->
+              <section class="panel-card">
+                <h4>2. 身份卡明細、生圖基底與歷代立繪</h4>
+                <div class="kv-grid">
+                  <div>
+                    <span>可見裝備（visible_equipment）</span>
+                    <strong>
+                      {{ characterDetail.snapshot.identity_card.visible_equipment.map((e) => e.value).join('、') || '—' }}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>名稱紀錄（names）</span>
+                    <strong>
+                      {{ characterDetail.snapshot.identity_card.names.map((e) => `${e.value}(${e.status})`).join('、') || '—' }}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>出身（origins）</span>
+                    <strong>
+                      {{ characterDetail.snapshot.identity_card.origins.map((e) => `${e.value}(${e.status})`).join('、') || '—' }}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>稱號（titles）</span>
+                    <strong>
+                      {{ characterDetail.snapshot.identity_card.titles.map((e) => `${e.value}(${e.status})`).join('、') || '—' }}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>技能（skills）</span>
+                    <strong>
+                      {{ characterDetail.snapshot.identity_card.skills.map((e) => `${e.value}(${e.status})`).join('、') || '—' }}
+                    </strong>
+                  </div>
+                  <div>
+                    <span>被動（passives）</span>
+                    <strong>
+                      {{ characterDetail.snapshot.identity_card.passives.map((e) => `${e.value}(${e.status})`).join('、') || '—' }}
+                    </strong>
+                  </div>
+                </div>
+                <div v-if="characterDetail.snapshot.identity_card.backstory" class="prompt-box">
+                  <span class="prompt-label">背景故事（backstory）</span>
+                  <p>{{ characterDetail.snapshot.identity_card.backstory }}</p>
+                </div>
+                <div v-if="characterDetail.snapshot.identity.appearance_seed_prompt" class="prompt-box">
+                  <span class="prompt-label">先天不可變生圖基底（appearance_seed_prompt）</span>
+                  <p class="mono-dim">{{ characterDetail.snapshot.identity.appearance_seed_prompt }}</p>
+                </div>
+                <div v-if="characterDetail.snapshot.avatars.length > 0" class="avatar-gallery">
+                  <div
+                    v-for="av in characterDetail.snapshot.avatars"
+                    :key="av.id"
+                    class="avatar-card"
+                    :class="{ future: av.is_future, active: av.is_active_at_anchor }"
+                  >
+                    <img :src="av.image_url" :alt="av.trigger_reason" />
+                    <div class="avatar-card-meta">
+                      <span class="causal-pill" :class="av.is_future ? 'future' : 'active'">
+                        {{ av.is_active_at_anchor ? '當前生效' : (av.is_future ? 'FUTURE > T' : '歷史') }}
+                      </span>
+                      <span class="mono-dim">{{ av.effective_star_label }}</span>
+                      <span>{{ av.trigger_reason }}</span>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- Panel 3: Wallets & Inventories -->
+              <section class="panel-card">
+                <h4>3. 錢包資產、持有道具與歷史道具流向</h4>
+                <div class="wallet-strip">
+                  <div v-if="characterDetail.snapshot.assets.wallets.length === 0" class="empty-inline">尚無錢包紀錄</div>
+                  <div v-for="w in characterDetail.snapshot.assets.wallets" :key="w.id" class="wallet-chip">
+                    <span>{{ w.currency?.name || w.currency_id }}</span>
+                    <strong>{{ w.formatted || w.balance }}</strong>
+                  </div>
+                </div>
+
+                <h5>🎒 目前持有道具 ({{ characterDetail.snapshot.assets.current_inventories.length }})</h5>
+                <div v-if="characterDetail.snapshot.assets.current_inventories.length === 0" class="empty-inline">目前無持有道具</div>
+                <ul v-else class="mini-list">
+                  <li v-for="inv in characterDetail.snapshot.assets.current_inventories" :key="inv.id">
+                    <button type="button" class="link-btn" @click="void fetchItemProvenance(inv.id)">
+                      📦 {{ inv.custom_name || inv.original_name || inv.canonical_name }} ×{{ inv.quantity }}
+                    </button>
+                    <span class="mini-badge neutral">{{ inv.category }} · {{ inv.item_status }}</span>
+                    <span v-if="inv.condition_score !== null" class="mono-dim">耐用 {{ inv.condition_score }}</span>
+                  </li>
+                </ul>
+
+                <h5>📜 歷史曾持有道具履歷 ({{ characterDetail.snapshot.assets.historical_items.length }})</h5>
+                <div v-if="characterDetail.snapshot.assets.historical_items.length === 0" class="empty-inline">尚無歷史道具流向</div>
+                <ul v-else class="mini-list">
+                  <li v-for="grp in characterDetail.snapshot.assets.historical_items" :key="grp.inventory_id">
+                    <button type="button" class="link-btn" @click="void fetchItemProvenance(grp.inventory_id)">
+                      📦 {{ grp.item_name }}
+                    </button>
+                    <span class="mini-badge neutral">{{ grp.currently_held ? '目前持有' : '曾經持有' }} · {{ grp.events.length }} 筆流向</span>
+                  </li>
+                </ul>
+              </section>
+
+              <!-- Panel 4: NPC Relationships & Knowledge about this character -->
+              <section class="panel-card">
+                <h4>4. NPC 對該角色之關係態度 ({{ characterDetail.snapshot.npc_relationships.length }}) 與認知 ({{ characterDetail.snapshot.npc_knowledge.length }})</h4>
+                <div v-if="characterDetail.snapshot.npc_relationships.length === 0" class="empty-inline">尚無 NPC 互動關係</div>
+                <div v-else class="rel-list">
+                  <div v-for="rel in characterDetail.snapshot.npc_relationships" :key="rel.npc_id" class="rel-card">
+                    <div class="rel-head">
+                      <strong>{{ rel.npc_name }}</strong>
+                      <span class="mini-badge neutral">{{ rel.acquaintance_status }}</span>
+                      <span>好感 <strong>{{ rel.affinity }}</strong> · 信任 <strong>{{ rel.trust }}</strong></span>
+                    </div>
+                    <p v-if="rel.evaluation_summary" class="rel-summary">{{ rel.evaluation_summary }}</p>
+                    <div v-if="rel.impression_tags.length > 0" class="tag-row">
+                      <span v-for="t in rel.impression_tags" :key="t" class="mini-badge neutral">{{ t }}</span>
+                    </div>
+                    <p v-if="rel.active_agenda || rel.pending_hook" class="rel-meta">
+                      <span v-if="rel.active_agenda">🎯 盤算：{{ rel.active_agenda }}</span>
+                      <span v-if="rel.pending_hook"> · 🪝 鉤子：{{ rel.pending_hook }}</span>
+                    </p>
+                    <div v-if="rel.recent_thoughts.length > 0" class="thought-box">
+                      <span class="prompt-label">💭 NPC 私密內心獨白</span>
+                      <p v-for="(th, idx) in rel.recent_thoughts" :key="idx">{{ th }}</p>
+                    </div>
+                  </div>
+                </div>
+
+                <h5>🧠 NPC 已知情報庫（關於此角色）</h5>
+                <div v-if="characterDetail.snapshot.npc_knowledge.length === 0" class="empty-inline">尚無 NPC 認知紀錄</div>
+                <ul v-else class="mini-list">
+                  <li v-for="k in characterDetail.snapshot.npc_knowledge" :key="k.id">
+                    <span class="causal-pill" :class="k.is_future ? 'future' : 'active'">
+                      {{ k.is_future ? 'FUTURE > T' : 'ACTIVE' }}
+                    </span>
+                    <strong>[{{ k.npc_name }}]</strong>
+                    <span>{{ k.fact_key }}: {{ k.fact_value }}</span>
+                    <span v-if="k.is_suspected" class="mini-badge dead">懷疑</span>
+                    <span class="mono-dim">{{ k.learned_star_label }}</span>
+                  </li>
+                </ul>
+              </section>
+            </div>
+
+            <!-- Right Dual-Timeline Event Stream -->
+            <aside class="ledger-pane" aria-label="玩家角色全星歷因果事件流">
+              <div class="pane-banner">
+                <h2>📜 【角色全星歷因果事件流】</h2>
+                <span class="pane-sub">
+                  共 {{ characterDetail.timeline_events.length }} 筆（{{ sortBy === 'star_time' ? '依星歷時間' : '依現實寫入時間' }}）
+                </span>
+              </div>
+              <div v-if="characterDetail.timeline_events.length === 0" class="empty-inline">尚無時間軸事件</div>
+              <div v-else class="ledger-list">
+                <div
+                  v-for="ev in characterDetail.timeline_events"
+                  :key="ev.id"
+                  class="ledger-card"
+                  :class="{ future: ev.is_future, active: !ev.is_future }"
+                >
+                  <div class="ledger-head">
+                    <span class="causal-pill" :class="ev.is_future ? 'future' : 'active'">
+                      {{ ev.is_future ? '⏳ FUTURE (> T) · 已因果隔離' : '✅ ACTIVE (<= T)' }}
+                    </span>
+                    <span class="ledger-cat">{{ ev.category }}</span>
+                  </div>
+                  <div class="ledger-times">
+                    <strong>{{ ev.star_label }}</strong>
+                    <span class="mono-dim">ts={{ ev.star_timestamp }}</span>
+                    <span v-if="ev.created_at" class="real-time">寫入於 {{ formatRelativeTimeZh(ev.created_at) }}</span>
+                  </div>
+                  <div class="ledger-title">{{ ev.title }}</div>
+                  <p class="ledger-summary">{{ ev.summary }}</p>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </template>
+
+        <!-- NPC / Creature Dual-Pane View -->
+        <template v-else>
         <div v-if="loadingDetail && !detail" class="empty-stage">載入實體時空切片中…</div>
         <div v-else-if="!detail" class="empty-stage">請於左側選擇一位智慧 NPC 或生物以檢視時空切片</div>
 
@@ -1155,6 +1631,7 @@ onMounted(() => {
             </div>
           </aside>
         </div>
+        </template>
       </main>
     </div>
 

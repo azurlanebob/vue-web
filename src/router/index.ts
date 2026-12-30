@@ -69,6 +69,18 @@ const router = createRouter({
       meta: { requiresAuth: true, requiresAdmin: true },
     },
     {
+      path: '/admin/characters',
+      name: 'admin-characters',
+      component: AdminInspectorView,
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
+      path: '/admin/characters/:characterId',
+      name: 'admin-character-detail',
+      component: AdminInspectorView,
+      meta: { requiresAuth: true, requiresAdmin: true },
+    },
+    {
       path: '/:pathMatch(.*)*',
       redirect: '/',
     },
