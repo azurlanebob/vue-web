@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useLocale } from '@/composables/useLocale'
 import {
   GUIDE_MESSAGES,
@@ -7,12 +7,41 @@ import {
   TAVERN_GUIDE_URL,
 } from '@/i18n/guideMessages'
 
+const ADVENTURER_GUIDE_DISMISSED_KEY = 'taleweaving_adventurer_guide_dismissed'
+
+function loadGuideDismissed(): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false
+    return localStorage.getItem(ADVENTURER_GUIDE_DISMISSED_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function saveGuideDismissed(dismissed: boolean): void {
+  try {
+    if (typeof localStorage === 'undefined') return
+    if (dismissed) {
+      localStorage.setItem(ADVENTURER_GUIDE_DISMISSED_KEY, '1')
+    } else {
+      localStorage.removeItem(ADVENTURER_GUIDE_DISMISSED_KEY)
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 const { locale } = useLocale()
 const messages = computed(() => GUIDE_MESSAGES[locale.value] ?? GUIDE_MESSAGES.en)
 
 const isOpen = ref(false)
+const guideDismissed = ref<boolean>(loadGuideDismissed())
 const rootRef = ref<HTMLElement | null>(null)
 const menuId = 'adventurer-guide-menu'
+
+watch(guideDismissed, (next) => {
+  saveGuideDismissed(next)
+})
 
 function toggleMenu(): void {
   isOpen.value = !isOpen.value
@@ -89,11 +118,24 @@ onBeforeUnmount(() => {
           <span class="guide-link-desc">{{ messages.handbookDesc }}</span>
         </span>
       </a>
+
+      <div class="guide-popover-footer">
+        <label for="adventurer-guide-dismiss-checkbox" class="guide-dismiss-label">
+          <input
+            id="adventurer-guide-dismiss-checkbox"
+            v-model="guideDismissed"
+            type="checkbox"
+            class="guide-dismiss-checkbox"
+          />
+          <span>{{ messages.dismissReminder }}</span>
+        </label>
+      </div>
     </div>
 
     <button
       type="button"
       class="guide-trigger"
+      :class="{ active: isOpen, 'is-highlighted': !guideDismissed && !isOpen }"
       :aria-expanded="isOpen"
       :aria-controls="menuId"
       aria-haspopup="menu"
@@ -123,7 +165,7 @@ onBeforeUnmount(() => {
   position: fixed;
   left: 14px;
   bottom: max(12px, env(safe-area-inset-bottom));
-  z-index: 25;
+  z-index: 45;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -131,6 +173,7 @@ onBeforeUnmount(() => {
 }
 
 .guide-trigger {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -149,7 +192,8 @@ onBeforeUnmount(() => {
     opacity 0.18s ease,
     border-color 0.18s ease,
     color 0.18s ease,
-    background-color 0.18s ease;
+    background-color 0.18s ease,
+    box-shadow 0.18s ease;
 }
 
 .guide-trigger:hover,
@@ -159,6 +203,59 @@ onBeforeUnmount(() => {
   color: var(--text-parchment);
   border-color: var(--border-gold);
   background: rgba(24, 19, 31, 0.92);
+}
+
+.guide-trigger.is-highlighted {
+  opacity: 1;
+  border-color: rgba(244, 196, 105, 0.92);
+  background: rgba(214, 168, 86, 0.24);
+  color: #fff6d6;
+  box-shadow: 0 0 10px rgba(244, 196, 105, 0.45), 0 0 20px rgba(244, 196, 105, 0.22);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .guide-trigger.is-highlighted::before,
+  .guide-trigger.is-highlighted::after {
+    content: '';
+    position: absolute;
+    inset: -2px;
+    border-radius: 999px;
+    pointer-events: none;
+  }
+
+  .guide-trigger.is-highlighted::before {
+    box-shadow: 0 0 14px 3px rgba(244, 196, 105, 0.68);
+    animation: adventurer-guide-glow 2.2s ease-in-out infinite;
+  }
+
+  .guide-trigger.is-highlighted::after {
+    border: 2px solid rgba(244, 196, 105, 0.85);
+    animation: adventurer-guide-halo 2.2s ease-out infinite;
+  }
+}
+
+@keyframes adventurer-guide-glow {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.95);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+}
+
+@keyframes adventurer-guide-halo {
+  0% {
+    opacity: 0.85;
+    transform: scale(1);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: scale(1.55);
+  }
 }
 
 .guide-trigger-svg {
@@ -230,6 +327,33 @@ onBeforeUnmount(() => {
   font-size: 0.73rem;
   color: var(--text-muted);
   line-height: 1.35;
+}
+
+.guide-popover-footer {
+  margin-top: 2px;
+  padding: 7px 6px 2px;
+  border-top: 1px solid rgba(214, 168, 86, 0.16);
+}
+
+.guide-dismiss-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.73rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+
+.guide-dismiss-label:hover {
+  color: var(--text-parchment);
+}
+
+.guide-dismiss-checkbox {
+  width: 14px;
+  height: 14px;
+  accent-color: var(--accent-gold);
+  cursor: pointer;
 }
 
 @media (max-width: 640px) {

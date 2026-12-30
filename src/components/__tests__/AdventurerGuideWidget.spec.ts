@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import App from '@/App.vue'
@@ -28,6 +28,10 @@ function createTestRouter() {
 }
 
 describe('AdventurerGuideWidget & App integration', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
   it('provides zero-jargon guide translations for all 11 supported locales', () => {
     for (const locale of SUPPORTED_LOCALES) {
       const msg = GUIDE_MESSAGES[locale]
@@ -36,9 +40,44 @@ describe('AdventurerGuideWidget & App integration', () => {
       expect(msg.menuTitle.length).toBeGreaterThan(0)
       expect(msg.tavernGuideTitle.length).toBeGreaterThan(0)
       expect(msg.handbookTitle.length).toBeGreaterThan(0)
-      const combined = `${msg.buttonLabel} ${msg.menuTitle} ${msg.tavernGuideTitle} ${msg.tavernGuideDesc} ${msg.handbookTitle} ${msg.handbookDesc}`
+      expect(msg.dismissReminder.length).toBeGreaterThan(0)
+      const combined = `${msg.buttonLabel} ${msg.menuTitle} ${msg.tavernGuideTitle} ${msg.tavernGuideDesc} ${msg.handbookTitle} ${msg.handbookDesc} ${msg.dismissReminder}`
       expect(combined).not.toMatch(/\b(NotebookLM|API|VitePress)\b|docs\.azurlane\.uk/i)
     }
+  })
+
+  it('glows by default, pauses while open, and persists dismiss state in localStorage', async () => {
+    const wrapper = mount(AdventurerGuideWidget)
+    const trigger = wrapper.get('[data-testid="adventurer-guide-trigger"]')
+
+    expect(trigger.classes()).toContain('is-highlighted')
+
+    // Opening pauses glow while reading; closing without checking restores it
+    await trigger.trigger('click')
+    expect(trigger.classes()).not.toContain('is-highlighted')
+    await trigger.trigger('click')
+    expect(trigger.classes()).toContain('is-highlighted')
+
+    // Checking dismiss checkbox persists and turns off highlight
+    await trigger.trigger('click')
+    const checkbox = wrapper.get('#adventurer-guide-dismiss-checkbox')
+    await checkbox.setValue(true)
+    expect(localStorage.getItem('taleweaving_adventurer_guide_dismissed')).toBe('1')
+
+    await trigger.trigger('click')
+    expect(trigger.classes()).not.toContain('is-highlighted')
+    wrapper.unmount()
+
+    // Remount preserves dismissed state; unchecking restores glow
+    const wrapper2 = mount(AdventurerGuideWidget)
+    const trigger2 = wrapper2.get('[data-testid="adventurer-guide-trigger"]')
+    expect(trigger2.classes()).not.toContain('is-highlighted')
+    await trigger2.trigger('click')
+    await wrapper2.get('#adventurer-guide-dismiss-checkbox').setValue(false)
+    expect(localStorage.getItem('taleweaving_adventurer_guide_dismissed')).toBeNull()
+    await trigger2.trigger('click')
+    expect(trigger2.classes()).toContain('is-highlighted')
+    wrapper2.unmount()
   })
 
   it('toggles popover menu and exposes both external links with safe attributes', async () => {
