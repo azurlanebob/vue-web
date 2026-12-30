@@ -150,7 +150,7 @@ function loadLocalCache(sub: string): PlayerCharacter[] | null {
 }
 
 export function useCharacters() {
-  const { user } = useAuth()
+  const { user, handleUnauthorized } = useAuth()
   const { storyMessages } = useLocale()
 
   const activeCharacter = computed<PlayerCharacter | null>(() => {
@@ -295,7 +295,8 @@ export function useCharacters() {
     try {
       const res = await fetch(`${chatHttpBase}/v1/worlds/${encodeURIComponent(worldId)}/travel-estimate`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        headers: authHeaders(),
+        credentials: 'include',
         body: JSON.stringify({
           room_id: opts.roomId ?? 'tavern-1',
           character_id: opts.characterId ?? '',
@@ -345,7 +346,12 @@ export function useCharacters() {
     try {
       const res = await fetch(`${apiBaseUrl}/v1/characters`, {
         headers: authHeaders(),
+        credentials: 'include',
       })
+      if (res.status === 401) {
+        handleUnauthorized?.()
+        return
+      }
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`)
       }
@@ -398,6 +404,7 @@ export function useCharacters() {
       const res = await fetch(`${apiBaseUrl}/v1/characters/preview`, {
         method: 'POST',
         headers: authHeaders(),
+        credentials: 'include',
         body: JSON.stringify(payload),
       })
       const json = (await res.json().catch(() => ({}))) as {
@@ -463,6 +470,7 @@ export function useCharacters() {
       const res = await fetch(`${apiBaseUrl}/v1/characters`, {
         method: 'POST',
         headers: authHeaders(),
+        credentials: 'include',
         body: JSON.stringify(bodyPayload),
       })
       if (!res.ok) {
@@ -540,6 +548,7 @@ export function useCharacters() {
       const res = await fetch(`${apiBaseUrl}/v1/characters/${encodeURIComponent(characterId)}/activate`, {
         method: 'POST',
         headers: authHeaders(),
+        credentials: 'include',
       })
       if (!res.ok) {
         throw new Error(`${storyMessages.value.sidebar.switchCharError} (${res.status})`)
@@ -568,6 +577,7 @@ export function useCharacters() {
     try {
       const res = await fetch(`${apiBaseUrl}/v1/characters/${encodeURIComponent(characterId)}/npc-knowledge`, {
         headers: authHeaders(),
+        credentials: 'include',
       })
       if (!res.ok) return
       const json = (await res.json()) as { data?: NpcCharacterKnowledge[] }
@@ -736,6 +746,7 @@ export function useCharacters() {
         {
           method: 'POST',
           headers: authHeaders(),
+          credentials: 'include',
           body: JSON.stringify({ section, value, action }),
         },
       )

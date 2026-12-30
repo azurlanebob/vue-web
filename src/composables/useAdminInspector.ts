@@ -123,6 +123,7 @@ export function useAdminInspector() {
       const qs = buildSliceQueryParams(true).toString()
       const resp = await fetch(`${apiBaseUrl}/v1/admin/inspector/npcs?${qs}`, {
         headers: buildHeaders(),
+        credentials: 'include',
         signal: controller.signal,
       })
       if (resp.status === 403 || resp.status === 401) {
@@ -168,6 +169,7 @@ export function useAdminInspector() {
       const qs = buildSliceQueryParams(false).toString()
       const resp = await fetch(`${apiBaseUrl}/v1/admin/inspector/npcs/${encodeURIComponent(npcId)}?${qs}`, {
         headers: buildHeaders(),
+        credentials: 'include',
         signal: controller.signal,
       })
       if (resp.status === 403 || resp.status === 401) {
@@ -219,6 +221,7 @@ export function useAdminInspector() {
       }
       const resp = await fetch(`${apiBaseUrl}/v1/admin/inspector/characters?${params.toString()}`, {
         headers: buildHeaders(),
+        credentials: 'include',
         signal: controller.signal,
       })
       if (resp.status === 403 || resp.status === 401) {
@@ -269,6 +272,7 @@ export function useAdminInspector() {
       }
       const resp = await fetch(`${apiBaseUrl}/v1/admin/inspector/characters/${encodeURIComponent(characterId)}?${params.toString()}`, {
         headers: buildHeaders(),
+        credentials: 'include',
         signal: controller.signal,
       })
       if (resp.status === 403 || resp.status === 401) {
@@ -316,6 +320,7 @@ export function useAdminInspector() {
       }
       const resp = await fetch(`${apiBaseUrl}/v1/admin/inspector/items/${encodeURIComponent(inventoryId)}?${params.toString()}`, {
         headers: buildHeaders(),
+        credentials: 'include',
         signal: controller.signal,
       })
       if (!resp.ok) {
