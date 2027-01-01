@@ -166,7 +166,7 @@ describe('11-locale dictionary and browser detection', () => {
       expect(imps.join(' ')).not.toMatch(/\d|allure|presence|threat|formula/i)
 
       const humanName = translateRaceInfo('人類', locale).name
-      for (const creatureRace of ['狗', '馬', '野獸']) {
+      for (const creatureRace of ['狗', '犬類', '馬', '野獸']) {
         const translated = translateNpcInfo('npc-dyn-creature', { name: '小白狗', race: creatureRace, bio: '' }, locale)
         expect(translated.race).toBeTruthy()
         expect(translated.race).not.toBe(humanName)
