@@ -821,12 +821,31 @@ export function translateCharacterName(raw: string | undefined | null, locale: S
   return k
 }
 
+const RACE_ALIASES: Record<string, string> = {
+  犬類: '狗',
+  犬: '狗',
+  dog: '狗',
+  canine: '狗',
+  馬匹: '馬',
+  horse: '馬',
+  beast: '野獸',
+  human: '人類',
+  elf: '精靈',
+  'half-elf': '半精靈',
+  'half elf': '半精靈',
+  dwarf: '矮人',
+  orc: '獸人',
+  dragonborn: '龍裔',
+  starborn: '星詠混血',
+}
+
 export function translateRaceInfo(
   race: string | undefined | null,
   locale: SupportedLocale,
   worldRaces?: Array<{ key: string; label: string; translations?: Record<string, string>; public_description?: string }>,
 ): { name: string; tagline: string; visibleTraits: string; loreHint: string } {
-  const k = (race || '人類').trim()
+  const raw = (race || '人類').trim()
+  const k = RACE_ALIASES[raw.toLowerCase()] ?? RACE_ALIASES[raw] ?? raw
   const entry = RACES_LOCALIZED[k]
   if (entry) {
     return {
