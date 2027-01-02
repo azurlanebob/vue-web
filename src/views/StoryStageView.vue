@@ -3,7 +3,12 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import CharacterCardModal from '@/components/CharacterCardModal.vue'
 import CharacterChatPane from '@/components/CharacterChatPane.vue'
+import NpcCreationModal from '@/components/NpcCreationModal.vue'
+import NpcDetailModal from '@/components/NpcDetailModal.vue'
 import ParchmentWorldMapModal from '@/components/ParchmentWorldMapModal.vue'
+import SceneCreationModal from '@/components/SceneCreationModal.vue'
+import SceneDetailModal from '@/components/SceneDetailModal.vue'
+import { getCreationMessages } from '@/i18n/creationMessages'
 import { useAuth } from '@/composables/useAuth'
 import { useCharacters } from '@/composables/useCharacters'
 import {
@@ -49,9 +54,15 @@ import {
   type ChatMessageItem,
   type CoLocatedTraveler,
   type CreationTimePeriod,
+  type ExistingLocationOption,
+  type ExistingNPCOption,
   type LLMStatusSnapshot,
+  type LocationDetailView,
   type NpcAvatar,
+  type NPCCreationAction,
+  type NpcDetailView,
   type NpcProfile,
+  type SceneCreationAction,
   type SceneSnapshot,
   type StarTime,
   type TravelEstimateResponse,
@@ -105,6 +116,7 @@ const {
   worldRaces,
   worldLocations,
   worldMapLocations,
+  worldMapRegions,
   loadingWorldMap,
   loadingCharacters,
   savingCharacter,
@@ -159,6 +171,160 @@ const customLocation = ref('')
 const customLocationDesc = ref('')
 const customTimeInput = ref('')
 const worldMapOpen = ref(false)
+const cm = computed(() => getCreationMessages(locale.value))
+const chatHttpBase = computed(() =>
+  wsBaseUrl.replace(/^wss:/, 'https:').replace(/^ws:/, 'http:').replace(/\/$/, ''),
+)
+const activeWorldId = computed(() => scene.value.world_id || activeCharacter.value?.world_id || 'world_medieval')
+const manualNpcModalOpen = ref(false)
+const manualSceneModalOpen = ref(false)
+const toolbarHelpOpen = ref<'npc' | 'scene' | null>(null)
+const inspectedNpcDetailId = ref<string | null>(null)
+const inspectedLocationDetailId = ref<string | null>(null)
+const promptNpcStepIdx = ref(0)
+const promptCollectedNpcActions = ref<NPCCreationAction[]>([])
+
+const activePromptConfirmation = computed(() => activeSession.value.pendingCreationConfirmation ?? null)
+const promptNpcDrafts = computed(() => activePromptConfirmation.value?.npc_drafts ?? [])
+const promptSceneDraft = computed(() => activePromptConfirmation.value?.scene_draft ?? null)
+const promptTotalSteps = computed(() => promptNpcDrafts.value.length + (promptSceneDraft.value ? 1 : 0))
+const promptActiveStepKind = computed<'npc' | 'scene' | null>(() => {
+  if (!activePromptConfirmation.value) return null
+  if (promptNpcStepIdx.value < promptNpcDrafts.value.length) return 'npc'
+  if (promptSceneDraft.value) return 'scene'
+  return null
+})
+const promptCurrentNpcDraft = computed(() => promptNpcDrafts.value[promptNpcStepIdx.value] ?? null)
+
+const manualExistingNpcOptions = computed<ExistingNPCOption[]>(() =>
+  (activeSession.value.npcs ?? []).map((n) => ({
+    id: n.id,
+    name: n.name,
+    display_name: n.name,
+    race: n.race,
+    appearance_summary: n.appearanceSummary || n.bio,
+    location: n.homeLocation,
+    scene_tier: n.sceneTier,
+  })),
+)
+
+const manualExistingLocationOptions = computed<ExistingLocationOption[]>(() =>
+  (worldMapLocations.value ?? []).map((l) => ({
+    id: l.id,
+    name: l.name,
+    display_name: l.display_name || l.name,
+    subtitle: l.subtitle || undefined,
+    map_icon: l.map_icon || '📍',
+    environment_type: l.building_state,
+    location_kind: l.location_kind,
+  })),
+)
+
+function openManualNpcModal(): void {
+  if (!hasActiveCharacter.value || isTurnBusy.value) return
+  toolbarHelpOpen.value = null
+  manualNpcModalOpen.value = true
+}
+
+function openManualSceneModal(): void {
+  if (!hasActiveCharacter.value || isTurnBusy.value) return
+  toolbarHelpOpen.value = null
+  manualSceneModalOpen.value = true
+}
+
+function openNpcDetail(npc: NpcProfile): void {
+  if (!npc?.id) return
+  inspectedNpcDetailId.value = npc.id
+}
+
+function openSceneDetail(): void {
+  if (!scene.value.location_id) return
+  inspectedLocationDetailId.value = scene.value.location_id
+}
+
+function handleManualNpcCreated(created: NpcProfile): void {
+  const s = activeSession.value
+  if (!s.npcs.some((n) => n.id === created.id)) {
+    s.npcs = [...s.npcs, created]
+  }
+}
+
+function handleManualSceneCreated(loc: WorldMapLocation): void {
+  void loadWorldMap(
+    activeWorldId.value,
+    sessionStarTimestamp(activeSession.value),
+    locale.value,
+  )
+  void loc
+}
+
+function handleNpcDetailUpdated(view: NpcDetailView): void {
+  const s = activeSession.value
+  s.npcs = s.npcs.map((n) =>
+    n.id === view.id
+      ? {
+          ...n,
+          appearanceSummary: view.appearance_summary,
+          bio: view.appearance_summary,
+          mobility: (view.mobility as NpcProfile['mobility']) || n.mobility,
+        }
+      : n,
+  )
+}
+
+function handleSceneDetailUpdated(view: LocationDetailView): void {
+  const s = activeSession.value
+  if (s.scene.location_id === view.location.id) {
+    s.scene = {
+      ...s.scene,
+      location: view.display_name || view.location.name,
+      location_subtitle: view.display_subtitle ?? view.location.subtitle ?? undefined,
+      map_icon: view.location.map_icon ?? s.scene.map_icon,
+      location_summary: view.summary ?? s.scene.location_summary,
+    }
+  }
+}
+
+function sendCreationResolution(npcActions: NPCCreationAction[], sceneAction: SceneCreationAction | null): void {
+  const conf = activePromptConfirmation.value
+  if (!conf || !socket || socket.readyState !== WebSocket.OPEN) return
+  const targetCharId = conf.character_id || activeCharacterId.value || DEFAULT_SESSION_KEY
+  const session = getOrCreateSession(targetCharId)
+  session.pendingCreationConfirmation = null
+  promptCollectedNpcActions.value = []
+  promptNpcStepIdx.value = 0
+  beginTurnBusyFor(targetCharId, 'thinking')
+  socket.send(
+    JSON.stringify({
+      type: 'creation.prompt.resolve',
+      character_id: activeCharacterId.value || undefined,
+      creation_resolution: {
+        pending_id: conf.pending_id,
+        character_id: activeCharacterId.value || conf.character_id || undefined,
+        npc_actions: npcActions,
+        scene_action: sceneAction,
+      },
+    }),
+  )
+}
+
+function submitPromptNpcAction(act: NPCCreationAction): void {
+  const nextCollected = [...promptCollectedNpcActions.value, act]
+  promptCollectedNpcActions.value = nextCollected
+  if (promptNpcStepIdx.value + 1 < promptNpcDrafts.value.length) {
+    promptNpcStepIdx.value += 1
+    return
+  }
+  if (promptSceneDraft.value) {
+    promptNpcStepIdx.value = promptNpcDrafts.value.length
+    return
+  }
+  sendCreationResolution(nextCollected, null)
+}
+
+function submitPromptSceneAction(sAct: SceneCreationAction): void {
+  sendCreationResolution(promptCollectedNpcActions.value, sAct)
+}
 const pendingMoveConfirm = ref<{
   locationName: string
   locationId?: string
@@ -1481,6 +1647,27 @@ function handleGlobalKeydown(e: KeyboardEvent): void {
       focusComposerInput()
       return
     }
+    if (toolbarHelpOpen.value) {
+      e.preventDefault()
+      toolbarHelpOpen.value = null
+      return
+    }
+    if (inspectedNpcDetailId.value) {
+      e.preventDefault()
+      inspectedNpcDetailId.value = null
+      return
+    }
+    if (inspectedLocationDetailId.value) {
+      e.preventDefault()
+      inspectedLocationDetailId.value = null
+      return
+    }
+    if (manualNpcModalOpen.value || manualSceneModalOpen.value) {
+      e.preventDefault()
+      manualNpcModalOpen.value = false
+      manualSceneModalOpen.value = false
+      return
+    }
     if (sceneDrawerOpen.value || writingGuideOpen.value) {
       e.preventDefault()
       sceneDrawerOpen.value = false
@@ -1505,6 +1692,16 @@ function handleGlobalKeydown(e: KeyboardEvent): void {
     if (e.code === 'KeyK' || e.key.toLowerCase() === 'k') {
       e.preventDefault()
       toggleCharacterSearchDrawer()
+      return
+    }
+    if (e.code === 'KeyN') {
+      e.preventDefault()
+      openManualNpcModal()
+      return
+    }
+    if (e.code === 'KeyL') {
+      e.preventDefault()
+      openManualSceneModal()
       return
     }
   }
@@ -2014,6 +2211,16 @@ function handleWsEvent(evt: WSEventPayload): void {
         if (targetCharId === activeSessionKey.value) {
           scrollToBottom(targetCharId)
         }
+      }
+      break
+
+    case 'creation.prompt_required':
+      if (evt.creation_confirmation) {
+        const session = getOrCreateSession(targetCharId)
+        session.pendingCreationConfirmation = evt.creation_confirmation
+        promptNpcStepIdx.value = 0
+        promptCollectedNpcActions.value = []
+        clearTurnBusyFor(targetCharId)
       }
       break
 
@@ -3666,7 +3873,15 @@ onBeforeUnmount(() => {
             <div class="skeleton-line is-medium"></div>
             <p class="scene-loading-hint">{{ m.sidebar.locatingChapterHint }}</p>
           </div>
-          <div v-else-if="hasActiveCharacter && activeSession.sceneLoaded" class="chapter-card">
+          <div
+            v-else-if="hasActiveCharacter && activeSession.sceneLoaded"
+            class="chapter-card"
+            :class="{ 'is-clickable': Boolean(scene.location_id) }"
+            :role="scene.location_id ? 'button' : undefined"
+            :tabindex="scene.location_id ? 0 : undefined"
+            @click="openSceneDetail"
+            @keydown.enter.prevent="openSceneDetail"
+          >
             <div v-if="usableSceneVisualUrl" class="chapter-visual-frame">
               <img
                 :src="usableSceneVisualUrl"
@@ -3706,7 +3921,7 @@ onBeforeUnmount(() => {
                   type="button"
                   class="btn-mini-compass"
                   :disabled="!hasActiveCharacter || !activeSession.sceneLoaded"
-                  @click="openWorldMapModal"
+                  @click.stop="openWorldMapModal"
                 >
                   🗺️ {{ worldMapMsg.openAtlasBtn }}
                 </button>
@@ -3777,8 +3992,12 @@ onBeforeUnmount(() => {
               <article
                 v-for="npc in focusNpcs"
                 :key="npc.id"
-                class="npc-card"
+                class="npc-card is-clickable"
                 :class="{ speaking: activeSpeakerId === npc.id, passive: npc.isEngaged === false }"
+                role="button"
+                tabindex="0"
+                @click="openNpcDetail(npc)"
+                @keydown.enter.prevent="openNpcDetail(npc)"
               >
                 <div class="npc-main-row">
                   <button
@@ -3786,7 +4005,7 @@ onBeforeUnmount(() => {
                     type="button"
                     class="npc-avatar-btn"
                     :title="m.sidebar.expandPortraitHint"
-                    @click="openNpcPortraitLightbox(npc)"
+                    @click.stop="openNpcPortraitLightbox(npc)"
                   >
                     <img
                       :src="getNpcSidebarAvatar(npc)!"
@@ -3863,6 +4082,14 @@ onBeforeUnmount(() => {
                         <div class="npc-title-row">
                           <strong>{{ localizedNpc(npc).name }}</strong>
                           <span class="npc-role-pill is-nearby">{{ m.sidebar.nearbyPullToFocusHint }}</span>
+                          <button
+                            type="button"
+                            class="npc-info-icon-btn"
+                            :aria-label="cm.npcDetailTitle"
+                            @click.stop="openNpcDetail(npc)"
+                          >
+                            ⓘ
+                          </button>
                         </div>
                         <span class="npc-tags">{{ localizedNpc(npc).race }}</span>
                         <p v-if="localizedNpc(npc).bio" class="npc-bio">{{ localizedNpc(npc).bio }}</p>
@@ -3880,7 +4107,11 @@ onBeforeUnmount(() => {
                 <article
                   v-for="npc in departedNpcs"
                   :key="npc.id"
-                  class="npc-card is-departed"
+                  class="npc-card is-departed is-clickable"
+                  role="button"
+                  tabindex="0"
+                  @click="openNpcDetail(npc)"
+                  @keydown.enter.prevent="openNpcDetail(npc)"
                 >
                   <div class="npc-main-row">
                     <button
@@ -3888,7 +4119,7 @@ onBeforeUnmount(() => {
                       type="button"
                       class="npc-avatar-btn"
                       :title="m.sidebar.expandPortraitHint"
-                      @click="openNpcPortraitLightbox(npc)"
+                      @click.stop="openNpcPortraitLightbox(npc)"
                     >
                       <img
                         :src="getNpcSidebarAvatar(npc)!"
@@ -4484,6 +4715,44 @@ onBeforeUnmount(() => {
               </button>
             </div>
             <div class="composer-toolbar-actions">
+              <div class="creation-btn-pair">
+                <button
+                  type="button"
+                  class="composer-tool-btn btn-create-npc"
+                  :disabled="!hasActiveCharacter || isTurnBusy"
+                  @click="openManualNpcModal"
+                >
+                  {{ cm.toolbarNewNpcBtn }}
+                </button>
+                <button
+                  type="button"
+                  class="composer-tool-btn btn-create-help"
+                  :aria-label="cm.toolbarHelpAriaNpc"
+                  :aria-expanded="toolbarHelpOpen === 'npc'"
+                  @click="toolbarHelpOpen = toolbarHelpOpen === 'npc' ? null : 'npc'"
+                >
+                  ?
+                </button>
+              </div>
+              <div class="creation-btn-pair">
+                <button
+                  type="button"
+                  class="composer-tool-btn btn-create-scene"
+                  :disabled="!hasActiveCharacter || isTurnBusy"
+                  @click="openManualSceneModal"
+                >
+                  {{ cm.toolbarNewSceneBtn }}
+                </button>
+                <button
+                  type="button"
+                  class="composer-tool-btn btn-create-help"
+                  :aria-label="cm.toolbarHelpAriaScene"
+                  :aria-expanded="toolbarHelpOpen === 'scene'"
+                  @click="toolbarHelpOpen = toolbarHelpOpen === 'scene' ? null : 'scene'"
+                >
+                  ?
+                </button>
+              </div>
               <button
                 type="button"
                 class="composer-tool-btn btn-scene-drawer"
@@ -4522,6 +4791,16 @@ onBeforeUnmount(() => {
                 ?
               </button>
             </div>
+          </div>
+
+          <!-- Creation Button Help Popover -->
+          <div v-if="toolbarHelpOpen" class="composer-help-popover" role="region">
+            <div class="help-popover-head">
+              <strong>{{ toolbarHelpOpen === 'npc' ? cm.toolbarHelpNpcTitle : cm.toolbarHelpSceneTitle }}</strong>
+              <button type="button" class="help-popover-close" :aria-label="cm.closeBtn" @click="toolbarHelpOpen = null">✕</button>
+            </div>
+            <p>{{ toolbarHelpOpen === 'npc' ? cm.toolbarHelpNpcBody : cm.toolbarHelpSceneBody }}</p>
+            <p class="help-popover-kb">{{ cm.keyboardHint }}</p>
           </div>
 
           <!-- Live Paragraph Attribution Strip -->
@@ -4659,6 +4938,7 @@ onBeforeUnmount(() => {
       :open="worldMapOpen"
       :locale="locale"
       :locations="worldMapLocations"
+      :regions="worldMapRegions"
       :loading="loadingWorldMap"
       :current-location-id="scene.location_id"
       :current-location-name="scene.location"
@@ -4669,6 +4949,76 @@ onBeforeUnmount(() => {
       @close="worldMapOpen = false"
       @confirm-move="confirmMapMove"
       @confirm-custom-move="confirmCustomMapMove"
+    />
+
+    <NpcCreationModal
+      :open="manualNpcModalOpen || promptActiveStepKind === 'npc'"
+      :mode="promptActiveStepKind === 'npc' ? 'prompt' : 'manual'"
+      :draft="promptActiveStepKind === 'npc' ? promptCurrentNpcDraft : null"
+      :step-index="promptActiveStepKind === 'npc' ? promptNpcStepIdx + 1 : 1"
+      :total-steps="promptActiveStepKind === 'npc' ? promptTotalSteps : 1"
+      :next-scene-name="promptSceneDraft?.location_name || ''"
+      :world-races="worldRaces"
+      :existing-npcs="manualExistingNpcOptions"
+      :world-id="activeWorldId"
+      :room-id="currentRoomId"
+      :character-id="activeCharacterId"
+      :star-timestamp="sessionStarTimestamp(activeSession)"
+      :locale="locale"
+      :api-base-url="chatHttpBase"
+      :token="user?.idToken || null"
+      :busy="isTurnBusy"
+      @close="manualNpcModalOpen = false"
+      @created="handleManualNpcCreated"
+      @submit-prompt="submitPromptNpcAction"
+    />
+
+    <SceneCreationModal
+      :open="manualSceneModalOpen || promptActiveStepKind === 'scene'"
+      :mode="promptActiveStepKind === 'scene' ? 'prompt' : 'manual'"
+      :draft="promptActiveStepKind === 'scene' ? promptSceneDraft : null"
+      :step-index="promptActiveStepKind === 'scene' ? promptTotalSteps : 1"
+      :total-steps="promptActiveStepKind === 'scene' ? promptTotalSteps : 1"
+      :existing-locations="manualExistingLocationOptions"
+      :world-id="activeWorldId"
+      :room-id="currentRoomId"
+      :character-id="activeCharacterId"
+      :star-timestamp="sessionStarTimestamp(activeSession)"
+      :locale="locale"
+      :api-base-url="chatHttpBase"
+      :token="user?.idToken || null"
+      :busy="isTurnBusy"
+      @close="manualSceneModalOpen = false"
+      @created="handleManualSceneCreated"
+      @submit-prompt="submitPromptSceneAction"
+    />
+
+    <NpcDetailModal
+      :open="Boolean(inspectedNpcDetailId)"
+      :npc-id="inspectedNpcDetailId || ''"
+      :world-id="activeWorldId"
+      :room-id="currentRoomId"
+      :character-id="activeCharacterId"
+      :star-timestamp="sessionStarTimestamp(activeSession)"
+      :locale="locale"
+      :api-base-url="chatHttpBase"
+      :token="user?.idToken || null"
+      @close="inspectedNpcDetailId = null"
+      @updated="handleNpcDetailUpdated"
+    />
+
+    <SceneDetailModal
+      :open="Boolean(inspectedLocationDetailId)"
+      :location-id="inspectedLocationDetailId || ''"
+      :world-id="activeWorldId"
+      :room-id="currentRoomId"
+      :character-id="activeCharacterId"
+      :star-timestamp="sessionStarTimestamp(activeSession)"
+      :locale="locale"
+      :api-base-url="chatHttpBase"
+      :token="user?.idToken || null"
+      @close="inspectedLocationDetailId = null"
+      @updated="handleSceneDetailUpdated"
     />
 
     <!-- Full-Body NPC Portrait Lightbox (Click avatar to expand full vertical portrait) -->
@@ -7331,6 +7681,85 @@ onBeforeUnmount(() => {
   background: rgba(214, 168, 86, 0.24);
   color: #fff6d6;
   box-shadow: 0 0 10px rgba(244, 196, 105, 0.45), 0 0 20px rgba(244, 196, 105, 0.22);
+}
+
+.creation-btn-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+
+.btn-create-npc,
+.btn-create-scene {
+  border-color: rgba(214, 168, 86, 0.42);
+  background: rgba(214, 168, 86, 0.12);
+  color: #f3e4c3;
+  font-weight: 500;
+}
+
+.btn-create-npc:hover:not(:disabled),
+.btn-create-scene:hover:not(:disabled) {
+  border-color: rgba(244, 196, 105, 0.72);
+  background: rgba(214, 168, 86, 0.22);
+}
+
+.btn-create-help {
+  min-width: 1.45rem;
+  min-height: 1.45rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.7rem;
+}
+
+.composer-help-popover {
+  margin: 0.35rem 1rem 0.2rem;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.6rem;
+  border: 1px solid rgba(214, 168, 86, 0.36);
+  background: rgba(28, 22, 34, 0.96);
+  color: #e9dec7;
+  font-size: 0.82rem;
+}
+
+.help-popover-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 0.3rem;
+}
+
+.help-popover-close {
+  background: transparent;
+  border: none;
+  color: #cbbba0;
+  cursor: pointer;
+}
+
+.composer-help-popover p {
+  margin: 0 0 0.25rem;
+}
+
+.help-popover-kb {
+  color: #b7a68d;
+  font-size: 0.75rem;
+}
+
+.is-clickable {
+  cursor: pointer;
+}
+
+.is-clickable:hover {
+  border-color: rgba(244, 196, 105, 0.45);
+}
+
+.npc-info-icon-btn {
+  background: transparent;
+  border: none;
+  color: #cbbba0;
+  cursor: pointer;
+  padding: 0 0.25rem;
+  font-size: 0.82rem;
 }
 
 @media (prefers-reduced-motion: no-preference) {
