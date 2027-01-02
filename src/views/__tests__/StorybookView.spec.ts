@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type VueWrapper } from '@vue/test-utils'
 import { reactive } from 'vue'
 import StorybookView from '@/views/StorybookView.vue'
 
 const pushMock = vi.fn()
 const mockRoute = reactive<{ params: Record<string, string> }>({ params: {} })
+let activeWrapper: VueWrapper | null = null
 
 vi.mock('vue-router', () => ({
   useRoute: () => mockRoute,
@@ -33,6 +34,8 @@ describe('StorybookView memoirs library, novel formatting, dual reading modes & 
   })
 
   afterEach(() => {
+    activeWrapper?.unmount()
+    activeWrapper = null
     vi.restoreAllMocks()
   })
 
@@ -246,6 +249,7 @@ describe('StorybookView memoirs library, novel formatting, dual reading modes & 
 
     // 1. Mount Library Directory as Guest
     const wrapper = mount(StorybookView)
+    activeWrapper = wrapper
     await flushPromises()
 
     expect(wrapper.find('.sb-main-title').text()).toBe('冒險回憶錄')
@@ -255,7 +259,7 @@ describe('StorybookView memoirs library, novel formatting, dual reading modes & 
     expect(wrapper.text()).toContain('老闆娘・艾琳')
     expect(wrapper.text()).toContain('登入並扮演角色寫故事')
 
-    // 2. Navigate to NPC reader
+    // 2. Navigate to NPC reader & verify date-only formatting (no HH:MM)
     mockRoute.params = { entityType: 'npc', entityId: 'npc-innkeeper' }
     await flushPromises()
 
@@ -263,6 +267,9 @@ describe('StorybookView memoirs library, novel formatting, dual reading modes & 
     expect(wrapper.find('.sb-parchment-scroll').exists()).toBe(true)
     expect(wrapper.text()).toContain('往昔手記')
     expect(wrapper.text()).toContain('港邊酒館的雨夜')
+    expect(wrapper.text()).toContain('星歷 1100 年 1 月 1 日')
+    expect(wrapper.text()).not.toContain('18:30')
+    expect(wrapper.text()).not.toContain('18:40')
     expect(wrapper.text()).toContain('「外頭風雨大，先喝碗熱湯暖暖身子吧。」')
     expect(wrapper.text()).toContain('亞瑟・晨星')
     expect(wrapper.text()).not.toContain('internal_thought')
@@ -275,11 +282,27 @@ describe('StorybookView memoirs library, novel formatting, dual reading modes & 
     await origBtn.trigger('click')
     expect(wrapper.text()).toContain('The harbor bell tolled as sudden rain swept the cobblestones.')
 
-    // 4. Switch to Realistic Bound Book page-turn mode
+    // 4. Switch to Realistic Bound Book page-turn mode (Page 1 = Front-Matter TOC, Page 2+ = Chapters, NO total page count)
     const bookBtn = wrapper.findAll('.sb-mode-btn')[1]
     await bookBtn!.trigger('click')
     expect(wrapper.find('.sb-book-spread').exists()).toBe(true)
-    expect(wrapper.find('.sb-page-indicator').text()).toContain('第 1 頁 / 共 1 頁')
+    expect(wrapper.find('.sb-folio-toc-page').exists()).toBe(true)
+    expect(wrapper.find('.sb-corner-page-left').text()).toBe('第 1 頁')
+    expect(wrapper.find('.sb-corner-page-right').text()).toBe('第 2 頁')
+    expect(wrapper.find('.sb-page-indicator').text()).toBe('第 1–2 頁')
+    expect(wrapper.find('.sb-page-indicator').text()).not.toContain('共')
+
+    // Click right page-turn curl to advance to page 3
+    const rightCurl = wrapper.find('.sb-page-curl-right')
+    expect(rightCurl.exists()).toBe(true)
+    await rightCurl.trigger('click')
+    expect(wrapper.find('.sb-corner-page-left').text()).toBe('第 3 頁')
+
+    // Click left page-turn curl to return to page 1
+    const leftCurl = wrapper.find('.sb-page-curl-left')
+    expect(leftCurl.exists()).toBe(true)
+    await leftCurl.trigger('click')
+    expect(wrapper.find('.sb-corner-page-left').text()).toBe('第 1 頁')
   })
 
   it('shows chapter rename controls ONLY to authenticated character owner and persists via PATCH', async () => {
@@ -381,6 +404,7 @@ describe('StorybookView memoirs library, novel formatting, dual reading modes & 
     const { default: FreshStorybookView } = await import('@/views/StorybookView.vue')
 
     const wrapper = mount(FreshStorybookView)
+    activeWrapper = wrapper
     await flushPromises()
 
     const renameTrigger = wrapper.find('.sb-rename-trigger')
@@ -401,5 +425,230 @@ describe('StorybookView memoirs library, novel formatting, dual reading modes & 
     expect(storyBtn.text()).toBe('繼續寫故事')
     await storyBtn.trigger('click')
     expect(pushMock).toHaveBeenCalledWith({ name: 'story' })
+  })
+
+  it('supports guest favorites, manual bookmarks, 4-tier sorting, direct TOC jump with auto-load, and post-login LWW sync', async () => {
+    const syncPayloads: Array<Record<string, unknown>> = []
+    let fetchCount = 0
+
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      if (url.includes('/v1/storybooks/sync') && init?.method === 'POST') {
+        syncPayloads.push(JSON.parse(String(init.body ?? '{}')) as Record<string, unknown>)
+        return new Response(
+          JSON.stringify({
+            data: {
+              reading_states: [],
+              bookmarks: [],
+            },
+          }),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/v1/storybooks?')) {
+        return new Response(
+          JSON.stringify({
+            data: [
+              {
+                entity_type: 'character',
+                entity_id: 'char-plain',
+                world_id: 'world_medieval',
+                name: '普通旅人',
+                race: '人類',
+                appearance_summary: '一般長相',
+                chapter_count: 1,
+                entry_count: 2,
+              },
+              {
+                entity_type: 'npc',
+                entity_id: 'npc-bm',
+                world_id: 'world_medieval',
+                name: '酒館艾琳',
+                race: '人類',
+                appearance_summary: '老闆娘',
+                chapter_count: 1,
+                entry_count: 3,
+              },
+              {
+                entity_type: 'npc',
+                entity_id: 'npc-fav',
+                world_id: 'world_medieval',
+                name: '劍士雷恩',
+                race: '半精靈',
+                appearance_summary: '藍色旅袍',
+                chapter_count: 2,
+                entry_count: 6,
+              },
+            ],
+            meta: { world_id: 'world_medieval', locale: 'zh-TW', total: 3 },
+          }),
+          { status: 200 },
+        )
+      }
+      if (url.includes('/v1/storybooks/npc/npc-fav')) {
+        fetchCount += 1
+        if (url.includes('after_star_ts=')) {
+          return new Response(
+            JSON.stringify({
+              data: {
+                profile: { entity_type: 'npc', entity_id: 'npc-fav', world_id: 'world_medieval', name: '劍士雷恩', race: '半精靈', appearance_summary: '藍色旅袍' },
+                chapters: [
+                  { id: 'ch-1', world_id: 'world_medieval', title: '第一章', is_custom_title: false, is_virtual_past_notes: false, can_rename: false, start_star_timestamp: 570241110, end_star_timestamp: 570241110, entry_count: 1 },
+                  { id: 'ch-2', world_id: 'world_medieval', title: '第二章', is_custom_title: false, is_virtual_past_notes: false, can_rename: false, start_star_timestamp: 570241200, end_star_timestamp: 570241200, entry_count: 1 },
+                ],
+                entries: [
+                  {
+                    id: 'm-ch2',
+                    chapter_id: 'ch-2',
+                    entry_type: 'narration',
+                    participant_role: 'present',
+                    sender_type: 'narrator',
+                    sender_id: 'narrator',
+                    content: '森林深處傳來號角聲。',
+                    source_locale: 'zh-TW',
+                    locale: 'zh-TW',
+                    is_translated: false,
+                    translation_pending: false,
+                    star_timestamp: 570241200,
+                    created_at: '2027-01-02T00:00:00Z',
+                  },
+                ],
+                milestones: [],
+              },
+              meta: { world_id: 'world_medieval', entity_type: 'npc', entity_id: 'npc-fav', locale: 'zh-TW', has_more: false, next_cursor: null },
+            }),
+            { status: 200 },
+          )
+        }
+        return new Response(
+          JSON.stringify({
+            data: {
+              profile: { entity_type: 'npc', entity_id: 'npc-fav', world_id: 'world_medieval', name: '劍士雷恩', race: '半精靈', appearance_summary: '藍色旅袍' },
+              chapters: [
+                { id: 'ch-1', world_id: 'world_medieval', title: '第一章', is_custom_title: false, is_virtual_past_notes: false, can_rename: false, start_star_timestamp: 570241110, end_star_timestamp: 570241110, entry_count: 1 },
+                { id: 'ch-2', world_id: 'world_medieval', title: '第二章', is_custom_title: false, is_virtual_past_notes: false, can_rename: false, start_star_timestamp: 570241200, end_star_timestamp: 570241200, entry_count: 1 },
+              ],
+              entries: [
+                {
+                  id: 'm-ch1',
+                  chapter_id: 'ch-1',
+                  entry_type: 'narration',
+                  participant_role: 'present',
+                  sender_type: 'narrator',
+                  sender_id: 'narrator',
+                  content: '港邊夜雨漸歇。',
+                  source_locale: 'zh-TW',
+                  locale: 'zh-TW',
+                  is_translated: false,
+                  translation_pending: false,
+                  star_timestamp: 570241110,
+                  created_at: '2027-01-02T00:00:00Z',
+                },
+              ],
+              milestones: [],
+            },
+            meta: {
+              world_id: 'world_medieval',
+              entity_type: 'npc',
+              entity_id: 'npc-fav',
+              locale: 'zh-TW',
+              has_more: true,
+              next_cursor: { after_star_ts: 570241110, after_id: 'm-ch1' },
+            },
+          }),
+          { status: 200 },
+        )
+      }
+      return new Response('{}', { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    // Pre-populate guest localStorage shelf with reading progress on char-plain & manual bookmark on npc-bm
+    localStorage.setItem(
+      'taleweaving_storybook_shelf_v1',
+      JSON.stringify({
+        states: {
+          'world_medieval:character:char-plain': {
+            entity_type: 'character',
+            entity_id: 'char-plain',
+            world_id: 'world_medieval',
+            last_read_message_id: 'm-prog-1',
+            progress_updated_at: 1000,
+          },
+        },
+        bookmarks: {
+          'world_medieval:npc:npc-bm:m-bm-1': {
+            id: 'local:npc:npc-bm:m-bm-1',
+            entity_type: 'npc',
+            entity_id: 'npc-bm',
+            world_id: 'world_medieval',
+            message_id: 'm-bm-1',
+            star_timestamp: 570241110,
+            note: '重要線索',
+            is_deleted: false,
+            updated_at: 2000,
+          },
+        },
+      }),
+    )
+
+    vi.resetModules()
+    const { default: FreshStorybookView } = await import('@/views/StorybookView.vue')
+    const wrapper = mount(FreshStorybookView)
+    activeWrapper = wrapper
+    await flushPromises()
+
+    // Toggle favorite on 劍士雷恩 (npc-fav) -> should jump to Tier 1!
+    const cardsBefore = wrapper.findAll('.sb-book-card')
+    expect(cardsBefore[0]!.text()).toContain('酒館艾琳') // Tier 2 (manual bookmark)
+    expect(cardsBefore[1]!.text()).toContain('普通旅人') // Tier 3 (auto progress)
+    expect(cardsBefore[2]!.text()).toContain('劍士雷恩') // Tier 4 (other)
+
+    const reynCardFavBtn = cardsBefore[2]!.find('.sb-card-fav-btn')
+    await reynCardFavBtn.trigger('click')
+    await flushPromises()
+
+    const cardsAfter = wrapper.findAll('.sb-book-card')
+    expect(cardsAfter[0]!.text()).toContain('劍士雷恩') // Tier 1 (favorite)
+    expect(cardsAfter[1]!.text()).toContain('酒館艾琳') // Tier 2 (manual bookmark)
+    expect(cardsAfter[2]!.text()).toContain('普通旅人') // Tier 3 (auto progress)
+
+    // Filter to ★ 珍藏書冊 tab -> shows only 劍士雷恩
+    const favTab = wrapper.findAll('.sb-tab')[1]!
+    await favTab.trigger('click')
+    expect(wrapper.findAll('.sb-book-card')).toHaveLength(1)
+    expect(wrapper.find('.sb-book-card').text()).toContain('劍士雷恩')
+
+    // Open npc-fav, switch to book mode, and click Chapter 2 in front-matter TOC -> auto-loads cursor batch & jumps!
+    mockRoute.params = { entityType: 'npc', entityId: 'npc-fav' }
+    await flushPromises()
+    await wrapper.findAll('.sb-mode-btn')[1]!.trigger('click')
+    await flushPromises()
+
+    const tocBtns = wrapper.findAll('.sb-folio-toc-btn')
+    expect(tocBtns.length).toBeGreaterThanOrEqual(2)
+    await tocBtns[1]!.trigger('click')
+    await flushPromises()
+
+    expect(fetchCount).toBeGreaterThanOrEqual(2)
+    expect(wrapper.text()).toContain('森林深處傳來號角聲。')
+
+    // Add manual bookmark on the active page
+    await wrapper.find('.sb-bm-action-btn').trigger('click')
+    await wrapper.find('.sb-bm-note-input').setValue('號角響起')
+    await wrapper.find('.sb-bm-popover .sb-btn-save').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.sb-bm-drawer-btn').text()).toContain('(1)')
+
+    // When authenticated, syncGuestShelfIfNeeded pushes guest shelf to /v1/storybooks/sync and clears localStorage
+    const jwt = createFakeJwt('sync-user-1', 'Reader')
+    const { useAuth } = await import('@/composables/useAuth')
+    useAuth().loginWithGoogleCredential(jwt)
+    mockRoute.params = {}
+    await flushPromises()
+
+    expect(syncPayloads).toHaveLength(1)
+    expect(localStorage.getItem('taleweaving_storybook_shelf_v1')).toBeNull()
   })
 })

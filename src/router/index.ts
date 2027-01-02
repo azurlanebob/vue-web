@@ -91,7 +91,7 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const { isAuthenticated, bootstrapSession } = useAuth()
 
-  if (to.meta.requiresAuth && !isAuthenticated.value && import.meta.env.MODE !== 'test') {
+  if ((to.meta.requiresAuth || to.meta.publicObserver) && !isAuthenticated.value && import.meta.env.MODE !== 'test') {
     await bootstrapSession()
   }
 
