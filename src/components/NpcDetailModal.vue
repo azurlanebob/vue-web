@@ -15,10 +15,12 @@ const props = withDefaults(
     locale: SupportedLocale | string
     apiBaseUrl: string
     token?: string | null
+    liveAvatarUrl?: string | null
   }>(),
   {
     starTimestamp: 0,
     token: null,
+    liveAvatarUrl: null,
   },
 )
 
@@ -37,6 +39,7 @@ const editing = ref(false)
 const errorMessage = ref('')
 const successMessage = ref('')
 const detail = ref<NpcDetailView | null>(null)
+const displayAvatarUrl = computed(() => props.liveAvatarUrl || detail.value?.avatar_url || '')
 
 const editAppearance = ref('')
 const editDemeanor = ref('')
@@ -180,8 +183,8 @@ async function saveEdits(): Promise<void> {
 
       <template v-else-if="detail">
         <div class="detail-body">
-          <div v-if="detail.avatar_url" class="portrait-box">
-            <img :src="detail.avatar_url" :alt="detail.display_name" class="portrait-img" />
+          <div v-if="displayAvatarUrl" class="portrait-box">
+            <img :src="displayAvatarUrl" :alt="detail.display_name" class="portrait-img" />
           </div>
 
           <div class="detail-info">
