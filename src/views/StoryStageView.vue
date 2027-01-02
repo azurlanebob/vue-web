@@ -180,12 +180,12 @@ const manualNpcModalOpen = ref(false)
 const manualSceneModalOpen = ref(false)
 const toolbarHelpOpen = ref<'npc' | 'scene' | null>(null)
 const inspectedNpcDetailId = ref<string | null>(null)
-const inspectedNpcLiveAvatarUrl = computed(() => {
+const inspectedNpcSeed = computed(() => {
   const id = inspectedNpcDetailId.value
   if (!id) return null
-  const found = activeSession.value.npcs.find((n) => n.id === id)
-  return found?.avatar || null
+  return activeSession.value.npcs.find((n) => n.id === id) ?? null
 })
+const inspectedNpcLiveAvatarUrl = computed(() => inspectedNpcSeed.value?.avatar || null)
 const inspectedLocationDetailId = ref<string | null>(null)
 const promptNpcStepIdx = ref(0)
 const promptCollectedNpcActions = ref<NPCCreationAction[]>([])
@@ -272,6 +272,7 @@ function handleNpcDetailUpdated(view: NpcDetailView): void {
           ...n,
           appearanceSummary: view.appearance_summary,
           bio: view.appearance_summary,
+          appearanceTranslations: view.appearance_summary ? { [locale.value]: view.appearance_summary } : n.appearanceTranslations,
           mobility: (view.mobility as NpcProfile['mobility']) || n.mobility,
         }
       : n,
@@ -5011,6 +5012,8 @@ onBeforeUnmount(() => {
       :room-id="currentRoomId"
       :character-id="activeCharacterId"
       :star-timestamp="sessionStarTimestamp(activeSession)"
+      :world-races="worldRaces"
+      :initial-npc="inspectedNpcSeed"
       :locale="locale"
       :api-base-url="chatHttpBase"
       :token="user?.idToken || null"
@@ -5026,6 +5029,7 @@ onBeforeUnmount(() => {
       :room-id="currentRoomId"
       :character-id="activeCharacterId"
       :star-timestamp="sessionStarTimestamp(activeSession)"
+      :initial-scene="scene"
       :locale="locale"
       :api-base-url="chatHttpBase"
       :token="user?.idToken || null"

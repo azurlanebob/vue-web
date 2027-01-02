@@ -1,8 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { getCreationMessages } from '@/i18n/creationMessages'
+import {
+  normalizeSupportedLocale,
+  translateLocationDisplay,
+  translateSceneCondition,
+  translateSceneObjectName,
+} from '@/i18n/gameTerms'
 import type { SupportedLocale } from '@/i18n/locales'
-import type { LocationDetailView } from '@/types/rpg'
+import type { LocationDetailView, SceneSnapshot } from '@/types/rpg'
 
 const props = withDefaults(
   defineProps<{
@@ -12,12 +18,14 @@ const props = withDefaults(
     roomId: string
     characterId: string
     starTimestamp?: number
+    initialScene?: SceneSnapshot | null
     locale: SupportedLocale | string
     apiBaseUrl: string
     token?: string | null
   }>(),
   {
     starTimestamp: 0,
+    initialScene: null,
     token: null,
   },
 )
@@ -27,7 +35,8 @@ const emit = defineEmits<{
   (e: 'updated', view: LocationDetailView): void
 }>()
 
-const m = computed(() => getCreationMessages(props.locale))
+const resolvedLocale = computed(() => normalizeSupportedLocale(props.locale))
+const m = computed(() => getCreationMessages(resolvedLocale.value))
 const dialogRef = ref<HTMLDialogElement | null>(null)
 const closeBtnRef = ref<HTMLButtonElement | null>(null)
 
@@ -44,9 +53,60 @@ const editDescription = ref('')
 const editEnvType = ref('outdoor_mild')
 const editSecurity = ref('normal')
 const editTraffic = ref('medium')
+let activeFetchCtrl: AbortController | null = null
+
+function seedFromInitialScene(): void {
+  const seed = props.initialScene
+  if (!seed || seed.location_id !== props.locationId) {
+    detail.value = null
+    return
+  }
+  detail.value = {
+    location: {
+      id: props.locationId,
+      world_id: props.worldId,
+      name: seed.location,
+      display_name: seed.location,
+      subtitle: seed.location_subtitle,
+      translations: seed.location_translations,
+      subtitle_translations: seed.location_subtitle_translations,
+      map_icon: seed.map_icon,
+      center_x: seed.pos_x ?? 0,
+      center_y: seed.pos_y ?? 0,
+      center_z: seed.pos_z ?? 0,
+      min_x: 0,
+      max_x: 0,
+      min_y: 0,
+      max_y: 0,
+      min_z: 0,
+      max_z: 0,
+      description: seed.location_summary,
+    },
+    display_name: seed.location,
+    display_subtitle: seed.location_subtitle,
+    status: seed.location_status || 'intact',
+    summary: seed.location_summary,
+    visual_url: seed.location_visual_url,
+    visible_objects: (seed.visible_objects ?? []).map((o) => ({
+      id: o.id,
+      name: o.name,
+      status: o.status,
+    })),
+    parent_macro_region: null,
+    can_edit: false,
+  }
+  editName.value = seed.location || ''
+  editSubtitle.value = seed.location_subtitle || ''
+  editDescription.value = seed.location_summary || ''
+}
 
 async function loadDetail(): Promise<void> {
   if (!props.locationId) return
+  activeFetchCtrl?.abort()
+  const ctrl = new AbortController()
+  activeFetchCtrl = ctrl
+  const targetLocId = props.locationId
+
   loading.value = true
   errorMessage.value = ''
   successMessage.value = ''
@@ -58,17 +118,19 @@ async function loadDetail(): Promise<void> {
       as_of_star_timestamp: String(props.starTimestamp || 0),
     })
     const res = await fetch(
-      `${props.apiBaseUrl}/v1/worlds/${encodeURIComponent(props.worldId || 'world-default')}/locations/${encodeURIComponent(props.locationId)}/detail?${qs.toString()}`,
+      `${props.apiBaseUrl}/v1/worlds/${encodeURIComponent(props.worldId || 'world-default')}/locations/${encodeURIComponent(targetLocId)}/detail?${qs.toString()}`,
       {
         credentials: 'include',
+        signal: ctrl.signal,
         headers: {
           ...(props.token ? { Authorization: `Bearer ${props.token}` } : {}),
         },
       },
     )
     const json = await res.json().catch(() => ({}))
+    if (ctrl.signal.aborted || props.locationId !== targetLocId) return
     if (!res.ok || !json?.data) {
-      errorMessage.value = json?.message || 'Failed to load location details'
+      errorMessage.value = json?.message || m.value.errRequestFailed
       return
     }
     const v = json.data as LocationDetailView
@@ -80,25 +142,33 @@ async function loadDetail(): Promise<void> {
     editSecurity.value = v.location?.security_level || 'normal'
     editTraffic.value = v.location?.traffic_level || 'medium'
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Failed to load location details'
+    if (ctrl.signal.aborted) return
+    errorMessage.value = err instanceof Error ? err.message : m.value.errRequestFailed
   } finally {
-    loading.value = false
+    if (activeFetchCtrl === ctrl) {
+      loading.value = false
+    }
   }
 }
 
 watch(
   () => [props.open, props.locationId] as const,
   async ([isOpen]) => {
-    const dlg = dialogRef.value
     if (isOpen) {
-      await loadDetail()
+      seedFromInitialScene()
       await nextTick()
+      const dlg = dialogRef.value
       if (dlg && !dlg.open) {
         dlg.showModal?.()
       }
       closeBtnRef.value?.focus()
-    } else if (dlg && dlg.open) {
-      dlg.close?.()
+      void loadDetail()
+    } else {
+      activeFetchCtrl?.abort()
+      const dlg = dialogRef.value
+      if (dlg && dlg.open) {
+        dlg.close?.()
+      }
     }
   },
   { immediate: true },
@@ -140,7 +210,7 @@ async function saveEdits(): Promise<void> {
           ? m.value.errOutOfWorld
           : json?.code === 'CREATION_FORBIDDEN'
             ? m.value.errForbidden
-            : json?.message || 'Update failed'
+            : json?.message || m.value.errRequestFailed
       return
     }
     if (json?.data) {
@@ -150,7 +220,7 @@ async function saveEdits(): Promise<void> {
       emit('updated', detail.value)
     }
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Update failed'
+    errorMessage.value = err instanceof Error ? err.message : m.value.errRequestFailed
   } finally {
     saving.value = false
   }
@@ -168,14 +238,19 @@ async function saveEdits(): Promise<void> {
       <header class="detail-header">
         <div>
           <h2 id="scene-detail-title">
-            {{ detail?.location?.map_icon || '📍' }} {{ detail?.display_name || m.sceneDetailTitle }}
+            {{ detail?.location?.map_icon || '📍' }}
+            {{
+              detail
+                ? translateLocationDisplay(detail.location?.name || detail.display_name, resolvedLocale, detail.location?.translations)
+                : m.sceneDetailTitle
+            }}
           </h2>
           <p v-if="detail?.display_subtitle" class="subtitle-text">{{ detail.display_subtitle }}</p>
         </div>
         <button ref="closeBtnRef" type="button" class="close-x-btn" :aria-label="m.closeBtn" @click="emit('close')">✕</button>
       </header>
 
-      <div v-if="loading" class="loading-box">{{ m.loadingText }}</div>
+      <div v-if="loading && !detail" class="loading-box">{{ m.loadingText }}</div>
 
       <template v-else-if="detail">
         <div v-if="detail.visual_url" class="scene-visual-wrap">
@@ -184,7 +259,7 @@ async function saveEdits(): Promise<void> {
 
         <div class="detail-info">
           <p class="info-row">
-            <strong>{{ m.sceneStatusLabel }}：</strong>{{ detail.status }}
+            <strong>{{ m.sceneStatusLabel }}：</strong>{{ translateSceneCondition(detail.status, resolvedLocale) }}
           </p>
           <p v-if="detail.parent_macro_region" class="info-row">
             <strong>{{ m.sceneParentMacroLabel }}：</strong>{{ detail.parent_macro_region.name }}
@@ -197,7 +272,7 @@ async function saveEdits(): Promise<void> {
             <h3>{{ m.sceneVisibleObjectsLabel }}</h3>
             <ul v-if="detail.visible_objects?.length" class="objects-list">
               <li v-for="obj in detail.visible_objects" :key="obj.id">
-                {{ obj.display_name || obj.name }}
+                {{ obj.display_name || translateSceneObjectName(obj, resolvedLocale) }}
                 <span v-if="obj.quantity && obj.quantity > 1">×{{ obj.quantity }}</span>
               </li>
             </ul>
@@ -230,25 +305,25 @@ async function saveEdits(): Promise<void> {
               <div class="field-group">
                 <label for="edit-loc-env">{{ m.sceneEnvTypeLabel }}</label>
                 <select id="edit-loc-env" v-model="editEnvType" class="field-input">
-                  <option value="indoor">室內庇護</option>
-                  <option value="outdoor_mild">一般戶外</option>
-                  <option value="harsh">險惡荒野</option>
+                  <option value="indoor">{{ m.sceneEnvIndoor }}</option>
+                  <option value="outdoor_mild">{{ m.sceneEnvOutdoorMild }}</option>
+                  <option value="harsh">{{ m.sceneEnvHarsh }}</option>
                 </select>
               </div>
               <div class="field-group">
                 <label for="edit-loc-sec">{{ m.sceneSecurityLabel }}</label>
                 <select id="edit-loc-sec" v-model="editSecurity" class="field-input">
-                  <option value="strict">戒備森嚴</option>
-                  <option value="normal">普通治安</option>
-                  <option value="lawless">法外險境</option>
+                  <option value="strict">{{ m.sceneSecStrict }}</option>
+                  <option value="normal">{{ m.sceneSecNormal }}</option>
+                  <option value="lawless">{{ m.sceneSecLawless }}</option>
                 </select>
               </div>
               <div class="field-group">
                 <label for="edit-loc-traf">{{ m.sceneTrafficLabel }}</label>
                 <select id="edit-loc-traf" v-model="editTraffic" class="field-input">
-                  <option value="quiet">人煙稀少</option>
-                  <option value="medium">旅人往來</option>
-                  <option value="bustling">繁華喧囂</option>
+                  <option value="quiet">{{ m.sceneTrafQuiet }}</option>
+                  <option value="medium">{{ m.sceneTrafMedium }}</option>
+                  <option value="bustling">{{ m.sceneTrafBustling }}</option>
                 </select>
               </div>
             </div>

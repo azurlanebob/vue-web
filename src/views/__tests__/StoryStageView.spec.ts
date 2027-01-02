@@ -3897,4 +3897,80 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
 
     wrapper.unmount()
   })
+
+  it('renders player /action command as a dedicated right-aligned .msg-action-bar.is-user strip alongside dialogue', async () => {
+    const ownerChar = {
+      id: 'char-act-1',
+      world_id: 'world_medieval',
+      name: '亞瑟',
+      starting_location: '港邊酒館',
+      starting_star_time: { year: 1085, month: 1, day: 1, hour: 12, minute: 0 },
+      current_star_time: { year: 1085, month: 1, day: 1, hour: 12, minute: 0 },
+      age_years: 22,
+      birth_star_year: 1063,
+      visibility_profile: {
+        race: '人類',
+        body_type: '一般體型',
+        gender: '男性',
+        appearance_notes: '一般長相',
+        visible_equipment: [],
+      },
+      identity_card: {
+        names: [{ value: '亞瑟', status: 'confirmed' as const, star_timestamp: 570240000 }],
+        origins: [],
+        titles: [],
+        skills: [],
+        passives: [],
+        items: [],
+        backstory: '',
+        card_history: [],
+      },
+      created_at: '2026-03-01T00:00:00Z',
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/v1/characters') && !url.includes('/messages')) {
+          return { ok: true, json: async () => ({ data: [ownerChar] }) }
+        }
+        return { ok: true, json: async () => ({ data: [], has_more: false, next_cursor: null }) }
+      }),
+    )
+    const wrapper = mount(StoryStageView, {
+      global: { stubs: { CharacterCardModal: true, NpcDetailModal: true, SceneDetailModal: true } },
+    })
+    await flushPromises()
+
+    const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1]!
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      character_id: ownerChar.id,
+      scene: {
+        world_id: 'world_medieval',
+        location_id: 'loc-tavern',
+        location: '港邊酒館',
+        weather: '晴朗微風',
+        time_of_day: '正午',
+        atmosphere: '溫暖',
+        star_time: { year: 1085, month: 1, day: 1, hour: 12, minute: 0 },
+        star_timestamp: 570240000,
+      },
+      npcs: [],
+    })
+    await flushPromises()
+
+    const textarea = wrapper.find('.composer-input')
+    await textarea.setValue('/action 推開木門，拍掉肩上雪花\n/me 老闆娘，來杯熱酒。')
+    await wrapper.find('form.composer').trigger('submit.prevent')
+    await flushPromises()
+
+    const userActionBar = wrapper.find('.msg-action-bar.is-user')
+    expect(userActionBar.exists()).toBe(true)
+    expect(userActionBar.find('.action-actor-name').text()).toBe('亞瑟')
+    expect(userActionBar.find('.action-bar-text').text()).toBe('推開木門，拍掉肩上雪花')
+    expect(wrapper.find('.user-bubble .bubble-body').text()).toBe('老闆娘，來杯熱酒。')
+
+    wrapper.unmount()
+  })
 })

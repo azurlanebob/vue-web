@@ -1,3 +1,4 @@
+import { nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import NpcCreationModal from '@/components/NpcCreationModal.vue'
@@ -324,5 +325,194 @@ describe('BOB-59 Creation & Detail Modals', () => {
     expect(overlay.exists()).toBe(true)
     expect(overlay.attributes('data-macro-terrain')).toBe('forest')
     expect(overlay.text()).toContain('幽霧森林')
+  })
+
+  it('NpcDetailModal and SceneDetailModal localize backend enum values (female, slender, intact) instead of raw English', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (url: string) => {
+        if (url.includes('/npcs/')) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: {
+                id: 'npc-dyn-female',
+                display_name: '港邊市集的女子',
+                known_by_viewer: false,
+                entity_kind: 'sentient',
+                can_speak: true,
+                race: '人類',
+                gender: 'female',
+                body_type: 'slender',
+                mobility: 'transient',
+                appearance_summary: '站在攤販旁的女子。',
+                relationship_label: 'Stranger',
+                known_facts: [],
+                can_edit: true,
+                race_locked: true,
+                gender_locked: true,
+              },
+            }),
+          }
+        }
+        return {
+          ok: true,
+          json: async () => ({
+            data: {
+              location: { id: 'loc-market', name: '港邊市集', map_icon: '⚓' },
+              display_name: '港邊市集',
+              status: 'intact',
+              summary: '熱鬧的港口市集。',
+              visible_objects: [],
+              can_edit: false,
+            },
+          }),
+        }
+      }),
+    )
+
+    const npcWrapper = mount(NpcDetailModal, {
+      props: {
+        open: true,
+        npcId: 'npc-dyn-female',
+        worldId: 'world_medieval',
+        roomId: 'tavern-1',
+        characterId: 'char-1',
+        locale: 'zh-TW',
+        apiBaseUrl: 'https://ws-uat.azurlane.uk',
+      },
+    })
+    await flushPromises()
+
+    expect(npcWrapper.find('.meta-chips').text()).toContain('女性')
+    expect(npcWrapper.find('.meta-chips').text()).toContain('纖細')
+    expect(npcWrapper.find('.meta-chips').text()).not.toContain('female')
+    expect(npcWrapper.find('.meta-chips').text()).not.toContain('slender')
+    expect(npcWrapper.text()).toContain('陌生人')
+
+    await npcWrapper.find('.creator-edit-panel .btn-secondary').trigger('click')
+    expect(npcWrapper.find('.locked-badges').text()).toContain('女性')
+    expect(npcWrapper.find('.locked-badges').text()).not.toContain('female')
+
+    const sceneWrapper = mount(SceneDetailModal, {
+      props: {
+        open: true,
+        locationId: 'loc-market',
+        worldId: 'world_medieval',
+        roomId: 'tavern-1',
+        characterId: 'char-1',
+        locale: 'zh-TW',
+        apiBaseUrl: 'https://ws-uat.azurlane.uk',
+      },
+    })
+    await flushPromises()
+
+    expect(sceneWrapper.text()).toContain('完好無損')
+    expect(sceneWrapper.text()).not.toContain('intact')
+  })
+
+  it('NpcCreationModal normalizes backend female/slender draft keys and renders localized select options in en', async () => {
+    const wrapper = mount(NpcCreationModal, {
+      props: {
+        open: true,
+        mode: 'prompt',
+        draft: {
+          draft_id: 'draft-npc-en',
+          appearance_callout: '港邊女子',
+          entity_kind: 'sentient',
+          race: '精靈',
+          gender: 'female',
+          body_type: 'slender',
+          size_tier: 'gargantuan',
+          mobility: 'transient',
+          initial_acquaintance_status: 'stranger',
+          known_by_player: false,
+          description: 'Cloaked traveler',
+          join_focus: true,
+        },
+        worldId: 'world_medieval',
+        roomId: 'tavern-1',
+        characterId: 'char-1',
+        locale: 'en',
+        apiBaseUrl: 'https://ws-uat.azurlane.uk',
+      },
+    })
+    await flushPromises()
+
+    expect((wrapper.find('#npc-gender').element as HTMLSelectElement).value).toBe('女')
+    expect((wrapper.find('#npc-body-type').element as HTMLSelectElement).value).toBe('纖細')
+    expect((wrapper.find('#npc-size-tier').element as HTMLSelectElement).value).toBe('colossal')
+    expect(wrapper.find('#npc-gender').text()).toContain('Female')
+    expect(wrapper.find('#npc-body-type').text()).toContain('Slender')
+    expect(wrapper.find('#npc-race').text()).toContain('Elf')
+  })
+
+  it('NpcDetailModal opens dialog immediately with initialNpc seed before backend fetch settles', async () => {
+    let resolveFetch!: (value: unknown) => void
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveFetch = resolve
+          }),
+      ),
+    )
+
+    const wrapper = mount(NpcDetailModal, {
+      props: {
+        open: true,
+        npcId: 'npc-fast-1',
+        worldId: 'world_medieval',
+        roomId: 'tavern-1',
+        characterId: 'char-1',
+        locale: 'zh-TW',
+        apiBaseUrl: 'https://ws-uat.azurlane.uk',
+        initialNpc: {
+          id: 'npc-fast-1',
+          name: '港邊市集的女子',
+          race: '人類',
+          gender: 'female',
+          bodyType: '纖細',
+          avatar: 'https://cdn.example/avatar.webp',
+          badgeColor: '#9a6d38',
+          bio: '站在攤販旁的女子。',
+          appearanceSummary: '站在攤販旁的女子。',
+          knownByViewer: false,
+        },
+      },
+    })
+    await nextTick()
+    await nextTick()
+
+    // Dialog must already be open with seeded chips even while fetch is still pending
+    expect(HTMLDialogElement.prototype.showModal).toHaveBeenCalled()
+    expect(wrapper.find('#npc-detail-title').text()).toBe('港邊市集的女子')
+    expect(wrapper.find('.meta-chips').text()).toContain('女性')
+
+    resolveFetch({
+      ok: true,
+      json: async () => ({
+        data: {
+          id: 'npc-fast-1',
+          display_name: '港邊市集的女子',
+          known_by_viewer: false,
+          entity_kind: 'sentient',
+          can_speak: true,
+          race: '人類',
+          gender: 'female',
+          body_type: '纖細',
+          mobility: 'transient',
+          appearance_summary: '站在攤販旁的女子。',
+          relationship_label: '陌生人',
+          known_facts: [],
+          can_edit: true,
+          race_locked: true,
+          gender_locked: true,
+        },
+      }),
+    })
+    await flushPromises()
+    expect(wrapper.find('.creator-edit-panel').exists()).toBe(true)
   })
 })

@@ -1,4 +1,20 @@
-import type { SupportedLocale } from './locales'
+import { SUPPORTED_LOCALES, type SupportedLocale } from './locales'
+
+export function normalizeSupportedLocale(raw: string | undefined | null): SupportedLocale {
+  const s = (raw || '').trim()
+  if ((SUPPORTED_LOCALES as readonly string[]).includes(s)) {
+    return s as SupportedLocale
+  }
+  const lower = s.toLowerCase()
+  const matched = SUPPORTED_LOCALES.find((code) => code.toLowerCase() === lower)
+  if (matched) return matched
+  if (lower.startsWith('zh-tw') || lower.startsWith('zh-hk') || lower.startsWith('zh-hant')) return 'zh-TW'
+  if (lower.startsWith('zh')) return 'zh-CN'
+  if (lower.startsWith('pt')) return 'pt-BR'
+  const base = lower.split(/[-_]/)[0] || ''
+  const baseMatched = SUPPORTED_LOCALES.find((code) => code.toLowerCase() === base)
+  return baseMatched ?? 'en'
+}
 
 export interface LocaleOption {
   code: SupportedLocale
@@ -292,16 +308,81 @@ const GENDERS: TermTable = {
   男性: { en: 'Male', 'zh-TW': '男性', 'zh-CN': '男性', ja: '男性', ko: '남성', es: 'Masculino', 'pt-BR': 'Masculino', fr: 'Masculin', de: 'Männlich', ru: 'Мужской', id: 'Pria' },
   女性: { en: 'Female', 'zh-TW': '女性', 'zh-CN': '女性', ja: '女性', ko: '여성', es: 'Femenino', 'pt-BR': 'Feminino', fr: 'Féminin', de: 'Weiblich', ru: 'Женский', id: 'Wanita' },
   中性: { en: 'Androgynous', 'zh-TW': '中性', 'zh-CN': '中性', ja: '中性的', ko: '중성적', es: 'Andrógino', 'pt-BR': 'Andrógino', fr: 'Androgyne', de: 'Androgyn', ru: 'Андрогинный', id: 'Netral' },
+  其他: { en: 'Other', 'zh-TW': '其他', 'zh-CN': '其他', ja: 'その他', ko: '기타', es: 'Otro', 'pt-BR': 'Outro', fr: 'Autre', de: 'Sonstige', ru: 'Другой', id: 'Lainnya' },
+}
+
+const GENDER_ALIASES: Record<string, string> = {
+  female: '女性',
+  f: '女性',
+  woman: '女性',
+  女: '女性',
+  女性: '女性',
+  male: '男性',
+  m: '男性',
+  man: '男性',
+  男: '男性',
+  男性: '男性',
+  neutral: '中性',
+  androgynous: '中性',
+  'non-binary': '中性',
+  nonbinary: '中性',
+  非二元: '中性',
+  中性: '中性',
+  other: '其他',
+  其他: '其他',
+  unspecified: '未指定',
+  unknown: '未指定',
+  未指定: '未指定',
 }
 
 const BODY_TYPES: TermTable = {
   一般體型: { en: 'Average Build', 'zh-TW': '一般體型', 'zh-CN': '一般体型', ja: '標準体型', ko: '보통 체형', es: 'Complexión Media', 'pt-BR': 'Porte Médio', fr: 'Stature Moyenne', de: 'Normalgewachsen', ru: 'Обычное', id: 'Postur Sedang' },
   纖細: { en: 'Slender', 'zh-TW': '纖細', 'zh-CN': '纤细', ja: '細身', ko: '날씬함', es: 'Esbelto', 'pt-BR': 'Esguio', fr: 'Mince', de: 'Schmal', ru: 'Стройное', id: 'Ramping' },
+  精實: { en: 'Lean & Athletic', 'zh-TW': '精實', 'zh-CN': '精实', ja: '引き締まった', ko: '탄탄함', es: 'Atlético', 'pt-BR': 'Atlético', fr: 'Athlétique', de: 'Drahtig', ru: 'Подтянутое', id: 'Atletis' },
   勻稱: { en: 'Balanced', 'zh-TW': '勻稱', 'zh-CN': '匀称', ja: '均整の取れた', ko: '균형 잡힌', es: 'Proporcionado', 'pt-BR': 'Proporcional', fr: 'Équilibré', de: 'Ausgewogen', ru: 'Пропорциональное', id: 'Proporsional' },
   高大結實: { en: 'Tall & Sturdy', 'zh-TW': '高大結實', 'zh-CN': '高大结实', ja: '大柄で頑強', ko: '크고 단단함', es: 'Alto y Fuerte', 'pt-BR': 'Alto e Forte', fr: 'Grand et Robuste', de: 'Groß & Kräftig', ru: 'Высокое и крепкое', id: 'Tinggi & Kekar' },
   嬌小靈巧: { en: 'Petite & Nimble', 'zh-TW': '嬌小靈巧', 'zh-CN': '娇小灵巧', ja: '小柄で俊敏', ko: '작고 날렵함', es: 'Menudo y Ágil', 'pt-BR': 'Baixo e Ágil', fr: 'Menu et Agile', de: 'Zierlich & Flink', ru: 'Невысокое и ловкое', id: 'Kecil & Lincah' },
   壯碩: { en: 'Burly', 'zh-TW': '壯碩', 'zh-CN': '壮硕', ja: '筋骨隆々', ko: '건장함', es: 'Corpulento', 'pt-BR': 'Robusto', fr: 'Corpulent', de: 'Stämmig', ru: 'Коренастое', id: 'Tegap' },
+  魁梧: { en: 'Broad & Burly', 'zh-TW': '魁梧', 'zh-CN': '魁梧', ja: '逞しい', ko: '우람함', es: 'Fornido', 'pt-BR': 'Corpulento', fr: 'Costaud', de: 'Kräftig', ru: 'Мощное', id: 'Kekar' },
+  高大: { en: 'Tall', 'zh-TW': '高大', 'zh-CN': '高大', ja: '長身', ko: '키가 큼', es: 'Alto', 'pt-BR': 'Alto', fr: 'Grand', de: 'Groß', ru: 'Высокое', id: 'Tinggi' },
   修長: { en: 'Lithe & Tall', 'zh-TW': '修長', 'zh-CN': '修长', ja: '長身でしなやか', ko: '길고 유연함', es: 'Alto y Estilizado', 'pt-BR': 'Alto e Esbelto', fr: 'Élancée', de: 'Schlank & Groß', ru: 'Высокое и статное', id: 'Jangkung' },
+}
+
+const BODY_TYPE_ALIASES: Record<string, string> = {
+  average: '一般體型',
+  normal: '一般體型',
+  medium: '一般體型',
+  一般體型: '一般體型',
+  一般体型: '一般體型',
+  slender: '纖細',
+  slim: '纖細',
+  thin: '纖細',
+  纖細: '纖細',
+  纤细: '纖細',
+  athletic: '精實',
+  lean: '精實',
+  精實: '精實',
+  精实: '精實',
+  balanced: '勻稱',
+  勻稱: '勻稱',
+  匀称: '勻稱',
+  muscular: '壯碩',
+  壯碩: '壯碩',
+  壮硕: '壯碩',
+  heavy: '魁梧',
+  burly: '魁梧',
+  stout: '魁梧',
+  魁梧: '魁梧',
+  tall: '高大',
+  高大: '高大',
+  lithe: '修長',
+  修長: '修長',
+  修长: '修長',
+  petite: '嬌小靈巧',
+  嬌小靈巧: '嬌小靈巧',
+  娇小灵巧: '嬌小靈巧',
+  高大結實: '高大結實',
+  高大结实: '高大結實',
 }
 
 const APPEARANCE_LABELS: TermTable = {
@@ -632,6 +713,66 @@ const RACES_LOCALIZED: Record<string, { name: LocaleDict; tagline: LocaleDict; v
       id: 'Makhluk liar tanpa bahasa yang berinteraksi secara fisik.',
     },
   },
+  飛禽: {
+    name: { en: 'Bird / Avian', 'zh-TW': '飛禽', 'zh-CN': '飞禽', ja: '鳥類', ko: '조류', es: 'Ave', 'pt-BR': 'Ave', fr: 'Oiseau', de: 'Vogel', ru: 'Птица', id: 'Burung' },
+    tagline: { en: 'Winged Creature', 'zh-TW': '羽翼生靈・飛禽', 'zh-CN': '羽翼生灵・飞禽', ja: '翼ある鳥類', ko: '날개 달린 새', es: 'Criatura Alada', 'pt-BR': 'Criatura Alada', fr: 'Créature Ailée', de: 'Geflügeltes Wesen', ru: 'Пернатое создание', id: 'Makhluk Bersayap' },
+    visibleTraits: {
+      en: 'A winged bird reacting with calls, ruffled feathers, and flight.',
+      'zh-TW': '憑藉羽翼掠空的鳥類或猛禽，以鳴叫、振翅與盤旋回應周遭動靜。',
+      'zh-CN': '凭借羽翼掠空的鸟类或猛禽，以鸣叫、振翅与盘旋回应周遭动静。',
+      ja: '翼で空を舞う鳥類。鳴き声や羽ばたきで気配に応えます。',
+      ko: '날개로 하늘을 나는 조류로 울음소리와 날갯짓으로 반응합니다.',
+      es: 'Ave que reacciona con graznidos y aleteos.',
+      'pt-BR': 'Ave que reage com pios e batidas de asas.',
+      fr: 'Oiseau réagissant par des cris et battements d’ailes.',
+      de: 'Vogel, der mit Rufen und Flügelschlägen reagiert.',
+      ru: 'Птица, отзывающаяся криком и взмахом крыльев.',
+      id: 'Burung bersayap yang bereaksi dengan kicauan dan kepakan.',
+    },
+    loreHint: {
+      en: 'Non-speaking winged creature guided by avian instincts.',
+      'zh-TW': '不通人語的鳥類生物，依本能鳴叫、啄食或振翅飛離。',
+      'zh-CN': '不通人语的鸟类生物，依本能鸣叫、啄食或振翅飞离。',
+      ja: '人の言葉を話さず、鳥の本能で振る舞います。',
+      ko: '사람의 말을 하지 않으며 새의 본능으로 반응합니다.',
+      es: 'Criatura alada guiada por el instinto.',
+      'pt-BR': 'Criatura alada guiada pelo instinto.',
+      fr: 'Créature ailée guidée par son instinct.',
+      de: 'Geflügeltes Tier, geleitet vom Instinkt.',
+      ru: 'Пернатое существо, ведомое инстинктом.',
+      id: 'Makhluk bersayap yang digerakkan naluri.',
+    },
+  },
+  巨龍: {
+    name: { en: 'Dragon', 'zh-TW': '巨龍', 'zh-CN': '巨龙', ja: 'ドラゴン', ko: '드래곤', es: 'Dragón', 'pt-BR': 'Dragão', fr: 'Dragon', de: 'Drache', ru: 'Дракон', id: 'Naga' },
+    tagline: { en: 'Colossal Scaled Beast', 'zh-TW': '威壓巨翼・巨龍', 'zh-CN': '威压巨翼・巨龙', ja: '圧倒的威容の巨竜', ko: '압도적 위압의 거룡', es: 'Bestia Alada Colosal', 'pt-BR': 'Fera Alada Colossal', fr: 'Bête Écailleuse Colosse', de: 'Kolossales Schuppentier', ru: 'Крылатый исполин', id: 'Naga Raksasa' },
+    visibleTraits: {
+      en: 'An immense scaled dragon radiating crushing physical presence.',
+      'zh-TW': '披覆厚重龍鱗與巨翼的龐然巨龍，每一次吐息與踏步皆伴隨駭人威壓。',
+      'zh-CN': '披覆厚重龙鳞与巨翼的庞然巨龙，每一次吐息与踏步皆伴随骇人威压。',
+      ja: '重厚な鱗と巨大な翼を備え、圧倒的な威圧感を放つ巨竜。',
+      ko: '두터운 비늘과 거대한 날개를 지닌 압도적인 위압의 거룡입니다.',
+      es: 'Inmenso dragón escamado de presencia imponente.',
+      'pt-BR': 'Imenso dragão escamado de presença esmagadora.',
+      fr: 'Immense dragon écailleux à la présence écrasante.',
+      de: 'Gewaltiger geschuppter Drache von erdrückender Präsenz.',
+      ru: 'Огромный чешуйчатый дракон, излучающий сокрушительную мощь.',
+      id: 'Naga bersisik raksasa yang memancarkan tekanan menggentarkan.',
+    },
+    loreHint: {
+      en: 'Apex scaled predator whose physical size commands fear.',
+      'zh-TW': '體型龐大、鱗甲堅硬的頂級掠食生物，本身的存在即是強大物理威脅。',
+      'zh-CN': '体型庞大、鳞甲坚硬的顶级掠食生物，本身的存在即是强大物理威胁。',
+      ja: 'その巨体と硬い鱗自体が脅威となる頂点の生き物。',
+      ko: '거대한 체구와 단단한 비늘 자체가 위협이 되는 정점의 생물입니다.',
+      es: 'Depredador supremo cuya envergadura impone temor.',
+      'pt-BR': 'Predador supremo cuja dimensão impõe temor.',
+      fr: 'Prédateur suprême dont la taille impose la crainte.',
+      de: 'Spitzenprädator, dessen schiere Größe Furcht einflößt.',
+      ru: 'Верховный хищник, внушающий страх одними размерами.',
+      id: 'Predator puncak bersisik yang ukurannya menebar ketakutan.',
+    },
+  },
 }
 
 const PRESET_LOCATIONS: TermTable = {
@@ -763,12 +904,24 @@ export function translateCreationPeriod(raw: string, locale: SupportedLocale): s
   return lookup(PERIODS, raw, locale)
 }
 
+export function normalizeGenderKey(raw: string | undefined | null): string {
+  const k = (raw || '').trim()
+  if (!k) return '未指定'
+  return GENDER_ALIASES[k.toLowerCase()] ?? GENDER_ALIASES[k] ?? k
+}
+
 export function translateGender(raw: string | undefined | null, locale: SupportedLocale): string {
-  return lookup(GENDERS, raw || '未指定', locale)
+  return lookup(GENDERS, normalizeGenderKey(raw), locale)
+}
+
+export function normalizeBodyTypeKey(raw: string | undefined | null): string {
+  const k = (raw || '').trim()
+  if (!k) return '一般體型'
+  return BODY_TYPE_ALIASES[k.toLowerCase()] ?? BODY_TYPE_ALIASES[k] ?? k
 }
 
 export function translateBodyType(raw: string | undefined | null, locale: SupportedLocale): string {
-  return lookup(BODY_TYPES, raw || '一般體型', locale)
+  return lookup(BODY_TYPES, normalizeBodyTypeKey(raw), locale)
 }
 
 export function translateAppearanceLabel(key: string, locale: SupportedLocale): string {
@@ -829,6 +982,10 @@ const RACE_ALIASES: Record<string, string> = {
   馬匹: '馬',
   horse: '馬',
   beast: '野獸',
+  bird: '飛禽',
+  avian: '飛禽',
+  鳥類: '飛禽',
+  dragon: '巨龍',
   human: '人類',
   elf: '精靈',
   'half-elf': '半精靈',
@@ -1015,6 +1172,70 @@ export function translateLocationStatus(status: string | undefined | null, local
   const key = (status || '').trim().toLowerCase()
   if (!key || key === 'intact' || key === 'active') return ''
   return LOCATION_STATUSES[key]?.[locale] ?? ''
+}
+
+const INTACT_LOCATION_CONDITION: LocaleDict = {
+  en: 'Intact',
+  'zh-TW': '完好無損',
+  'zh-CN': '完好无损',
+  ja: '無傷・平穏',
+  ko: '온전함',
+  es: 'Intacto',
+  'pt-BR': 'Intacto',
+  fr: 'Intact',
+  de: 'Unversehrt',
+  ru: 'Целое',
+  id: 'Utuh',
+}
+
+export function translateSceneCondition(status: string | undefined | null, locale: SupportedLocale): string {
+  const key = (status || '').trim().toLowerCase()
+  if (!key || key === 'intact' || key === 'active') {
+    return INTACT_LOCATION_CONDITION[locale] ?? INTACT_LOCATION_CONDITION.en
+  }
+  return LOCATION_STATUSES[key]?.[locale] ?? status ?? ''
+}
+
+const NPC_RELATIONSHIP_LABELS: TermTable = {
+  stranger: { en: 'Stranger', 'zh-TW': '陌生人', 'zh-CN': '陌生人', ja: '初対面', ko: '낯선 이', es: 'Desconocido', 'pt-BR': 'Desconhecido', fr: 'Inconnu', de: 'Fremder', ru: 'Незнакомец', id: 'Orang Asing' },
+  acquainted: { en: 'Acquainted', 'zh-TW': '舊識', 'zh-CN': '旧识', ja: '顔見知り', ko: '아는 사이', es: 'Conocido', 'pt-BR': 'Conhecido', fr: 'Connaissance', de: 'Bekannter', ru: 'Знакомый', id: 'Kenalan' },
+  friendly: { en: 'Friendly', 'zh-TW': '友人', 'zh-CN': '友人', ja: '友人', ko: '친구', es: 'Amistoso', 'pt-BR': 'Amigável', fr: 'Amical', de: 'Freundlich', ru: 'Дружелюбный', id: 'Ramah' },
+  trusted: { en: 'Trusted', 'zh-TW': '深交摯友', 'zh-CN': '深交挚友', ja: '親しい間柄', ko: '신뢰하는 벗', es: 'De confianza', 'pt-BR': 'De confiança', fr: 'Proche de confiance', de: 'Vertrauter', ru: 'Близкий друг', id: 'Terpercaya' },
+  hostile: { en: 'Hostile', 'zh-TW': '敵對宿敵', 'zh-CN': '敌对宿敌', ja: '敵対', ko: '적대적', es: 'Hostil', 'pt-BR': 'Hostil', fr: 'Hostile', de: 'Feindselig', ru: 'Враждебный', id: 'Bermusuhan' },
+}
+
+const NPC_RELATIONSHIP_ALIASES: Record<string, string> = {
+  stranger: 'stranger',
+  陌生人: 'stranger',
+  初見陌生人: 'stranger',
+  acquainted: 'acquainted',
+  met: 'acquainted',
+  舊識: 'acquainted',
+  旧识: 'acquainted',
+  '認識／點頭之交': 'acquainted',
+  friendly: 'friendly',
+  familiar: 'friendly',
+  友人: 'friendly',
+  '友善／老朋友': 'friendly',
+  trusted: 'trusted',
+  close: 'trusted',
+  深交摯友: 'trusted',
+  深交挚友: 'trusted',
+  '摯友／親人／密友': 'trusted',
+  hostile: 'hostile',
+  敵對宿敵: 'hostile',
+  敌对宿敌: 'hostile',
+  '敵對／宿敵': 'hostile',
+}
+
+export function translateNpcRelationship(raw: string | undefined | null, locale: SupportedLocale): string {
+  const k = (raw || '').trim()
+  if (!k) return NPC_RELATIONSHIP_LABELS.stranger![locale] ?? NPC_RELATIONSHIP_LABELS.stranger!.en
+  const norm = NPC_RELATIONSHIP_ALIASES[k.toLowerCase()] ?? NPC_RELATIONSHIP_ALIASES[k]
+  if (norm && NPC_RELATIONSHIP_LABELS[norm]) {
+    return NPC_RELATIONSHIP_LABELS[norm]![locale] ?? NPC_RELATIONSHIP_LABELS[norm]!.en
+  }
+  return k
 }
 
 export function translateSceneObjectName(

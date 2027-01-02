@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { getCreationMessages } from '@/i18n/creationMessages'
+import {
+  normalizeGenderKey,
+  normalizeSupportedLocale,
+  translateBodyType,
+  translateGender,
+  translateNpcRelationship,
+  translateRaceInfo,
+} from '@/i18n/gameTerms'
 import type { SupportedLocale } from '@/i18n/locales'
-import type { NpcDetailView } from '@/types/rpg'
+import type { NpcDetailView, NpcProfile, WorldRaceConfig } from '@/types/rpg'
 
 const props = withDefaults(
   defineProps<{
@@ -12,6 +20,8 @@ const props = withDefaults(
     roomId: string
     characterId: string
     starTimestamp?: number
+    worldRaces?: WorldRaceConfig[]
+    initialNpc?: NpcProfile | null
     locale: SupportedLocale | string
     apiBaseUrl: string
     token?: string | null
@@ -19,6 +29,8 @@ const props = withDefaults(
   }>(),
   {
     starTimestamp: 0,
+    worldRaces: () => [],
+    initialNpc: null,
     token: null,
     liveAvatarUrl: null,
   },
@@ -29,7 +41,8 @@ const emit = defineEmits<{
   (e: 'updated', view: NpcDetailView): void
 }>()
 
-const m = computed(() => getCreationMessages(props.locale))
+const resolvedLocale = computed(() => normalizeSupportedLocale(props.locale))
+const m = computed(() => getCreationMessages(resolvedLocale.value))
 const dialogRef = ref<HTMLDialogElement | null>(null)
 const closeBtnRef = ref<HTMLButtonElement | null>(null)
 
@@ -46,9 +59,47 @@ const editDemeanor = ref('')
 const editSpeakingStyle = ref('')
 const editStoryBackground = ref('')
 const editMobility = ref<'transient' | 'anchored' | 'companion'>('transient')
+let activeFetchCtrl: AbortController | null = null
+
+function seedFromInitialNpc(): void {
+  const seed = props.initialNpc
+  if (!seed || seed.id !== props.npcId) {
+    detail.value = null
+    return
+  }
+  const appSum = seed.appearanceSummary || seed.bio || ''
+  detail.value = {
+    id: seed.id,
+    display_name: seed.name,
+    known_by_viewer: seed.knownByViewer ?? true,
+    entity_kind: seed.entity_kind || 'sentient',
+    can_speak: seed.can_speak ?? seed.entity_kind !== 'creature',
+    race: seed.race || '人類',
+    gender: seed.gender || '',
+    body_type: seed.bodyType || '',
+    size_tier: seed.sizeTier || 'medium',
+    mobility: seed.mobility || 'transient',
+    home_location: seed.homeLocation || '',
+    appearance_summary: appSum,
+    avatar_url: props.liveAvatarUrl || seed.avatar || '',
+    relationship_label: '',
+    known_facts: [],
+    can_edit: false,
+    race_locked: true,
+    gender_locked: true,
+  }
+  editAppearance.value = appSum
+  editMobility.value =
+    seed.mobility === 'anchored' || seed.mobility === 'companion' ? seed.mobility : 'transient'
+}
 
 async function loadDetail(): Promise<void> {
   if (!props.npcId) return
+  activeFetchCtrl?.abort()
+  const ctrl = new AbortController()
+  activeFetchCtrl = ctrl
+  const targetNpcId = props.npcId
+
   loading.value = true
   errorMessage.value = ''
   successMessage.value = ''
@@ -60,17 +111,19 @@ async function loadDetail(): Promise<void> {
       as_of_star_timestamp: String(props.starTimestamp || 0),
     })
     const res = await fetch(
-      `${props.apiBaseUrl}/v1/worlds/${encodeURIComponent(props.worldId || 'world-default')}/npcs/${encodeURIComponent(props.npcId)}/detail?${qs.toString()}`,
+      `${props.apiBaseUrl}/v1/worlds/${encodeURIComponent(props.worldId || 'world-default')}/npcs/${encodeURIComponent(targetNpcId)}/detail?${qs.toString()}`,
       {
         credentials: 'include',
+        signal: ctrl.signal,
         headers: {
           ...(props.token ? { Authorization: `Bearer ${props.token}` } : {}),
         },
       },
     )
     const json = await res.json().catch(() => ({}))
+    if (ctrl.signal.aborted || props.npcId !== targetNpcId) return
     if (!res.ok || !json?.data) {
-      errorMessage.value = json?.message || 'Failed to load profile'
+      errorMessage.value = json?.message || m.value.errRequestFailed
       return
     }
     const v = json.data as NpcDetailView
@@ -82,25 +135,33 @@ async function loadDetail(): Promise<void> {
     editMobility.value =
       v.mobility === 'anchored' || v.mobility === 'companion' ? v.mobility : 'transient'
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Failed to load profile'
+    if (ctrl.signal.aborted) return
+    errorMessage.value = err instanceof Error ? err.message : m.value.errRequestFailed
   } finally {
-    loading.value = false
+    if (activeFetchCtrl === ctrl) {
+      loading.value = false
+    }
   }
 }
 
 watch(
   () => [props.open, props.npcId] as const,
   async ([isOpen]) => {
-    const dlg = dialogRef.value
     if (isOpen) {
-      await loadDetail()
+      seedFromInitialNpc()
       await nextTick()
+      const dlg = dialogRef.value
       if (dlg && !dlg.open) {
         dlg.showModal?.()
       }
       closeBtnRef.value?.focus()
-    } else if (dlg && dlg.open) {
-      dlg.close?.()
+      void loadDetail()
+    } else {
+      activeFetchCtrl?.abort()
+      const dlg = dialogRef.value
+      if (dlg && dlg.open) {
+        dlg.close?.()
+      }
     }
   },
   { immediate: true },
@@ -141,7 +202,7 @@ async function saveEdits(): Promise<void> {
           ? m.value.errOutOfWorld
           : json?.code === 'CREATION_FORBIDDEN'
             ? m.value.errForbidden
-            : json?.message || 'Update failed'
+            : json?.message || m.value.errRequestFailed
       return
     }
     if (json?.data) {
@@ -151,7 +212,7 @@ async function saveEdits(): Promise<void> {
       emit('updated', detail.value)
     }
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Update failed'
+    errorMessage.value = err instanceof Error ? err.message : m.value.errRequestFailed
   } finally {
     saving.value = false
   }
@@ -170,16 +231,20 @@ async function saveEdits(): Promise<void> {
         <div>
           <h2 id="npc-detail-title">{{ detail?.display_name || m.npcDetailTitle }}</h2>
           <div v-if="detail" class="meta-chips">
-            <span class="meta-chip">{{ detail.race }}</span>
-            <span v-if="detail.gender && detail.gender !== '未指定'" class="meta-chip">{{ detail.gender }}</span>
-            <span v-if="detail.body_type" class="meta-chip">{{ detail.body_type }}</span>
+            <span class="meta-chip">{{ translateRaceInfo(detail.race, resolvedLocale, worldRaces).name }}</span>
+            <span v-if="detail.gender && normalizeGenderKey(detail.gender) !== '未指定'" class="meta-chip">
+              {{ translateGender(detail.gender, resolvedLocale) }}
+            </span>
+            <span v-if="detail.body_type" class="meta-chip">
+              {{ translateBodyType(detail.body_type, resolvedLocale) }}
+            </span>
             <span v-if="!detail.known_by_viewer" class="meta-chip muted">{{ m.npcUnknownNameBadge }}</span>
           </div>
         </div>
         <button ref="closeBtnRef" type="button" class="close-x-btn" :aria-label="m.closeBtn" @click="emit('close')">✕</button>
       </header>
 
-      <div v-if="loading" class="loading-box">{{ m.loadingText }}</div>
+      <div v-if="loading && !detail" class="loading-box">{{ m.loadingText }}</div>
 
       <template v-else-if="detail">
         <div class="detail-body">
@@ -189,7 +254,7 @@ async function saveEdits(): Promise<void> {
 
           <div class="detail-info">
             <p class="info-row">
-              <strong>{{ m.npcRelationshipLabel }}：</strong>{{ detail.relationship_label }}
+              <strong>{{ m.npcRelationshipLabel }}：</strong>{{ loading && !detail.relationship_label ? m.loadingText : translateNpcRelationship(detail.relationship_label, resolvedLocale) }}
             </p>
             <p class="info-row">
               <strong>{{ m.npcAppearanceLabel }}：</strong>{{ detail.appearance_summary }}
@@ -224,8 +289,8 @@ async function saveEdits(): Promise<void> {
 
           <form v-if="editing" class="edit-form" @submit.prevent="saveEdits">
             <div class="locked-badges">
-              <span class="locked-badge">{{ m.npcRaceLabel }}：{{ detail.race }} 🔒</span>
-              <span class="locked-badge">{{ m.npcGenderLabel }}：{{ detail.gender || '未指定' }} 🔒</span>
+              <span class="locked-badge">{{ m.npcRaceLabel }}：{{ translateRaceInfo(detail.race, resolvedLocale, worldRaces).name }} 🔒</span>
+              <span class="locked-badge">{{ m.npcGenderLabel }}：{{ translateGender(detail.gender, resolvedLocale) }} 🔒</span>
             </div>
 
             <div class="field-group">
@@ -248,9 +313,9 @@ async function saveEdits(): Promise<void> {
             <div class="field-group">
               <label for="edit-npc-mobility">{{ m.npcMobilityLabel }}</label>
               <select id="edit-npc-mobility" v-model="editMobility" class="field-input">
-                <option value="transient">偶遇過客</option>
-                <option value="anchored">常駐此地人物</option>
-                <option value="companion">隨行同伴</option>
+                <option value="transient">{{ m.npcMobilityTransient }}</option>
+                <option value="anchored">{{ m.npcMobilityAnchored }}</option>
+                <option value="companion">{{ m.npcMobilityCompanion }}</option>
               </select>
             </div>
 

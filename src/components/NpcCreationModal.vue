@@ -1,6 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { getCreationMessages } from '@/i18n/creationMessages'
+import {
+  normalizeBodyTypeKey,
+  normalizeGenderKey,
+  normalizeSupportedLocale,
+  translateBodyType,
+  translateGender,
+  translateRaceInfo,
+} from '@/i18n/gameTerms'
 import type { SupportedLocale } from '@/i18n/locales'
 import {
   RACE_PROFILES,
@@ -13,6 +21,47 @@ import {
   type RawRoomNpc,
 } from '@/types/rpg'
 
+const NPC_GENDER_OPTIONS = ['未指定', '女', '男', '中性', '其他'] as const
+const NPC_BODY_TYPE_OPTIONS = [
+  '一般體型',
+  '纖細',
+  '精實',
+  '魁梧',
+  '高大',
+  '勻稱',
+  '高大結實',
+  '嬌小靈巧',
+  '壯碩',
+  '修長',
+] as const
+
+function normalizeDraftGender(raw: string | undefined | null): string {
+  switch (normalizeGenderKey(raw)) {
+    case '女性':
+      return '女'
+    case '男性':
+      return '男'
+    case '中性':
+      return '中性'
+    case '其他':
+      return '其他'
+    default:
+      return '未指定'
+  }
+}
+
+function normalizeDraftBodyType(raw: string | undefined | null): string {
+  const norm = normalizeBodyTypeKey(raw)
+  return (NPC_BODY_TYPE_OPTIONS as readonly string[]).includes(norm) ? norm : '一般體型'
+}
+
+function normalizeDraftSizeTier(raw: string | undefined | null): string {
+  const k = (raw || '').trim().toLowerCase()
+  if (k === 'gargantuan') return 'colossal'
+  if (['tiny', 'small', 'medium', 'large', 'huge', 'colossal'].includes(k)) return k
+  return 'medium'
+}
+
 const props = withDefaults(
   defineProps<{
     open: boolean
@@ -21,7 +70,14 @@ const props = withDefaults(
     stepIndex?: number
     totalSteps?: number
     nextSceneName?: string
-    worldRaces?: Array<{ key?: string; label?: string; name?: string; entity_kind?: string }>
+    worldRaces?: Array<{
+      key?: string
+      label?: string
+      name?: string
+      entity_kind?: string
+      translations?: Record<string, string>
+      public_description?: string
+    }>
     existingNpcs?: ExistingNPCOption[]
     worldId: string
     roomId: string
@@ -52,7 +108,16 @@ const emit = defineEmits<{
   (e: 'created', npc: NpcProfile): void
 }>()
 
-const m = computed(() => getCreationMessages(props.locale))
+const resolvedLocale = computed(() => normalizeSupportedLocale(props.locale))
+const m = computed(() => getCreationMessages(resolvedLocale.value))
+const normalizedWorldRaces = computed(() =>
+  (props.worldRaces ?? []).map((r) => ({
+    key: r.key || r.label || r.name || '',
+    label: r.label || r.name || r.key || '',
+    translations: r.translations,
+    public_description: r.public_description,
+  })),
+)
 const dialogRef = ref<HTMLDialogElement | null>(null)
 const firstInputRef = ref<HTMLElement | null>(null)
 
@@ -110,9 +175,9 @@ function resetFromProps(): void {
   if (props.draft) {
     entityKind.value = props.draft.entity_kind === 'creature' ? 'creature' : 'sentient'
     race.value = props.draft.race || '人類'
-    gender.value = props.draft.gender || '未指定'
-    bodyType.value = props.draft.body_type || '一般體型'
-    sizeTier.value = props.draft.size_tier || 'medium'
+    gender.value = normalizeDraftGender(props.draft.gender)
+    bodyType.value = normalizeDraftBodyType(props.draft.body_type)
+    sizeTier.value = normalizeDraftSizeTier(props.draft.size_tier)
     trueName.value = props.draft.name || ''
     acquaintance.value = props.draft.initial_acquaintance_status || 'stranger'
     knownByPlayer.value = Boolean(props.draft.known_by_player)
@@ -169,7 +234,7 @@ function resolveErrorText(code: string | undefined, fallbackMsg: string): string
   if (code === 'OUT_OF_WORLD_CONCEPT') return m.value.errOutOfWorld
   if (code === 'DUPLICATE_NPC_TRUE_NAME') return m.value.errDuplicateTrueName
   if (code === 'CREATION_FORBIDDEN') return m.value.errForbidden
-  return fallbackMsg || 'Request failed'
+  return fallbackMsg || m.value.errRequestFailed
 }
 
 async function handlePreview(): Promise<void> {
@@ -209,7 +274,7 @@ async function handlePreview(): Promise<void> {
       if (gender.value === '未指定' && data.gender) gender.value = data.gender
     }
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Preview error'
+    errorMessage.value = err instanceof Error ? err.message : m.value.errRequestFailed
   } finally {
     previewing.value = false
   }
@@ -290,7 +355,7 @@ async function handleSubmit(): Promise<void> {
     }
     emit('close')
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Creation failed'
+    errorMessage.value = err instanceof Error ? err.message : m.value.errRequestFailed
   } finally {
     submitting.value = false
   }
@@ -377,7 +442,7 @@ function handleKeydown(e: KeyboardEvent): void {
             <label for="bind-existing-npc">{{ m.npcExistingSelectLabel }}</label>
             <select id="bind-existing-npc" v-model="existingNpcId" class="field-input">
               <option v-for="npc in mergedExistingNpcs" :key="npc.id" :value="npc.id">
-                {{ npc.display_name || npc.name }}（{{ npc.race || '人類' }}）— {{ npc.location || '' }}
+                {{ npc.display_name || npc.name }}（{{ translateRaceInfo(npc.race || '人類', resolvedLocale, normalizedWorldRaces).name }}）{{ npc.location ? `— ${npc.location}` : '' }}
               </option>
             </select>
             <span class="field-hint">{{ m.npcExistingAliasHint }}</span>
@@ -409,7 +474,9 @@ function handleKeydown(e: KeyboardEvent): void {
             <div class="field-group">
               <label for="npc-race">{{ m.npcRaceLabel }}</label>
               <select id="npc-race" v-model="race" class="field-input">
-                <option v-for="r in availableRaces" :key="r.name" :value="r.name">{{ r.name }}</option>
+                <option v-for="r in availableRaces" :key="r.name" :value="r.name">
+                  {{ translateRaceInfo(r.name, resolvedLocale, normalizedWorldRaces).name }}
+                </option>
               </select>
               <span class="field-hint">{{ m.npcRaceImmutableHint }}</span>
             </div>
@@ -419,10 +486,9 @@ function handleKeydown(e: KeyboardEvent): void {
             <div class="field-group">
               <label for="npc-gender">{{ m.npcGenderLabel }}</label>
               <select id="npc-gender" v-model="gender" class="field-input">
-                <option value="未指定">未指定</option>
-                <option value="女">女</option>
-                <option value="男">男</option>
-                <option value="其他">其他</option>
+                <option v-for="g in NPC_GENDER_OPTIONS" :key="g" :value="g">
+                  {{ translateGender(g, resolvedLocale) }}
+                </option>
               </select>
               <span class="field-hint">{{ m.npcGenderImmutableHint }}</span>
             </div>
@@ -430,23 +496,21 @@ function handleKeydown(e: KeyboardEvent): void {
             <div class="field-group">
               <label for="npc-body-type">{{ m.npcBodyTypeLabel }}</label>
               <select id="npc-body-type" v-model="bodyType" class="field-input">
-                <option value="一般體型">一般體型</option>
-                <option value="纖細">纖細</option>
-                <option value="精實">精實</option>
-                <option value="魁梧">魁梧</option>
-                <option value="高大">高大</option>
+                <option v-for="b in NPC_BODY_TYPE_OPTIONS" :key="b" :value="b">
+                  {{ translateBodyType(b, resolvedLocale) }}
+                </option>
               </select>
             </div>
 
             <div class="field-group">
               <label for="npc-size-tier">{{ m.npcSizeTierLabel }}</label>
               <select id="npc-size-tier" v-model="sizeTier" class="field-input">
-                <option value="tiny">極小</option>
-                <option value="small">小型</option>
-                <option value="medium">中型</option>
-                <option value="large">大型</option>
-                <option value="huge">巨型</option>
-                <option value="gargantuan">超巨型</option>
+                <option value="tiny">{{ m.npcSizeTiny }}</option>
+                <option value="small">{{ m.npcSizeSmall }}</option>
+                <option value="medium">{{ m.npcSizeMedium }}</option>
+                <option value="large">{{ m.npcSizeLarge }}</option>
+                <option value="huge">{{ m.npcSizeHuge }}</option>
+                <option value="colossal">{{ m.npcSizeColossal }}</option>
               </select>
             </div>
           </div>
@@ -472,11 +536,11 @@ function handleKeydown(e: KeyboardEvent): void {
                 class="field-input"
                 @change="handleAcquaintanceChange(($event.target as HTMLSelectElement).value)"
               >
-                <option value="stranger">初見陌生人</option>
-                <option value="acquainted">認識／點頭之交</option>
-                <option value="friendly">友善／老朋友</option>
-                <option value="close">摯友／親人／密友</option>
-                <option value="hostile">敵對／宿敵</option>
+                <option value="stranger">{{ m.npcAcqStranger }}</option>
+                <option value="acquainted">{{ m.npcAcqAcquainted }}</option>
+                <option value="friendly">{{ m.npcAcqFriendly }}</option>
+                <option value="close">{{ m.npcAcqClose }}</option>
+                <option value="hostile">{{ m.npcAcqHostile }}</option>
               </select>
             </div>
           </div>
@@ -495,9 +559,9 @@ function handleKeydown(e: KeyboardEvent): void {
             <div class="field-group">
               <label for="npc-mobility">{{ m.npcMobilityLabel }}</label>
               <select id="npc-mobility" v-model="mobility" class="field-input">
-                <option value="transient">偶遇過客</option>
-                <option value="anchored">常駐此地人物</option>
-                <option value="companion">隨行同伴</option>
+                <option value="transient">{{ m.npcMobilityTransient }}</option>
+                <option value="anchored">{{ m.npcMobilityAnchored }}</option>
+                <option value="companion">{{ m.npcMobilityCompanion }}</option>
               </select>
             </div>
 
@@ -523,7 +587,11 @@ function handleKeydown(e: KeyboardEvent): void {
 
           <div v-if="previewBanner" class="preview-summary-card">
             <strong>{{ previewBanner.appearance_callout }}</strong>
-            <span>{{ previewBanner.race }} · {{ previewBanner.gender }} · {{ previewBanner.body_type }}</span>
+            <span>
+              {{ translateRaceInfo(previewBanner.race, resolvedLocale, normalizedWorldRaces).name }} ·
+              {{ translateGender(previewBanner.gender, resolvedLocale) }} ·
+              {{ translateBodyType(previewBanner.body_type, resolvedLocale) }}
+            </span>
           </div>
         </template>
 
