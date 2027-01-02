@@ -2232,6 +2232,7 @@ function handleWsEvent(evt: WSEventPayload): void {
           id: evt.message_id,
           room_id: evt.room_id ?? currentRoomId.value,
           sender_type: evt.sender_type ?? 'user',
+          entry_type: evt.entry_type,
           beat_type: evt.beat_type,
           sender_id: evt.sender_id ?? 'player',
           sender_name: evt.sender_name ?? translateCharacterName('無名旅人', locale.value),
@@ -2280,6 +2281,7 @@ function handleWsEvent(evt: WSEventPayload): void {
           id: evt.message_id,
           room_id: evt.room_id ?? currentRoomId.value,
           sender_type: evt.sender_type ?? 'npc',
+          entry_type: evt.entry_type,
           beat_type: evt.beat_type,
           sender_id: evt.sender_id ?? 'npc',
           sender_name: evt.sender_name ?? 'NPC',
@@ -2355,6 +2357,7 @@ function handleWsEvent(evt: WSEventPayload): void {
           id: evt.message_id,
           room_id: evt.room_id ?? currentRoomId.value,
           sender_type: evt.sender_type ?? 'npc',
+          entry_type: evt.entry_type,
           beat_type: evt.beat_type,
           sender_id: evt.sender_id ?? 'npc',
           sender_name: evt.sender_name ?? 'NPC',
@@ -2369,6 +2372,7 @@ function handleWsEvent(evt: WSEventPayload): void {
         session.messages.push(target)
       }
       target.content = evt.content ?? target.content
+      target.entry_type = evt.entry_type ?? target.entry_type
       target.beat_type = evt.beat_type ?? target.beat_type
       target.sender_avatar_url = evt.sender_avatar_url ?? target.sender_avatar_url
       target.star_timestamp = evt.star_timestamp ?? target.star_timestamp
@@ -3042,6 +3046,7 @@ function sendChatMessage(): void {
           id,
           room_id: currentRoomId.value,
           sender_type: 'user',
+          entry_type: seg.kind === 'action' ? 'action' : 'dialogue',
           beat_type: seg.kind === 'action' ? 'action_only' : 'dialogue',
           sender_id: user.value?.sub ?? 'player-1',
           sender_name: wireSenderName,
