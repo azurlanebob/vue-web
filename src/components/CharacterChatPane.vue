@@ -340,11 +340,96 @@ defineExpose({
         </p>
       </article>
 
+      <!-- Independent Player & Peer Traveler Action Bar -->
+      <article
+        v-else-if="msg.sender_type === 'user' && isActionMessage(msg)"
+        class="msg-action-bar"
+        :class="isOwnUserMessage(msg) ? 'is-user' : 'is-peer-traveler'"
+      >
+        <template v-if="!isOwnUserMessage(msg)">
+          <button
+            v-if="resolveMessageCharacterAvatar(msg)"
+            type="button"
+            class="action-avatar-btn"
+            :title="locale.startsWith('zh') ? '點擊展開全身立繪' : 'Expand full-body portrait'"
+            @click="
+              emit('inspect-character', {
+                characterId: peerCharacterId(msg),
+                imageUrl: resolveMessageCharacterAvatar(msg)!,
+                displayName: displayPeerSenderName(msg),
+                isSelf: false,
+              })
+            "
+          >
+            <img
+              :src="resolveMessageCharacterAvatar(msg)!"
+              :alt="displayPeerSenderName(msg)"
+              class="action-avatar"
+              @error="emit('avatar-broken', resolveMessageCharacterAvatar(msg)!)"
+            />
+          </button>
+          <div v-else class="action-avatar-monogram peer-avatar-monogram">
+            {{ displayPeerSenderName(msg).slice(0, 1) }}
+          </div>
+          <div class="action-bar-body">
+            <span class="action-actor-name">{{ displayPeerSenderName(msg) }}</span>
+            <p class="action-bar-text">{{ displayedMessageContent(msg) }}</p>
+            <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
+            <button
+              v-if="canToggleOriginal(msg)"
+              type="button"
+              class="btn-toggle-original"
+              @click="emit('toggle-original', msg.id)"
+            >
+              {{ showOriginalById[msg.id] ? messagesCopy.showTranslated : messagesCopy.showOriginal }}
+            </button>
+          </div>
+        </template>
+        <template v-else>
+          <div class="action-bar-body">
+            <span class="action-actor-name">
+              {{ msg.sender_id === userSub || isOwnUserMessage(msg) ? adventurerName : translateCharacterName(msg.sender_name, locale) }}
+            </span>
+            <p class="action-bar-text">{{ displayedMessageContent(msg) }}</p>
+            <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
+            <button
+              v-if="canToggleOriginal(msg)"
+              type="button"
+              class="btn-toggle-original"
+              @click="emit('toggle-original', msg.id)"
+            >
+              {{ showOriginalById[msg.id] ? messagesCopy.showTranslated : messagesCopy.showOriginal }}
+            </button>
+          </div>
+          <button
+            v-if="resolveMessageCharacterAvatar(msg)"
+            type="button"
+            class="action-avatar-btn"
+            :title="locale.startsWith('zh') ? '點擊展開全身立繪' : 'Expand full-body portrait'"
+            @click="
+              emit('inspect-character', {
+                characterId: session.characterId,
+                imageUrl: resolveMessageCharacterAvatar(msg)!,
+                displayName: adventurerName,
+                isSelf: true,
+              })
+            "
+          >
+            <img
+              :src="resolveMessageCharacterAvatar(msg)!"
+              :alt="adventurerName"
+              class="action-avatar"
+              @error="emit('avatar-broken', resolveMessageCharacterAvatar(msg)!)"
+            />
+          </button>
+        </template>
+      </article>
+
       <!-- Player & Peer Traveler Bubbles -->
       <article
         v-else-if="msg.sender_type === 'user'"
         class="msg-row"
-        :class="[isOwnUserMessage(msg) ? 'is-user' : 'is-peer-traveler', { 'is-action-only': isActionMessage(msg) }]"
+        :class="isOwnUserMessage(msg) ? 'is-user' : 'is-peer-traveler'"
       >
         <template v-if="!isOwnUserMessage(msg)">
           <button
@@ -739,6 +824,19 @@ defineExpose({
   border-left: 2px solid rgba(214, 168, 86, 0.38);
   background: rgba(24, 21, 33, 0.42);
   color: rgba(236, 224, 200, 0.86);
+}
+
+.msg-action-bar.is-user {
+  align-self: flex-end;
+  padding: 0.36rem 0.52rem 0.36rem 0.78rem;
+  border-left: none;
+  border-right: 2px solid rgba(240, 201, 122, 0.48);
+  background: rgba(114, 72, 30, 0.24);
+}
+
+.msg-action-bar.is-peer-traveler {
+  border-left-color: rgba(94, 212, 198, 0.45);
+  background: rgba(22, 40, 52, 0.42);
 }
 
 .action-avatar-btn {

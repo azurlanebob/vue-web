@@ -1,3 +1,4 @@
+import { nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import NpcCreationModal from '@/components/NpcCreationModal.vue'
@@ -444,5 +445,74 @@ describe('BOB-59 Creation & Detail Modals', () => {
     expect(wrapper.find('#npc-gender').text()).toContain('Female')
     expect(wrapper.find('#npc-body-type').text()).toContain('Slender')
     expect(wrapper.find('#npc-race').text()).toContain('Elf')
+  })
+
+  it('NpcDetailModal opens dialog immediately with initialNpc seed before backend fetch settles', async () => {
+    let resolveFetch!: (value: unknown) => void
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            resolveFetch = resolve
+          }),
+      ),
+    )
+
+    const wrapper = mount(NpcDetailModal, {
+      props: {
+        open: true,
+        npcId: 'npc-fast-1',
+        worldId: 'world_medieval',
+        roomId: 'tavern-1',
+        characterId: 'char-1',
+        locale: 'zh-TW',
+        apiBaseUrl: 'https://ws-uat.azurlane.uk',
+        initialNpc: {
+          id: 'npc-fast-1',
+          name: '港邊市集的女子',
+          race: '人類',
+          gender: 'female',
+          bodyType: '纖細',
+          avatar: 'https://cdn.example/avatar.webp',
+          badgeColor: '#9a6d38',
+          bio: '站在攤販旁的女子。',
+          appearanceSummary: '站在攤販旁的女子。',
+          knownByViewer: false,
+        },
+      },
+    })
+    await nextTick()
+    await nextTick()
+
+    // Dialog must already be open with seeded chips even while fetch is still pending
+    expect(HTMLDialogElement.prototype.showModal).toHaveBeenCalled()
+    expect(wrapper.find('#npc-detail-title').text()).toBe('港邊市集的女子')
+    expect(wrapper.find('.meta-chips').text()).toContain('女性')
+
+    resolveFetch({
+      ok: true,
+      json: async () => ({
+        data: {
+          id: 'npc-fast-1',
+          display_name: '港邊市集的女子',
+          known_by_viewer: false,
+          entity_kind: 'sentient',
+          can_speak: true,
+          race: '人類',
+          gender: 'female',
+          body_type: '纖細',
+          mobility: 'transient',
+          appearance_summary: '站在攤販旁的女子。',
+          relationship_label: '陌生人',
+          known_facts: [],
+          can_edit: true,
+          race_locked: true,
+          gender_locked: true,
+        },
+      }),
+    })
+    await flushPromises()
+    expect(wrapper.find('.creator-edit-panel').exists()).toBe(true)
   })
 })

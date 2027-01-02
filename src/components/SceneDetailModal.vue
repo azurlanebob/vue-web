@@ -8,7 +8,7 @@ import {
   translateSceneObjectName,
 } from '@/i18n/gameTerms'
 import type { SupportedLocale } from '@/i18n/locales'
-import type { LocationDetailView } from '@/types/rpg'
+import type { LocationDetailView, SceneSnapshot } from '@/types/rpg'
 
 const props = withDefaults(
   defineProps<{
@@ -18,12 +18,14 @@ const props = withDefaults(
     roomId: string
     characterId: string
     starTimestamp?: number
+    initialScene?: SceneSnapshot | null
     locale: SupportedLocale | string
     apiBaseUrl: string
     token?: string | null
   }>(),
   {
     starTimestamp: 0,
+    initialScene: null,
     token: null,
   },
 )
@@ -51,9 +53,60 @@ const editDescription = ref('')
 const editEnvType = ref('outdoor_mild')
 const editSecurity = ref('normal')
 const editTraffic = ref('medium')
+let activeFetchCtrl: AbortController | null = null
+
+function seedFromInitialScene(): void {
+  const seed = props.initialScene
+  if (!seed || seed.location_id !== props.locationId) {
+    detail.value = null
+    return
+  }
+  detail.value = {
+    location: {
+      id: props.locationId,
+      world_id: props.worldId,
+      name: seed.location,
+      display_name: seed.location,
+      subtitle: seed.location_subtitle,
+      translations: seed.location_translations,
+      subtitle_translations: seed.location_subtitle_translations,
+      map_icon: seed.map_icon,
+      center_x: seed.pos_x ?? 0,
+      center_y: seed.pos_y ?? 0,
+      center_z: seed.pos_z ?? 0,
+      min_x: 0,
+      max_x: 0,
+      min_y: 0,
+      max_y: 0,
+      min_z: 0,
+      max_z: 0,
+      description: seed.location_summary,
+    },
+    display_name: seed.location,
+    display_subtitle: seed.location_subtitle,
+    status: seed.location_status || 'intact',
+    summary: seed.location_summary,
+    visual_url: seed.location_visual_url,
+    visible_objects: (seed.visible_objects ?? []).map((o) => ({
+      id: o.id,
+      name: o.name,
+      status: o.status,
+    })),
+    parent_macro_region: null,
+    can_edit: false,
+  }
+  editName.value = seed.location || ''
+  editSubtitle.value = seed.location_subtitle || ''
+  editDescription.value = seed.location_summary || ''
+}
 
 async function loadDetail(): Promise<void> {
   if (!props.locationId) return
+  activeFetchCtrl?.abort()
+  const ctrl = new AbortController()
+  activeFetchCtrl = ctrl
+  const targetLocId = props.locationId
+
   loading.value = true
   errorMessage.value = ''
   successMessage.value = ''
@@ -65,15 +118,17 @@ async function loadDetail(): Promise<void> {
       as_of_star_timestamp: String(props.starTimestamp || 0),
     })
     const res = await fetch(
-      `${props.apiBaseUrl}/v1/worlds/${encodeURIComponent(props.worldId || 'world-default')}/locations/${encodeURIComponent(props.locationId)}/detail?${qs.toString()}`,
+      `${props.apiBaseUrl}/v1/worlds/${encodeURIComponent(props.worldId || 'world-default')}/locations/${encodeURIComponent(targetLocId)}/detail?${qs.toString()}`,
       {
         credentials: 'include',
+        signal: ctrl.signal,
         headers: {
           ...(props.token ? { Authorization: `Bearer ${props.token}` } : {}),
         },
       },
     )
     const json = await res.json().catch(() => ({}))
+    if (ctrl.signal.aborted || props.locationId !== targetLocId) return
     if (!res.ok || !json?.data) {
       errorMessage.value = json?.message || m.value.errRequestFailed
       return
@@ -87,25 +142,33 @@ async function loadDetail(): Promise<void> {
     editSecurity.value = v.location?.security_level || 'normal'
     editTraffic.value = v.location?.traffic_level || 'medium'
   } catch (err) {
+    if (ctrl.signal.aborted) return
     errorMessage.value = err instanceof Error ? err.message : m.value.errRequestFailed
   } finally {
-    loading.value = false
+    if (activeFetchCtrl === ctrl) {
+      loading.value = false
+    }
   }
 }
 
 watch(
   () => [props.open, props.locationId] as const,
   async ([isOpen]) => {
-    const dlg = dialogRef.value
     if (isOpen) {
-      await loadDetail()
+      seedFromInitialScene()
       await nextTick()
+      const dlg = dialogRef.value
       if (dlg && !dlg.open) {
         dlg.showModal?.()
       }
       closeBtnRef.value?.focus()
-    } else if (dlg && dlg.open) {
-      dlg.close?.()
+      void loadDetail()
+    } else {
+      activeFetchCtrl?.abort()
+      const dlg = dialogRef.value
+      if (dlg && dlg.open) {
+        dlg.close?.()
+      }
     }
   },
   { immediate: true },
@@ -187,7 +250,7 @@ async function saveEdits(): Promise<void> {
         <button ref="closeBtnRef" type="button" class="close-x-btn" :aria-label="m.closeBtn" @click="emit('close')">✕</button>
       </header>
 
-      <div v-if="loading" class="loading-box">{{ m.loadingText }}</div>
+      <div v-if="loading && !detail" class="loading-box">{{ m.loadingText }}</div>
 
       <template v-else-if="detail">
         <div v-if="detail.visual_url" class="scene-visual-wrap">

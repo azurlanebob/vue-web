@@ -10,7 +10,7 @@ import {
   translateRaceInfo,
 } from '@/i18n/gameTerms'
 import type { SupportedLocale } from '@/i18n/locales'
-import type { NpcDetailView, WorldRaceConfig } from '@/types/rpg'
+import type { NpcDetailView, NpcProfile, WorldRaceConfig } from '@/types/rpg'
 
 const props = withDefaults(
   defineProps<{
@@ -21,6 +21,7 @@ const props = withDefaults(
     characterId: string
     starTimestamp?: number
     worldRaces?: WorldRaceConfig[]
+    initialNpc?: NpcProfile | null
     locale: SupportedLocale | string
     apiBaseUrl: string
     token?: string | null
@@ -29,6 +30,7 @@ const props = withDefaults(
   {
     starTimestamp: 0,
     worldRaces: () => [],
+    initialNpc: null,
     token: null,
     liveAvatarUrl: null,
   },
@@ -57,9 +59,47 @@ const editDemeanor = ref('')
 const editSpeakingStyle = ref('')
 const editStoryBackground = ref('')
 const editMobility = ref<'transient' | 'anchored' | 'companion'>('transient')
+let activeFetchCtrl: AbortController | null = null
+
+function seedFromInitialNpc(): void {
+  const seed = props.initialNpc
+  if (!seed || seed.id !== props.npcId) {
+    detail.value = null
+    return
+  }
+  const appSum = seed.appearanceSummary || seed.bio || ''
+  detail.value = {
+    id: seed.id,
+    display_name: seed.name,
+    known_by_viewer: seed.knownByViewer ?? true,
+    entity_kind: seed.entity_kind || 'sentient',
+    can_speak: seed.can_speak ?? seed.entity_kind !== 'creature',
+    race: seed.race || '人類',
+    gender: seed.gender || '',
+    body_type: seed.bodyType || '',
+    size_tier: seed.sizeTier || 'medium',
+    mobility: seed.mobility || 'transient',
+    home_location: seed.homeLocation || '',
+    appearance_summary: appSum,
+    avatar_url: props.liveAvatarUrl || seed.avatar || '',
+    relationship_label: '',
+    known_facts: [],
+    can_edit: false,
+    race_locked: true,
+    gender_locked: true,
+  }
+  editAppearance.value = appSum
+  editMobility.value =
+    seed.mobility === 'anchored' || seed.mobility === 'companion' ? seed.mobility : 'transient'
+}
 
 async function loadDetail(): Promise<void> {
   if (!props.npcId) return
+  activeFetchCtrl?.abort()
+  const ctrl = new AbortController()
+  activeFetchCtrl = ctrl
+  const targetNpcId = props.npcId
+
   loading.value = true
   errorMessage.value = ''
   successMessage.value = ''
@@ -71,15 +111,17 @@ async function loadDetail(): Promise<void> {
       as_of_star_timestamp: String(props.starTimestamp || 0),
     })
     const res = await fetch(
-      `${props.apiBaseUrl}/v1/worlds/${encodeURIComponent(props.worldId || 'world-default')}/npcs/${encodeURIComponent(props.npcId)}/detail?${qs.toString()}`,
+      `${props.apiBaseUrl}/v1/worlds/${encodeURIComponent(props.worldId || 'world-default')}/npcs/${encodeURIComponent(targetNpcId)}/detail?${qs.toString()}`,
       {
         credentials: 'include',
+        signal: ctrl.signal,
         headers: {
           ...(props.token ? { Authorization: `Bearer ${props.token}` } : {}),
         },
       },
     )
     const json = await res.json().catch(() => ({}))
+    if (ctrl.signal.aborted || props.npcId !== targetNpcId) return
     if (!res.ok || !json?.data) {
       errorMessage.value = json?.message || m.value.errRequestFailed
       return
@@ -93,25 +135,33 @@ async function loadDetail(): Promise<void> {
     editMobility.value =
       v.mobility === 'anchored' || v.mobility === 'companion' ? v.mobility : 'transient'
   } catch (err) {
+    if (ctrl.signal.aborted) return
     errorMessage.value = err instanceof Error ? err.message : m.value.errRequestFailed
   } finally {
-    loading.value = false
+    if (activeFetchCtrl === ctrl) {
+      loading.value = false
+    }
   }
 }
 
 watch(
   () => [props.open, props.npcId] as const,
   async ([isOpen]) => {
-    const dlg = dialogRef.value
     if (isOpen) {
-      await loadDetail()
+      seedFromInitialNpc()
       await nextTick()
+      const dlg = dialogRef.value
       if (dlg && !dlg.open) {
         dlg.showModal?.()
       }
       closeBtnRef.value?.focus()
-    } else if (dlg && dlg.open) {
-      dlg.close?.()
+      void loadDetail()
+    } else {
+      activeFetchCtrl?.abort()
+      const dlg = dialogRef.value
+      if (dlg && dlg.open) {
+        dlg.close?.()
+      }
     }
   },
   { immediate: true },
@@ -194,7 +244,7 @@ async function saveEdits(): Promise<void> {
         <button ref="closeBtnRef" type="button" class="close-x-btn" :aria-label="m.closeBtn" @click="emit('close')">✕</button>
       </header>
 
-      <div v-if="loading" class="loading-box">{{ m.loadingText }}</div>
+      <div v-if="loading && !detail" class="loading-box">{{ m.loadingText }}</div>
 
       <template v-else-if="detail">
         <div class="detail-body">
@@ -204,7 +254,7 @@ async function saveEdits(): Promise<void> {
 
           <div class="detail-info">
             <p class="info-row">
-              <strong>{{ m.npcRelationshipLabel }}：</strong>{{ translateNpcRelationship(detail.relationship_label, resolvedLocale) }}
+              <strong>{{ m.npcRelationshipLabel }}：</strong>{{ loading && !detail.relationship_label ? m.loadingText : translateNpcRelationship(detail.relationship_label, resolvedLocale) }}
             </p>
             <p class="info-row">
               <strong>{{ m.npcAppearanceLabel }}：</strong>{{ detail.appearance_summary }}
