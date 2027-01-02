@@ -29,12 +29,26 @@ export interface CreationMessages {
   npcGenderImmutableHint: string
   npcBodyTypeLabel: string
   npcSizeTierLabel: string
+  npcSizeTiny: string
+  npcSizeSmall: string
+  npcSizeMedium: string
+  npcSizeLarge: string
+  npcSizeHuge: string
+  npcSizeColossal: string
   npcTrueNameLabel: string
   npcTrueNamePlaceholder: string
   npcKnownByPlayerLabel: string
   npcKnownByPlayerHint: string
   npcMobilityLabel: string
+  npcMobilityTransient: string
+  npcMobilityAnchored: string
+  npcMobilityCompanion: string
   npcAcquaintanceLabel: string
+  npcAcqStranger: string
+  npcAcqAcquainted: string
+  npcAcqFriendly: string
+  npcAcqClose: string
+  npcAcqHostile: string
   npcDescLabel: string
   npcDescPlaceholder: string
   npcJoinFocusLabel: string
@@ -62,9 +76,23 @@ export interface CreationMessages {
   sceneScaleLargeLandmark: string
   sceneScaleMacroDomain: string
   sceneMacroTerrainLabel: string
+  sceneTerrainForest: string
+  sceneTerrainMountain: string
+  sceneTerrainSea: string
+  sceneTerrainSwamp: string
+  sceneTerrainWasteland: string
   sceneEnvTypeLabel: string
+  sceneEnvIndoor: string
+  sceneEnvOutdoorMild: string
+  sceneEnvHarsh: string
   sceneSecurityLabel: string
+  sceneSecStrict: string
+  sceneSecNormal: string
+  sceneSecLawless: string
   sceneTrafficLabel: string
+  sceneTrafQuiet: string
+  sceneTrafMedium: string
+  sceneTrafBustling: string
   sceneDescLabel: string
   sceneDescPlaceholder: string
   sceneMoveImmediatelyLabel: string
@@ -107,6 +135,7 @@ export interface CreationMessages {
   errOutOfWorld: string
   errDuplicateTrueName: string
   errForbidden: string
+  errRequestFailed: string
 }
 
 const EN_CREATION: CreationMessages = {
@@ -139,12 +168,26 @@ const EN_CREATION: CreationMessages = {
   npcGenderImmutableHint: 'Locked permanently after creation',
   npcBodyTypeLabel: 'Build / Physique',
   npcSizeTierLabel: 'Size Tier',
+  npcSizeTiny: 'Tiny',
+  npcSizeSmall: 'Small',
+  npcSizeMedium: 'Medium',
+  npcSizeLarge: 'Large',
+  npcSizeHuge: 'Huge',
+  npcSizeColossal: 'Colossal',
   npcTrueNameLabel: 'True Name (optional, unique in world)',
   npcTrueNamePlaceholder: 'Leave blank if nameless or unknown',
   npcKnownByPlayerLabel: 'My character already knows their name',
   npcKnownByPlayerHint: 'If unchecked, strangers only see appearance until they introduce themselves.',
   npcMobilityLabel: 'Role / Presence',
+  npcMobilityTransient: 'Passing Traveler',
+  npcMobilityAnchored: 'Local Resident',
+  npcMobilityCompanion: 'Traveling Companion',
   npcAcquaintanceLabel: 'Initial Relationship',
+  npcAcqStranger: 'Stranger (First Meeting)',
+  npcAcqAcquainted: 'Acquainted',
+  npcAcqFriendly: 'Friendly / Old Friend',
+  npcAcqClose: 'Close Confidant / Kin',
+  npcAcqHostile: 'Hostile / Rival',
   npcDescLabel: 'Appearance & Background',
   npcDescPlaceholder: 'Describe attire, scars, bearing, or how they first meet you...',
   npcJoinFocusLabel: 'Step right into active conversation',
@@ -171,9 +214,23 @@ const EN_CREATION: CreationMessages = {
   sceneScaleLargeLandmark: 'Grand Landmark (~600m)',
   sceneScaleMacroDomain: 'Vast Territory (6km × 6km)',
   sceneMacroTerrainLabel: 'Territory Terrain',
+  sceneTerrainForest: 'Forest / Deep Woods',
+  sceneTerrainMountain: 'Mountains / Peaks',
+  sceneTerrainSea: 'Sea / Archipelago',
+  sceneTerrainSwamp: 'Swamp / Mire',
+  sceneTerrainWasteland: 'Wasteland / Badlands',
   sceneEnvTypeLabel: 'Environment',
+  sceneEnvIndoor: 'Indoor Shelter',
+  sceneEnvOutdoorMild: 'Mild Outdoors',
+  sceneEnvHarsh: 'Harsh Wilderness',
   sceneSecurityLabel: 'Security',
+  sceneSecStrict: 'Heavily Guarded',
+  sceneSecNormal: 'Ordinary Order',
+  sceneSecLawless: 'Lawless / Dangerous',
   sceneTrafficLabel: 'Foot Traffic',
+  sceneTrafQuiet: 'Quiet / Sparse',
+  sceneTrafMedium: 'Steady Travelers',
+  sceneTrafBustling: 'Bustling / Crowded',
   sceneDescLabel: 'Description & Atmosphere',
   sceneDescPlaceholder: 'Describe lighting, architecture, terrain landmarks...',
   sceneMoveImmediatelyLabel: 'Move to this scene right away',
@@ -213,6 +270,7 @@ const EN_CREATION: CreationMessages = {
   errOutOfWorld: 'Details include elements outside this world setting.',
   errDuplicateTrueName: 'Another figure in this world already bears that true name.',
   errForbidden: 'Only the creator can modify this entry.',
+  errRequestFailed: 'Unable to complete the request right now. Please try again.',
 }
 
 const ZH_TW_CREATION: CreationMessages = {
@@ -245,12 +303,26 @@ const ZH_TW_CREATION: CreationMessages = {
   npcGenderImmutableHint: '定案後永久鎖死不可修改',
   npcBodyTypeLabel: '體態',
   npcSizeTierLabel: '體型量級',
+  npcSizeTiny: '極小',
+  npcSizeSmall: '小型',
+  npcSizeMedium: '中型',
+  npcSizeLarge: '大型',
+  npcSizeHuge: '巨型',
+  npcSizeColossal: '超巨型',
   npcTrueNameLabel: '真實姓名（選填，全服不可重複）',
   npcTrueNamePlaceholder: '若尚無姓名可留白',
   npcKnownByPlayerLabel: '主角已認識他／知道名字',
   npcKnownByPlayerHint: '未勾選時，陌生人僅見外貌稱呼，NPC 仍知道自己的真名直到自報或相識。',
   npcMobilityLabel: '出場定位',
+  npcMobilityTransient: '偶遇過客',
+  npcMobilityAnchored: '常駐此地人物',
+  npcMobilityCompanion: '隨行同伴',
   npcAcquaintanceLabel: '初始關係',
+  npcAcqStranger: '初見陌生人',
+  npcAcqAcquainted: '認識／點頭之交',
+  npcAcqFriendly: '友善／老朋友',
+  npcAcqClose: '摯友／親人／密友',
+  npcAcqHostile: '敵對／宿敵',
   npcDescLabel: '外貌與背景描述',
   npcDescPlaceholder: '描述衣著、氣質、神態或初遇情境（符合當前世界觀）...',
   npcJoinFocusLabel: '立即加入當前對話焦點',
@@ -277,9 +349,23 @@ const ZH_TW_CREATION: CreationMessages = {
   sceneScaleLargeLandmark: '大型地標（約 600m）',
   sceneScaleMacroDomain: '廣闊大域（6km×6km，留白區域 + 入口外圍區）',
   sceneMacroTerrainLabel: '大域地形',
+  sceneTerrainForest: '森林／密林',
+  sceneTerrainMountain: '山脈／險峰',
+  sceneTerrainSea: '海域／群島',
+  sceneTerrainSwamp: '沼澤／泥淖',
+  sceneTerrainWasteland: '荒原／沙海',
   sceneEnvTypeLabel: '環境類型',
+  sceneEnvIndoor: '室內庇護',
+  sceneEnvOutdoorMild: '一般戶外',
+  sceneEnvHarsh: '險惡荒野',
   sceneSecurityLabel: '治安等級',
+  sceneSecStrict: '戒備森嚴',
+  sceneSecNormal: '普通治安',
+  sceneSecLawless: '法外險境',
   sceneTrafficLabel: '人潮流量',
+  sceneTrafQuiet: '人煙稀少',
+  sceneTrafMedium: '旅人往來',
+  sceneTrafBustling: '繁華喧囂',
   sceneDescLabel: '場景描述與氛圍',
   sceneDescPlaceholder: '描述周遭地形、光源、建築或地標線索...',
   sceneMoveImmediatelyLabel: '建立後立即移動到此場景',
@@ -319,6 +405,7 @@ const ZH_TW_CREATION: CreationMessages = {
   errOutOfWorld: '輸入內容含有超出當前世界觀的設定，請調整為奇幻世界描述。',
   errDuplicateTrueName: '此世界中已有同名 NPC 存在，請改用不同真名。',
   errForbidden: '只有建立者本人可以編修此項目。',
+  errRequestFailed: '目前無法完成此操作，請稍後再試。',
 }
 
 const ZH_CN_CREATION: CreationMessages = {
@@ -351,12 +438,26 @@ const ZH_CN_CREATION: CreationMessages = {
   npcGenderImmutableHint: '定案后永久锁定不可修改',
   npcBodyTypeLabel: '体态',
   npcSizeTierLabel: '体型量级',
+  npcSizeTiny: '极小',
+  npcSizeSmall: '小型',
+  npcSizeMedium: '中型',
+  npcSizeLarge: '大型',
+  npcSizeHuge: '巨型',
+  npcSizeColossal: '超巨型',
   npcTrueNameLabel: '真实姓名（选填，全服不可重复）',
   npcTrueNamePlaceholder: '若尚无姓名可留空',
   npcKnownByPlayerLabel: '主角已认识他／知道名字',
   npcKnownByPlayerHint: '未勾选时，陌生人仅见外貌称呼，NPC 仍知道自己的真名直到自报或相识。',
   npcMobilityLabel: '出场定位',
+  npcMobilityTransient: '偶遇过客',
+  npcMobilityAnchored: '常驻此地人物',
+  npcMobilityCompanion: '随行同伴',
   npcAcquaintanceLabel: '初始关系',
+  npcAcqStranger: '初见陌生人',
+  npcAcqAcquainted: '认识／点头之交',
+  npcAcqFriendly: '友善／老朋友',
+  npcAcqClose: '挚友／亲人／密友',
+  npcAcqHostile: '敌对／宿敌',
   npcDescLabel: '外貌与背景描述',
   npcDescPlaceholder: '描述衣着、气质、神态或初遇情境（符合当前世界观）...',
   npcJoinFocusLabel: '立即加入当前对话焦点',
@@ -381,9 +482,23 @@ const ZH_CN_CREATION: CreationMessages = {
   sceneScaleLargeLandmark: '大型地标（约 600m）',
   sceneScaleMacroDomain: '广阔大域（6km×6km，留白区域 + 入口外围区）',
   sceneMacroTerrainLabel: '大域地形',
+  sceneTerrainForest: '森林／密林',
+  sceneTerrainMountain: '山脉／险峰',
+  sceneTerrainSea: '海域／群岛',
+  sceneTerrainSwamp: '沼泽／泥淖',
+  sceneTerrainWasteland: '荒原／沙海',
   sceneEnvTypeLabel: '环境类型',
+  sceneEnvIndoor: '室内庇护',
+  sceneEnvOutdoorMild: '一般户外',
+  sceneEnvHarsh: '险恶荒野',
   sceneSecurityLabel: '治安等级',
+  sceneSecStrict: '戒备森严',
+  sceneSecNormal: '普通治安',
+  sceneSecLawless: '法外险境',
   sceneTrafficLabel: '人潮流量',
+  sceneTrafQuiet: '人烟稀少',
+  sceneTrafMedium: '旅人往来',
+  sceneTrafBustling: '繁华喧嚣',
   sceneDescLabel: '场景描述与氛围',
   sceneDescPlaceholder: '描述周遭地形、光源、建筑或地标线索...',
   sceneMoveImmediatelyLabel: '创建后立即移动到此场景',
@@ -420,6 +535,7 @@ const ZH_CN_CREATION: CreationMessages = {
   errOutOfWorld: '输入内容含有超出当前世界观的设定，请调整为奇幻世界描述。',
   errDuplicateTrueName: '此世界中已有同名 NPC 存在，请改用不同真名。',
   errForbidden: '只有创建者本人可以编修此项目。',
+  errRequestFailed: '目前无法完成此操作，请稍后再试。',
 }
 
 const JA_CREATION: CreationMessages = {
@@ -454,6 +570,34 @@ const JA_CREATION: CreationMessages = {
   sceneSubmitBtn: '確定',
   sceneCancelBtn: 'キャンセル',
   npcDetailTitle: '人物プロフィール',
+  npcSizeTiny: '極小',
+  npcSizeSmall: '小型',
+  npcSizeMedium: '中型',
+  npcSizeLarge: '大型',
+  npcSizeHuge: '巨大',
+  npcSizeColossal: '超巨大',
+  npcMobilityTransient: '通りすがりの旅人',
+  npcMobilityAnchored: 'この地の住人',
+  npcMobilityCompanion: '同行者',
+  npcAcqStranger: '初対面',
+  npcAcqAcquainted: '顔見知り',
+  npcAcqFriendly: '友人',
+  npcAcqClose: '親しい間柄・身内',
+  npcAcqHostile: '敵対関係',
+  sceneTerrainForest: '森林・密林',
+  sceneTerrainMountain: '山岳・険峰',
+  sceneTerrainSea: '海域・群島',
+  sceneTerrainSwamp: '沼地・湿地帯',
+  sceneTerrainWasteland: '荒野・砂漠',
+  sceneEnvIndoor: '屋内',
+  sceneEnvOutdoorMild: '穏やかな屋外',
+  sceneEnvHarsh: '過酷な荒野',
+  sceneSecStrict: '厳重な警備',
+  sceneSecNormal: '通常の治安',
+  sceneSecLawless: '無法地帯',
+  sceneTrafQuiet: '人通りが少ない',
+  sceneTrafMedium: '往来あり',
+  sceneTrafBustling: '賑わっている',
   sceneDetailTitle: 'シーン詳細',
   npcSaveEditBtn: '保存して立ち絵を更新',
   sceneSaveEditBtn: '保存して背景を更新',
@@ -481,6 +625,34 @@ const KO_CREATION: CreationMessages = {
   sceneSubmitBtn: '확인',
   sceneCancelBtn: '취소',
   npcDetailTitle: '인물 정보',
+  npcSizeTiny: '극소형',
+  npcSizeSmall: '소형',
+  npcSizeMedium: '중형',
+  npcSizeLarge: '대형',
+  npcSizeHuge: '거대형',
+  npcSizeColossal: '초거대형',
+  npcMobilityTransient: '지나가는 나그네',
+  npcMobilityAnchored: '지역 주민',
+  npcMobilityCompanion: '동행자',
+  npcAcqStranger: '낯선 이',
+  npcAcqAcquainted: '아는 사이',
+  npcAcqFriendly: '우호적 / 친구',
+  npcAcqClose: '친밀한 벗 / 가족',
+  npcAcqHostile: '적대적 / 숙적',
+  sceneTerrainForest: '숲 / 밀림',
+  sceneTerrainMountain: '산맥 / 험봉',
+  sceneTerrainSea: '바다 / 군도',
+  sceneTerrainSwamp: '늪지 / 진창',
+  sceneTerrainWasteland: '황무지 / 사막',
+  sceneEnvIndoor: '실내',
+  sceneEnvOutdoorMild: '온화한 야외',
+  sceneEnvHarsh: '험준한 야외',
+  sceneSecStrict: '삼엄한 경비',
+  sceneSecNormal: '보통 치안',
+  sceneSecLawless: '무법 지대',
+  sceneTrafQuiet: '한적함',
+  sceneTrafMedium: '왕래 있음',
+  sceneTrafBustling: '번화함',
   sceneDetailTitle: '장면 상세',
   closeBtn: '닫기',
 }
