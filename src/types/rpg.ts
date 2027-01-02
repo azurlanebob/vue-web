@@ -261,6 +261,210 @@ export interface WorldLocationOption {
   construction_start_star_timestamp?: number
   built_at_star_timestamp?: number
   is_dynamic?: boolean
+  can_edit?: boolean
+}
+
+export interface MacroRegionFootprint {
+  id: string
+  world_id?: string
+  name: string
+  translations?: Record<string, string>
+  macro_terrain: 'forest' | 'mountain' | 'sea' | 'swamp' | 'wasteland' | string
+  min_x: number
+  max_x: number
+  min_y: number
+  max_y: number
+  created_star_timestamp?: number
+}
+
+export interface ExistingNPCOption {
+  id: string
+  name: string
+  display_name?: string
+  race?: string
+  appearance_summary?: string
+  location?: string
+  scene_tier?: string
+}
+
+export interface ExistingLocationOption {
+  id: string
+  name: string
+  display_name?: string
+  subtitle?: string
+  map_icon?: string
+  environment_type?: string
+  location_kind?: string
+}
+
+export interface PendingNPCCreationDraft {
+  draft_id: string
+  name?: string
+  appearance_callout?: string
+  canonical_name?: string
+  entity_kind: 'sentient' | 'creature' | string
+  race: string
+  gender?: string
+  body_type?: string
+  size_tier?: string
+  mobility?: string
+  initial_acquaintance_status?: string
+  known_by_player: boolean
+  description?: string
+  source_quote?: string
+  coop_segment_speaker?: string
+  join_focus: boolean
+  existing_npcs?: ExistingNPCOption[]
+}
+
+export interface PendingSceneCreationDraft {
+  draft_id: string
+  location_name: string
+  subtitle?: string
+  environment_type?: string
+  scale_tier?: 'small_indoor' | 'outpost_park' | 'large_landmark' | 'macro_domain' | string
+  macro_terrain?: string
+  security_level?: string
+  traffic_level?: string
+  description?: string
+  source_quote?: string
+  move_immediately: boolean
+  from_explicit_move: boolean
+  parent_macro_region?: MacroRegionFootprint | null
+  existing_locations?: ExistingLocationOption[]
+}
+
+export interface CreationPromptConfirmation {
+  pending_id: string
+  character_id?: string
+  steps: ('npc' | 'scene' | string)[]
+  npc_drafts?: PendingNPCCreationDraft[]
+  scene_draft?: PendingSceneCreationDraft | null
+  reason?: string
+}
+
+export interface NPCCreationAction {
+  draft_id?: string
+  action: 'create' | 'bind_existing' | 'cancel' | string
+  existing_npc_id?: string
+  alias_to_add?: string
+  entity_kind?: string
+  race?: string
+  gender?: string
+  body_type?: string
+  size_tier?: string
+  name?: string
+  known_by_player?: boolean
+  mobility?: string
+  initial_acquaintance_status?: string
+  description?: string
+  join_focus?: boolean
+}
+
+export interface SceneCreationAction {
+  draft_id?: string
+  action: 'create' | 'create_default' | 'bind_existing' | 'stay' | string
+  existing_loc_id?: string
+  alias_to_add?: string
+  location_name?: string
+  subtitle?: string
+  environment_type?: string
+  scale_tier?: string
+  macro_terrain?: string
+  security_level?: string
+  traffic_level?: string
+  description?: string
+  move_immediately?: boolean
+  independent_coords?: boolean
+}
+
+export interface CreationPromptResolution {
+  pending_id: string
+  character_id?: string
+  npc_actions?: NPCCreationAction[]
+  scene_action?: SceneCreationAction | null
+}
+
+export interface NpcDetailView {
+  id: string
+  display_name: string
+  known_by_viewer: boolean
+  entity_kind: 'sentient' | 'creature' | string
+  can_speak: boolean
+  race: string
+  gender?: string
+  body_type?: string
+  size_tier?: string
+  mobility: string
+  home_location?: string
+  appearance_summary: string
+  outward_demeanor?: string
+  speaking_style?: string
+  story_background?: string
+  avatar_url?: string
+  relationship_label: string
+  known_facts: Array<{
+    id?: string
+    category?: string
+    fact_summary: string
+    is_suspected?: boolean
+    star_timestamp?: number
+  }>
+  can_edit: boolean
+  race_locked: boolean
+  gender_locked: boolean
+}
+
+export interface LocationDetailView {
+  location: WorldMapLocation & {
+    description?: string
+    environment_type?: string
+    security_level?: string
+    traffic_level?: string
+  }
+  display_name: string
+  display_subtitle?: string
+  status: string
+  summary?: string
+  visual_url?: string
+  visible_objects: Array<{
+    id: string
+    name: string
+    display_name?: string
+    status?: string
+    quantity?: number
+  }>
+  parent_macro_region?: MacroRegionFootprint | null
+  can_edit: boolean
+}
+
+export interface NPCCreationPreviewResult {
+  valid: boolean
+  reason_code?: string
+  message?: string
+  entity_kind: string
+  race: string
+  gender: string
+  body_type: string
+  size_tier: string
+  appearance_summary: string
+  appearance_callout: string
+  rpg_class?: string
+  outward_demeanor?: string
+}
+
+export interface SceneCreationPreviewResult {
+  valid: boolean
+  reason_code?: string
+  message?: string
+  location_name: string
+  subtitle?: string
+  environment_type: string
+  scale_tier: string
+  macro_terrain?: string
+  map_icon: string
+  fused_landmark_name?: string
+  parent_macro_region?: MacroRegionFootprint | null
 }
 
 export interface WorldMapTenancy {
@@ -302,6 +506,210 @@ export interface WorldMapLocation {
   construction_start_star_timestamp?: number
   built_at_star_timestamp?: number
   is_dynamic?: boolean
+  can_edit?: boolean
+}
+
+export interface MacroRegionFootprint {
+  id: string
+  world_id?: string
+  name: string
+  translations?: Record<string, string>
+  macro_terrain: 'forest' | 'mountain' | 'sea' | 'swamp' | 'wasteland' | string
+  min_x: number
+  max_x: number
+  min_y: number
+  max_y: number
+  created_star_timestamp?: number
+}
+
+export interface ExistingNPCOption {
+  id: string
+  name: string
+  display_name?: string
+  race?: string
+  appearance_summary?: string
+  location?: string
+  scene_tier?: string
+}
+
+export interface ExistingLocationOption {
+  id: string
+  name: string
+  display_name?: string
+  subtitle?: string
+  map_icon?: string
+  environment_type?: string
+  location_kind?: string
+}
+
+export interface PendingNPCCreationDraft {
+  draft_id: string
+  name?: string
+  appearance_callout?: string
+  canonical_name?: string
+  entity_kind: 'sentient' | 'creature' | string
+  race: string
+  gender?: string
+  body_type?: string
+  size_tier?: string
+  mobility?: string
+  initial_acquaintance_status?: string
+  known_by_player: boolean
+  description?: string
+  source_quote?: string
+  coop_segment_speaker?: string
+  join_focus: boolean
+  existing_npcs?: ExistingNPCOption[]
+}
+
+export interface PendingSceneCreationDraft {
+  draft_id: string
+  location_name: string
+  subtitle?: string
+  environment_type?: string
+  scale_tier?: 'small_indoor' | 'outpost_park' | 'large_landmark' | 'macro_domain' | string
+  macro_terrain?: string
+  security_level?: string
+  traffic_level?: string
+  description?: string
+  source_quote?: string
+  move_immediately: boolean
+  from_explicit_move: boolean
+  parent_macro_region?: MacroRegionFootprint | null
+  existing_locations?: ExistingLocationOption[]
+}
+
+export interface CreationPromptConfirmation {
+  pending_id: string
+  character_id?: string
+  steps: ('npc' | 'scene' | string)[]
+  npc_drafts?: PendingNPCCreationDraft[]
+  scene_draft?: PendingSceneCreationDraft | null
+  reason?: string
+}
+
+export interface NPCCreationAction {
+  draft_id?: string
+  action: 'create' | 'bind_existing' | 'cancel' | string
+  existing_npc_id?: string
+  alias_to_add?: string
+  entity_kind?: string
+  race?: string
+  gender?: string
+  body_type?: string
+  size_tier?: string
+  name?: string
+  known_by_player?: boolean
+  mobility?: string
+  initial_acquaintance_status?: string
+  description?: string
+  join_focus?: boolean
+}
+
+export interface SceneCreationAction {
+  draft_id?: string
+  action: 'create' | 'create_default' | 'bind_existing' | 'stay' | string
+  existing_loc_id?: string
+  alias_to_add?: string
+  location_name?: string
+  subtitle?: string
+  environment_type?: string
+  scale_tier?: string
+  macro_terrain?: string
+  security_level?: string
+  traffic_level?: string
+  description?: string
+  move_immediately?: boolean
+  independent_coords?: boolean
+}
+
+export interface CreationPromptResolution {
+  pending_id: string
+  character_id?: string
+  npc_actions?: NPCCreationAction[]
+  scene_action?: SceneCreationAction | null
+}
+
+export interface NpcDetailView {
+  id: string
+  display_name: string
+  known_by_viewer: boolean
+  entity_kind: 'sentient' | 'creature' | string
+  can_speak: boolean
+  race: string
+  gender?: string
+  body_type?: string
+  size_tier?: string
+  mobility: string
+  home_location?: string
+  appearance_summary: string
+  outward_demeanor?: string
+  speaking_style?: string
+  story_background?: string
+  avatar_url?: string
+  relationship_label: string
+  known_facts: Array<{
+    id?: string
+    category?: string
+    fact_summary: string
+    is_suspected?: boolean
+    star_timestamp?: number
+  }>
+  can_edit: boolean
+  race_locked: boolean
+  gender_locked: boolean
+}
+
+export interface LocationDetailView {
+  location: WorldMapLocation & {
+    description?: string
+    environment_type?: string
+    security_level?: string
+    traffic_level?: string
+  }
+  display_name: string
+  display_subtitle?: string
+  status: string
+  summary?: string
+  visual_url?: string
+  visible_objects: Array<{
+    id: string
+    name: string
+    display_name?: string
+    status?: string
+    quantity?: number
+  }>
+  parent_macro_region?: MacroRegionFootprint | null
+  can_edit: boolean
+}
+
+export interface NPCCreationPreviewResult {
+  valid: boolean
+  reason_code?: string
+  message?: string
+  entity_kind: string
+  race: string
+  gender: string
+  body_type: string
+  size_tier: string
+  appearance_summary: string
+  appearance_callout: string
+  rpg_class?: string
+  outward_demeanor?: string
+}
+
+export interface SceneCreationPreviewResult {
+  valid: boolean
+  reason_code?: string
+  message?: string
+  location_name: string
+  subtitle?: string
+  environment_type: string
+  scale_tier: string
+  macro_terrain?: string
+  map_icon: string
+  fused_landmark_name?: string
+  parent_macro_region?: MacroRegionFootprint | null
 }
 
 export interface TravelEstimateResponse {
@@ -408,6 +816,7 @@ export interface LocationVisual {
 }
 
 export interface SceneSnapshot {
+  world_id?: string
   location_id?: string
   location: string
   location_translations?: Record<string, string>
@@ -637,6 +1046,11 @@ export interface NpcProfile {
   errand?: NpcErrandView
   discoveredStarTimestamp?: number
   departedStarTimestamp?: number
+  canEdit?: boolean
+  knownByViewer?: boolean
+  gender?: string
+  bodyType?: string
+  sizeTier?: string
 }
 
 export interface RawRoomNpc {
@@ -647,6 +1061,9 @@ export interface RawRoomNpc {
   aliases?: string[]
   name_timeline?: NpcNameTimelineEntry[]
   race?: string
+  gender?: string
+  body_type?: string
+  size_tier?: string
   entity_kind?: string
   can_speak?: boolean
   avatar_url?: string
@@ -661,6 +1078,8 @@ export interface RawRoomNpc {
   errand?: NpcErrandView
   discovered_star_timestamp?: number
   departed_star_timestamp?: number
+  can_edit?: boolean
+  known_by_viewer?: boolean
 }
 
 export interface WSEventPayload {
@@ -721,6 +1140,8 @@ export interface WSEventPayload {
   location_history?: string[]
   transition_reason?: string
   time_confirmation?: TimeAdvanceConfirmation
+  creation_confirmation?: CreationPromptConfirmation
+  creation_resolution?: CreationPromptResolution
   calendar_id?: string
   llm?: LLMStatusSnapshot
   llm_provider?: string
@@ -1076,6 +1497,11 @@ export function normalizeRoomNpc(raw: RawRoomNpc): NpcProfile {
     errand: raw.errand,
     discoveredStarTimestamp: raw.discovered_star_timestamp,
     departedStarTimestamp: raw.departed_star_timestamp,
+    canEdit: Boolean(raw.can_edit),
+    knownByViewer: raw.known_by_viewer ?? true,
+    gender: raw.gender,
+    bodyType: raw.body_type,
+    sizeTier: raw.size_tier,
   }
 }
 

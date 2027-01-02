@@ -3693,4 +3693,153 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     expect(wrapper.find('.portrait-lightbox-backdrop').exists()).toBe(true)
     wrapper.unmount()
   })
+
+  it('BOB-59 renders creation toolbar buttons with ? help and handles sequential NPC -> Scene prompt resolution', async () => {
+    const ownerChar = {
+      id: 'char-b59-ui',
+      user_sub: 'user-b59',
+      world_id: 'world_medieval',
+      name: '亞瑟',
+      is_active: true,
+      race: '人類',
+      appearance_template: 'ordinary',
+      appearance_notes: '旅裝',
+      birth_star_year: 1085,
+      birth_star_timestamp: 570240000,
+      starting_star_time: { year: 1085, month: 1, day: 1, hour: 12, minute: 0 },
+      current_star_time: { year: 1085, month: 1, day: 1, hour: 12, minute: 0 },
+      current_star_timestamp: 570240000,
+      starting_location: '港邊酒館',
+      visible_equipment: ['旅人斗篷'],
+      identity_card: {
+        names: [],
+        origins: [],
+        titles: [],
+        skills: [],
+        passives: [],
+        items: [],
+        backstory: '',
+      },
+    }
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async (input: string) => {
+        if (input.includes('/v1/characters') && !input.includes('knowledge') && !input.includes('activate')) {
+          return { ok: true, json: async () => ({ data: [ownerChar], active_character_id: ownerChar.id }) }
+        }
+        if (input.includes('/v1/worlds/world_medieval') && !input.includes('locations') && !input.includes('map')) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: { id: 'world_medieval', races: [{ key: 'human', label: '人類' }, { key: 'elf', label: '精靈' }] },
+            }),
+          }
+        }
+        return { ok: true, json: async () => ({ data: [], calendars: [] }) }
+      }),
+    )
+
+    if (typeof HTMLDialogElement !== 'undefined') {
+      HTMLDialogElement.prototype.showModal = vi.fn(function (this: HTMLDialogElement) {
+        this.setAttribute('open', '')
+      })
+      HTMLDialogElement.prototype.close = vi.fn(function (this: HTMLDialogElement) {
+        this.removeAttribute('open')
+      })
+    }
+    const wrapper = mount(StoryStageView, {
+      global: { stubs: { CharacterCardModal: true, NpcDetailModal: true, SceneDetailModal: true } },
+    })
+    await flushPromises()
+
+    const ws = MockWebSocket.instances[MockWebSocket.instances.length - 1]!
+    ws.emitServerEvent({
+      type: 'scene.snapshot',
+      character_id: ownerChar.id,
+      scene: {
+        world_id: 'world_medieval',
+        location_id: 'loc-tavern',
+        location: '港邊酒館',
+        weather: '晴朗微風',
+        time_of_day: '正午',
+        atmosphere: '安靜',
+        star_time: { year: 1085, month: 1, day: 1, hour: 12, minute: 0 },
+        star_timestamp: 570240000,
+      },
+      npcs: [],
+    })
+    await flushPromises()
+
+    // Both toolbar creation buttons & ? help buttons exist
+    expect(wrapper.find('.btn-create-npc').exists()).toBe(true)
+    expect(wrapper.find('.btn-create-scene').exists()).toBe(true)
+    const helpButtons = wrapper.findAll('.btn-create-help')
+    expect(helpButtons).toHaveLength(2)
+
+    await helpButtons[0]!.trigger('click')
+    expect(wrapper.find('.composer-help-popover').exists()).toBe(true)
+
+    // Simulate backend creation.prompt_required (Step 1: NPC -> Step 2: Scene)
+    ws.emitServerEvent({
+      type: 'creation.prompt_required',
+      character_id: ownerChar.id,
+      creation_confirmation: {
+        pending_id: 'cre-test-1',
+        character_id: ownerChar.id,
+        total_steps: 2,
+        steps: ['npc', 'scene'],
+        npc_drafts: [
+          {
+            draft_id: 'draft-npc-1',
+            appearance_callout: '銀髮精靈',
+            entity_kind: 'sentient',
+            race: '精靈',
+            gender: '女',
+            known_by_player: false,
+            join_focus: true,
+            description: '披著斗篷的精靈少女',
+          },
+        ],
+        scene_draft: {
+          draft_id: 'draft-scene-1',
+          location_name: '幽霧森林',
+          scale_tier: 'macro_domain',
+          macro_terrain: 'forest',
+          move_immediately: true,
+          from_explicit_move: false,
+        },
+      },
+    })
+    await flushPromises()
+
+    // Step 1 shows NpcCreationModal open
+    const dialogsBefore = wrapper.findAll('dialog.creation-dialog')
+    expect(dialogsBefore[0]!.find('#npc-creation-title').exists()).toBe(true)
+    expect(dialogsBefore[0]!.text()).toContain('第 1 / 2 步')
+
+    // Confirm Step 1 NPC
+    await dialogsBefore[0]!.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    // Step 2 switches to SceneCreationModal
+    const dialogsStep2 = wrapper.findAll('dialog.creation-dialog')
+    expect(dialogsStep2[1]!.find('#scene-creation-title').exists()).toBe(true)
+    expect(dialogsStep2[1]!.text()).toContain('第 2 / 2 步')
+
+    // Confirm Step 2 Scene -> sends WS creation.prompt.resolve
+    await dialogsStep2[1]!.find('form').trigger('submit.prevent')
+    await flushPromises()
+
+    const sentPayloads = ws.sent.map((raw) => JSON.parse(raw) as { type: string; creation_resolution?: Record<string, unknown> })
+    const resolvedMsg = sentPayloads.find((p) => p.type === 'creation.prompt.resolve')
+    expect(resolvedMsg).toBeTruthy()
+    expect(resolvedMsg!.creation_resolution).toMatchObject({
+      pending_id: 'cre-test-1',
+      npc_actions: [{ draft_id: 'draft-npc-1', action: 'create' }],
+      scene_action: { draft_id: 'draft-scene-1', action: 'create' },
+    })
+
+    wrapper.unmount()
+  })
 })

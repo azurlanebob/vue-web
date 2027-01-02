@@ -6,6 +6,7 @@ import {
   type ActorAvatar,
   type AdvancedCreationPreview,
   type CalendarConfig,
+  type MacroRegionFootprint,
   type NpcCharacterKnowledge,
   type PlayerCharacter,
   type RegionConfig,
@@ -50,6 +51,7 @@ const regions = ref<RegionConfig[]>([])
 const worldRaces = ref<WorldRaceConfig[]>([])
 const worldLocations = ref<WorldLocationOption[]>([])
 const worldMapLocations = ref<WorldMapLocation[]>([])
+const worldMapRegions = ref<MacroRegionFootprint[]>([])
 const loadingWorldMap = ref(false)
 const loadingCharacters = ref(false)
 const savingCharacter = ref(false)
@@ -253,13 +255,18 @@ export function useCharacters() {
           })
           if (!res.ok) continue
           const json = (await res.json()) as {
-            data?: WorldMapLocation[] | { locations?: WorldMapLocation[] }
+            data?: WorldMapLocation[] | { locations?: WorldMapLocation[]; regions?: MacroRegionFootprint[] }
           }
           const list = Array.isArray(json.data)
             ? json.data
             : Array.isArray(json.data?.locations)
               ? json.data.locations
               : null
+          if (!Array.isArray(json.data) && Array.isArray(json.data?.regions)) {
+            worldMapRegions.value = json.data.regions
+          } else if (base === chatHttpBase && list) {
+            worldMapRegions.value = []
+          }
           if (list) {
             worldMapLocations.value = list
             return list
@@ -788,6 +795,7 @@ export function useCharacters() {
     worldRaces,
     worldLocations,
     worldMapLocations,
+    worldMapRegions,
     loadingWorldMap,
     loadingCharacters,
     savingCharacter,

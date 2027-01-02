@@ -3,20 +3,26 @@ import { computed, nextTick, ref, watch } from 'vue'
 import { translateLocationDisplay } from '@/i18n/gameTerms'
 import type { SupportedLocale } from '@/i18n/locales'
 import { formatCompassBearing, getWorldMapMessages } from '@/i18n/worldMapMessages'
-import type { TravelEstimateResponse, WorldMapLocation } from '@/types/rpg'
+import type { MacroRegionFootprint, TravelEstimateResponse, WorldMapLocation } from '@/types/rpg'
 
-const props = defineProps<{
-  open: boolean
-  locale: SupportedLocale
-  locations: WorldMapLocation[]
-  loading?: boolean
-  currentLocationId?: string
-  currentLocationName?: string
-  currentX: number
-  currentY: number
-  currentZ: number
-  estimateFn?: (loc: WorldMapLocation) => Promise<TravelEstimateResponse | null>
-}>()
+const props = withDefaults(
+  defineProps<{
+    open: boolean
+    locale: SupportedLocale
+    locations: WorldMapLocation[]
+    regions?: MacroRegionFootprint[]
+    loading?: boolean
+    currentLocationId?: string
+    currentLocationName?: string
+    currentX: number
+    currentY: number
+    currentZ: number
+    estimateFn?: (loc: WorldMapLocation) => Promise<TravelEstimateResponse | null>
+  }>(),
+  {
+    regions: () => [],
+  },
+)
 
 const emit = defineEmits<{
   close: []
@@ -212,6 +218,51 @@ function toSvgX(worldX: number): number {
 function toSvgY(worldY: number): number {
   const minY = camCenterY.value - camSpanY.value / 2
   return PAD + (1 - (worldY - minY) / Math.max(1, camSpanY.value)) * PLOT_H
+}
+
+function macroTerrainPatternId(terrain: string): string {
+  switch (terrain) {
+    case 'forest':
+      return 'url(#terrainForestPattern)'
+    case 'mountain':
+      return 'url(#terrainMountainPattern)'
+    case 'sea':
+      return 'url(#terrainSeaPattern)'
+    case 'swamp':
+      return 'url(#terrainSwampPattern)'
+    case 'wasteland':
+      return 'url(#terrainWastelandPattern)'
+    default:
+      return 'url(#terrainForestPattern)'
+  }
+}
+
+function macroTerrainStroke(terrain: string): string {
+  switch (terrain) {
+    case 'mountain':
+      return 'rgba(92, 82, 74, 0.35)'
+    case 'sea':
+      return 'rgba(54, 102, 134, 0.32)'
+    case 'swamp':
+      return 'rgba(72, 96, 68, 0.34)'
+    case 'wasteland':
+      return 'rgba(154, 112, 56, 0.35)'
+    default:
+      return 'rgba(58, 98, 52, 0.34)'
+  }
+}
+
+function macroBox(reg: MacroRegionFootprint) {
+  const x0 = toSvgX(reg.min_x)
+  const x1 = toSvgX(reg.max_x)
+  const y0 = toSvgY(reg.max_y)
+  const y1 = toSvgY(reg.min_y)
+  const x = Math.min(x0, x1)
+  const y = Math.min(y0, y1)
+  const width = Math.max(12, Math.abs(x1 - x0))
+  const height = Math.max(12, Math.abs(y1 - y0))
+  const label = (props.locale && reg.translations?.[props.locale]) || reg.name
+  return { x, y, width, height, cx: x + width / 2, label }
 }
 
 function svgPointToWorld(clientX: number, clientY: number): { wx: number; wy: number } {
@@ -879,6 +930,30 @@ watch(
                     <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#835d32" stroke-opacity="0.08" stroke-width="0.7" />
                   </pattern>
 
+                  <!-- Macro Region Translucent Terrain Watermark Patterns -->
+                  <pattern id="terrainForestPattern" width="32" height="32" patternUnits="userSpaceOnUse">
+                    <rect width="32" height="32" fill="#3a6b35" fill-opacity="0.09" />
+                    <path d="M 8 24 L 14 10 L 20 24 M 22 26 L 26 16 L 30 26" fill="none" stroke="#3a6b35" stroke-opacity="0.22" stroke-width="1" />
+                  </pattern>
+                  <pattern id="terrainMountainPattern" width="36" height="32" patternUnits="userSpaceOnUse">
+                    <rect width="36" height="32" fill="#6d645b" fill-opacity="0.1" />
+                    <path d="M 4 26 L 14 9 L 22 26 M 18 26 L 26 12 L 34 26" fill="none" stroke="#5e544b" stroke-opacity="0.24" stroke-width="1" />
+                  </pattern>
+                  <pattern id="terrainSeaPattern" width="36" height="24" patternUnits="userSpaceOnUse">
+                    <rect width="36" height="24" fill="#366686" fill-opacity="0.09" />
+                    <path d="M 2 10 Q 9 6 18 10 T 34 10 M 4 19 Q 12 15 20 19 T 34 19" fill="none" stroke="#366686" stroke-opacity="0.22" stroke-width="1" />
+                  </pattern>
+                  <pattern id="terrainSwampPattern" width="34" height="28" patternUnits="userSpaceOnUse">
+                    <rect width="34" height="28" fill="#4f6b47" fill-opacity="0.1" />
+                    <path d="M 4 18 H 18 M 14 10 H 28 M 9 24 H 24" fill="none" stroke="#4f6b47" stroke-opacity="0.22" stroke-width="1" stroke-dasharray="3 3" />
+                  </pattern>
+                  <pattern id="terrainWastelandPattern" width="32" height="32" patternUnits="userSpaceOnUse">
+                    <rect width="32" height="32" fill="#a87735" fill-opacity="0.09" />
+                    <circle cx="9" cy="10" r="0.9" fill="#8b5e22" fill-opacity="0.24" />
+                    <circle cx="24" cy="22" r="0.9" fill="#8b5e22" fill-opacity="0.22" />
+                    <path d="M 4 25 Q 16 20 28 25" fill="none" stroke="#8b5e22" stroke-opacity="0.18" stroke-width="0.9" />
+                  </pattern>
+
                   <clipPath id="parchmentViewportClip">
                     <rect x="12" y="12" :width="VIEW_W - 24" :height="VIEW_H - 24" rx="10" />
                   </clipPath>
@@ -929,6 +1004,40 @@ watch(
 
                 <!-- Clipped World Map Entities -->
                 <g clip-path="url(#parchmentViewportClip)">
+                  <!-- Macro Region Terrain Footprints (below nodes & pins) -->
+                  <g class="macro-region-watermarks" pointer-events="none">
+                    <g
+                      v-for="reg in regions"
+                      :key="reg.id"
+                      class="macro-region-footprint"
+                      :data-macro-terrain="reg.macro_terrain"
+                    >
+                      <rect
+                        :x="macroBox(reg).x"
+                        :y="macroBox(reg).y"
+                        :width="macroBox(reg).width"
+                        :height="macroBox(reg).height"
+                        rx="12"
+                        :fill="macroTerrainPatternId(reg.macro_terrain)"
+                        :stroke="macroTerrainStroke(reg.macro_terrain)"
+                        stroke-width="1.2"
+                        stroke-dasharray="6 4"
+                      />
+                      <text
+                        v-if="macroBox(reg).width >= 44"
+                        :x="macroBox(reg).cx"
+                        :y="macroBox(reg).y + 15"
+                        text-anchor="middle"
+                        fill="#4e3b25"
+                        fill-opacity="0.55"
+                        font-size="11"
+                        font-style="italic"
+                      >
+                        {{ macroBox(reg).label }}
+                      </text>
+                    </g>
+                  </g>
+
                   <g
                     v-for="node in displayNodes"
                     :key="node.key"

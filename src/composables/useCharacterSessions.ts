@@ -6,6 +6,7 @@ import {
   type CircleMember,
   type CoLocatedTraveler,
   type ConversationCircle,
+  type CreationPromptConfirmation,
   type NpcAvatar,
   type NpcProfile,
   type SceneSnapshot,
@@ -59,6 +60,7 @@ export interface CharacterChatSession {
   locationHistory: string[]
   chapterNotice: string | null
   pendingTimeConfirmation: TimeAdvanceConfirmation | null
+  pendingCreationConfirmation: CreationPromptConfirmation | null
   pendingScenePatch: PendingScenePatch
   draftText: string
   scrollTop: number
@@ -112,6 +114,7 @@ export function createCharacterSession(
     locationHistory: [],
     chapterNotice: null,
     pendingTimeConfirmation: null,
+    pendingCreationConfirmation: null,
     pendingScenePatch: {},
     draftText: '',
     scrollTop: 0,
