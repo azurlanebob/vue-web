@@ -1106,6 +1106,39 @@ export interface StorybookProfile {
   entry_count?: number
   latest_star_timestamp?: number
   is_owner?: boolean
+  is_favorited?: boolean
+  favorited_updated_at?: number
+  last_read_message_id?: string | null
+  last_read_star_timestamp?: number | null
+  last_read_chapter_id?: string | null
+  progress_updated_at?: number
+  manual_bookmark_count?: number
+  latest_bookmark_updated_at?: number
+}
+
+export interface StorybookReadingState {
+  entity_type: StorybookEntityType
+  entity_id: string
+  world_id: string
+  is_favorited: boolean
+  favorited_updated_at: number
+  last_read_message_id: string | null
+  last_read_star_timestamp: number | null
+  last_read_chapter_id: string | null
+  progress_updated_at: number
+}
+
+export interface StorybookBookmark {
+  id: string
+  entity_type: StorybookEntityType
+  entity_id: string
+  world_id: string
+  message_id: string
+  chapter_id?: string | null
+  star_timestamp: number
+  note?: string | null
+  excerpt?: string | null
+  updated_at: number
 }
 
 export interface StorybookChapter {
@@ -1189,6 +1222,8 @@ export interface StorybookDetailResponse {
     chapters: StorybookChapter[]
     entries: StorybookEntry[]
     milestones: StorybookMilestone[]
+    reading_state?: StorybookReadingState | null
+    bookmarks?: StorybookBookmark[]
   }
   meta: {
     world_id: string
@@ -1198,6 +1233,13 @@ export interface StorybookDetailResponse {
     chapter_id?: string | null
     has_more: boolean
     next_cursor: StorybookCursor | null
+  }
+}
+
+export interface StorybookShelfSyncResponse {
+  data: {
+    reading_states: StorybookReadingState[]
+    bookmarks: StorybookBookmark[]
   }
 }
 

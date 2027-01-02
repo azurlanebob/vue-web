@@ -252,6 +252,28 @@ function formatMonthDay(month: number, day: number, timeStr: string, locale: Sup
   }
 }
 
+function formatMonthDayOnly(month: number, day: number, locale: SupportedLocale): string {
+  switch (locale) {
+    case 'zh-TW':
+    case 'zh-CN':
+    case 'ja':
+      return `${month} 月 ${day} 日`
+    case 'ko':
+      return `${month}월 ${day}일`
+    default:
+      return `M${month} D${day}`
+  }
+}
+
+export function formatStarDateShort(st?: StarTime | null, locale: SupportedLocale = 'zh-TW'): string {
+  const n = st ? normalizeStarTime(st) : DEFAULT_STAR_TIME
+  const yr = formatStarYear(n.year, locale)
+  const md = formatMonthDayOnly(n.month, n.day, locale)
+  return locale === 'zh-TW' || locale === 'zh-CN' || locale === 'ja' || locale === 'ko'
+    ? `${yr} ${md}`
+    : `${yr}, ${md}`
+}
+
 export function formatStarTimeShort(st?: StarTime | null, locale: SupportedLocale = 'zh-TW'): string {
   const n = st ? normalizeStarTime(st) : DEFAULT_STAR_TIME
   const yr = formatStarYear(n.year, locale)

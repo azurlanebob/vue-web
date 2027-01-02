@@ -8,6 +8,7 @@ import {
   computeBirthStarYear,
   formatCalendarOptionLabel,
   formatLocalCalendarYear,
+  formatStarDateShort,
   formatStarTimeBanner,
   formatStarTimePeriodBanner,
   formatStarTimeShort,
@@ -105,5 +106,12 @@ describe('starCalendar', () => {
     expect(
       formatStarTimePeriodBanner({ year: 1100, month: 3, day: 15 }, 'afternoon', DEFAULT_CALENDARS[1]),
     ).toBe('星歷 1100 年 3 月 15 日 下午（春） · 奧瑞恩曆 100 年')
+  })
+
+  it('formats date-only star dates without HH:MM for memoirs across locales', () => {
+    expect(formatStarDateShort({ year: 1100, month: 1, day: 1, hour: 18, minute: 30 }, 'zh-TW')).toBe('星歷 1100 年 1 月 1 日')
+    expect(formatStarDateShort({ year: 1100, month: 1, day: 1, hour: 18, minute: 30 }, 'en')).toBe('Star Year 1100, M1 D1')
+    expect(formatStarDateShort({ year: 1100, month: 3, day: 15, hour: 9, minute: 5 }, 'ja')).toBe('星暦 1100 年 3 月 15 日')
+    expect(formatStarDateShort({ year: -25, month: 2, day: 8, hour: 12, minute: 0 }, 'zh-TW')).toBe('星歷前 25 年 2 月 8 日')
   })
 })
