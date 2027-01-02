@@ -75,4 +75,51 @@ describe('hotPathRouter weighted routing and silent failover', () => {
     expect(result.stats.failoverUsed).toBe(true)
     expect(result.stats.engine).toBe('laravel-swoole')
   })
+
+  it('hydrates entry_type and beat_type from scene_snapshot on refresh even when top-level fields are omitted', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          data: [
+            {
+              id: '01MSG-ACTION',
+              room_id: 'tavern-1',
+              sender_type: 'npc',
+              sender_id: 'npc-fishmonger',
+              sender_name: '港邊市集的女子',
+              content: '將一尾銀鱈魚輕輕放在木板上。',
+              scene_snapshot: {
+                location: '港邊市集',
+                weather: '晴朗微風',
+                time_of_day: '早上',
+                atmosphere: '',
+                beat_type: 'action_only',
+              },
+              created_at: '2027-01-02T07:00:00Z',
+            },
+          ],
+          meta: {
+            engine: 'laravel-swoole',
+            cache_hit: false,
+            next_cursor: null,
+            has_more: false,
+          },
+        }),
+      }),
+    )
+
+    const result = await fetchRoomMessagesWithFailover({
+      roomId: 'tavern-1',
+      characterId: 'char-A',
+      locale: 'zh-TW',
+      wsBaseUrl: 'wss://ws-uat.azurlane.uk',
+      apiBaseUrl: 'https://api-uat.azurlane.uk',
+      goWeight: 0,
+    })
+
+    expect(result.data[0]?.beat_type).toBe('action_only')
+    expect(result.data[0]?.entry_type).toBe('action')
+  })
 })

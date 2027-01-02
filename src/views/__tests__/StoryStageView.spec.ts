@@ -3897,4 +3897,116 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
 
     wrapper.unmount()
   })
+
+  it('keeps NPC action beats rendered as compact action bars after history reload even if hotpath response only carries scene_snapshot.beat_type', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.includes('/v1/characters') && !url.includes('/activate') && !url.includes('/npc-knowledge')) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: [
+                {
+                  id: 'char-reload-1',
+                  user_sub: 'sub-test-1',
+                  name: '無名旅人',
+                  is_active: true,
+                  age: 20,
+                  starting_star_time: { year: 1100, month: 1, day: 1, hour: 8, minute: 0 },
+                  current_star_time: { year: 1100, month: 1, day: 3, hour: 6, minute: 35 },
+                  current_star_timestamp: 570241000,
+                  visibility_profile: {
+                    race: '人類',
+                    gender: '未指定',
+                    body_type: '一般體型',
+                    appearance_template: 'ordinary',
+                    appearance_notes: '一般長相',
+                    visible_equipment: [],
+                  },
+                  identity_card: {
+                    names: [{ value: '無名旅人', status: 'confirmed' }],
+                    origins: [],
+                    titles: [],
+                    skills: [],
+                    passives: [],
+                    items: [],
+                    backstory: '',
+                  },
+                  card_history: [],
+                },
+              ],
+              active_character_id: 'char-reload-1',
+            }),
+          }
+        }
+        if (url.includes('/messages')) {
+          return {
+            ok: true,
+            json: async () => ({
+              data: [
+                {
+                  id: '01RELOAD-DLG-1',
+                  room_id: 'tavern-1',
+                  sender_type: 'npc',
+                  entry_type: 'dialogue',
+                  beat_type: 'dialogue',
+                  sender_id: 'npc-fishmonger',
+                  sender_name: '港邊市集的女子',
+                  character_id: 'char-reload-1',
+                  content: '這條魚還算新鮮，你想要幾條？',
+                  created_at: '2027-01-02T07:01:00Z',
+                },
+                {
+                  id: '01RELOAD-ACT-1',
+                  room_id: 'tavern-1',
+                  sender_type: 'npc',
+                  // Simulate legacy/cached response missing top-level entry_type/beat_type
+                  sender_id: 'npc-fishmonger',
+                  sender_name: '港邊市集的女子',
+                  character_id: 'char-reload-1',
+                  content: '將一尾銀鱈魚輕輕放在木板上，指尖劃過魚身。',
+                  scene_snapshot: {
+                    location: '港邊市集',
+                    weather: '晴朗微風',
+                    time_of_day: '早上',
+                    atmosphere: '',
+                    beat_type: 'action_only',
+                  },
+                  created_at: '2027-01-02T07:00:59Z',
+                },
+              ],
+              meta: { engine: 'laravel-swoole', cache_hit: false, next_cursor: null, has_more: false },
+            }),
+          }
+        }
+        return {
+          ok: true,
+          json: async () => ({ data: [], calendars: [] }),
+        }
+      }),
+    )
+
+    const wrapper = mount(StoryStageView, {
+      global: {
+        stubs: {
+          CharacterCardModal: true,
+        },
+      },
+    })
+    await flushPromises()
+    await new Promise((r) => setTimeout(r, 10))
+    await flushPromises()
+
+    const actionBars = wrapper.findAll('.msg-action-bar.is-npc')
+    expect(actionBars).toHaveLength(1)
+    expect(actionBars[0]!.find('.action-actor-name').text()).toBe('港邊市集的女子')
+    expect(actionBars[0]!.find('.action-bar-text').text()).toContain('將一尾銀鱈魚輕輕放在木板上')
+    const npcDialogueBubbles = wrapper.findAll('.msg-row.is-npc .npc-bubble')
+    expect(npcDialogueBubbles).toHaveLength(1)
+    expect(npcDialogueBubbles[0]!.find('.bubble-body').text()).toContain('這條魚還算新鮮')
+
+    wrapper.unmount()
+  })
 })

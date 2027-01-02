@@ -52,7 +52,11 @@ function canToggleOriginal(msg: ChatMessageItem): boolean {
 }
 
 function isActionMessage(msg: ChatMessageItem): boolean {
-  return msg.beat_type === 'action_only' || msg.entry_type === 'action'
+  return (
+    msg.beat_type === 'action_only' ||
+    msg.entry_type === 'action' ||
+    msg.scene_snapshot?.beat_type === 'action_only'
+  )
 }
 
 function stripActionAsterisks(text: string, isAction: boolean, streaming?: boolean): string {

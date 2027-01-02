@@ -849,6 +849,7 @@ export interface SceneSnapshot {
   calendar_name?: string
   calendar_year_offset?: number
   local_year?: number
+  beat_type?: BeatType | string
 }
 
 export interface TimeAdvanceOption {

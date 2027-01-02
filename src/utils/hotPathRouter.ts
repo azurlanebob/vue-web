@@ -119,10 +119,27 @@ async function fetchFromEngine(
       }
     }
     const rawList = Array.isArray(json.data) ? json.data : []
-    const valid = rawList.filter(isValidChatMessage).map((item) => ({
-      ...item,
-      sender_name: item.sender_name || item.sender_id,
-    }))
+    const valid = rawList.filter(isValidChatMessage).map((item) => {
+      const snapBeat =
+        item.scene_snapshot && typeof item.scene_snapshot.beat_type === 'string' && item.scene_snapshot.beat_type.trim() !== ''
+          ? item.scene_snapshot.beat_type.trim()
+          : undefined
+      const resolvedBeat = (item.beat_type || snapBeat) as ChatMessageItem['beat_type']
+      const resolvedEntry =
+        item.entry_type && !(item.entry_type === 'dialogue' && resolvedBeat === 'action_only')
+          ? item.entry_type
+          : item.sender_type === 'narrator'
+            ? 'narration'
+            : resolvedBeat === 'action_only'
+              ? 'action'
+              : item.entry_type
+      return {
+        ...item,
+        entry_type: resolvedEntry,
+        beat_type: resolvedBeat,
+        sender_name: item.sender_name || item.sender_id,
+      }
+    })
     return {
       data: valid,
       nextCursor: json.meta?.next_cursor ?? null,
