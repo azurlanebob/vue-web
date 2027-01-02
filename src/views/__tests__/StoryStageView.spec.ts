@@ -775,13 +775,68 @@ describe('StoryStageView single-book dynamic scene & NPC roster', () => {
     })
     await nextTick()
 
-    const actionCard = wrapper.find('.npc-bubble.is-action-only')
+    const actionBar = wrapper.find('.msg-action-bar.is-npc')
     const interruptCard = wrapper.find('.npc-bubble.is-interrupt')
-    expect(actionCard.exists()).toBe(true)
-    expect(actionCard.find('.beat-tag.is-action').text()).toBe('舉動')
+    expect(actionBar.exists()).toBe(true)
+    expect(actionBar.find('.action-actor-name').text()).toBe('老闆娘・艾琳')
+    expect(actionBar.find('.action-bar-text').text()).toBe('sets down the wooden mug and steps behind the oak counter')
+    expect(actionBar.find('.beat-tag.is-action').exists()).toBe(false)
+    expect(wrapper.find('.npc-bubble.is-action-only').exists()).toBe(false)
     expect(interruptCard.exists()).toBe(true)
     expect(interruptCard.find('.beat-tag.is-interrupt').text()).toBe('插話')
     expect(wrapper.find('.chat-feed').text()).not.toMatch(/action_only|beat_type|narrator_only|no_reply/i)
+
+    // 4. Sequential split action + dialogue beats & legacy asterisk stripping for NPC messages (BOB-60 Phase 1)
+    ws.emitServerEvent({
+      type: 'message.stream.start',
+      room_id: 'tavern-1',
+      message_id: 'msg-split-act-1',
+      sender_type: 'npc',
+      entry_type: 'action',
+      beat_type: 'action_only',
+      sender_id: 'npc-knight',
+      sender_name: '流浪劍士・雷恩',
+    })
+    ws.emitServerEvent({
+      type: 'message.stream.end',
+      room_id: 'tavern-1',
+      message_id: 'msg-split-act-1',
+      sender_type: 'npc',
+      entry_type: 'action',
+      beat_type: 'action_only',
+      sender_id: 'npc-knight',
+      sender_name: '流浪劍士・雷恩',
+      content: '反手扣住你的手腕，眼神驟冷',
+    })
+    ws.emitServerEvent({
+      type: 'message.stream.start',
+      room_id: 'tavern-1',
+      message_id: 'msg-split-dlg-1',
+      sender_type: 'npc',
+      entry_type: 'dialogue',
+      beat_type: 'dialogue',
+      sender_id: 'npc-knight',
+      sender_name: '流浪劍士・雷恩',
+    })
+    ws.emitServerEvent({
+      type: 'message.stream.end',
+      room_id: 'tavern-1',
+      message_id: 'msg-split-dlg-1',
+      sender_type: 'npc',
+      entry_type: 'dialogue',
+      beat_type: 'dialogue',
+      sender_id: 'npc-knight',
+      sender_name: '流浪劍士・雷恩',
+      content: '*收起長劍* 下次動手前先想清楚。',
+    })
+    await nextTick()
+
+    const actionBars = wrapper.findAll('.msg-action-bar.is-npc')
+    expect(actionBars).toHaveLength(2)
+    expect(actionBars[1]!.find('.action-actor-name').text()).toBe('流浪劍士・雷恩')
+    expect(actionBars[1]!.find('.action-bar-text').text()).toBe('反手扣住你的手腕，眼神驟冷')
+    const npcDialogueBubbles = wrapper.findAll('.msg-row.is-npc .npc-bubble .bubble-body')
+    expect(npcDialogueBubbles[npcDialogueBubbles.length - 1]!.text()).toBe('收起長劍 下次動手前先想清楚。')
   })
 
   it('updates sidebar purse & satchel live on private assets_updated event without exposing NPC wallets', async () => {

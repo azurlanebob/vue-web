@@ -51,11 +51,33 @@ function canToggleOriginal(msg: ChatMessageItem): boolean {
   return false
 }
 
-function displayedMessageContent(msg: ChatMessageItem): string {
-  if (props.showOriginalById[msg.id]) {
-    return msg.original_content || msg.canonical_content || msg.content
+function isActionMessage(msg: ChatMessageItem): boolean {
+  return msg.beat_type === 'action_only' || msg.entry_type === 'action'
+}
+
+function stripActionAsterisks(text: string, isAction: boolean, streaming?: boolean): string {
+  if (!text) return ''
+  let cleaned = text.replace(/\*([^*\n]+)\*/g, '$1')
+  if (isAction) {
+    cleaned = cleaned.replace(/^\*+/, '')
+    if (!streaming) {
+      cleaned = cleaned.replace(/\*+$/, '').trim()
+    }
   }
-  return msg.content
+  return cleaned
+}
+
+function displayedMessageContent(msg: ChatMessageItem): string {
+  const raw = props.showOriginalById[msg.id]
+    ? msg.original_content || msg.canonical_content || msg.content
+    : msg.content
+  if (isActionMessage(msg)) {
+    return stripActionAsterisks(raw, true, msg.streaming)
+  }
+  if (msg.sender_type === 'npc') {
+    return stripActionAsterisks(raw, false, msg.streaming)
+  }
+  return raw
 }
 
 function displayLocation(loc?: string | null, translations?: Record<string, string> | null): string {
@@ -322,7 +344,7 @@ defineExpose({
       <article
         v-else-if="msg.sender_type === 'user'"
         class="msg-row"
-        :class="isOwnUserMessage(msg) ? 'is-user' : 'is-peer-traveler'"
+        :class="[isOwnUserMessage(msg) ? 'is-user' : 'is-peer-traveler', { 'is-action-only': isActionMessage(msg) }]"
       >
         <template v-if="!isOwnUserMessage(msg)">
           <button
@@ -349,7 +371,7 @@ defineExpose({
           <div v-else class="msg-avatar npc-avatar-monogram peer-avatar-monogram">
             {{ displayPeerSenderName(msg).slice(0, 1) }}
           </div>
-          <div class="bubble peer-bubble">
+          <div class="bubble peer-bubble" :class="{ 'is-action-only': isActionMessage(msg) }">
             <div class="bubble-header">
               <span>{{ displayPeerSenderName(msg) }}</span>
               <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
@@ -366,7 +388,7 @@ defineExpose({
           </div>
         </template>
         <template v-else>
-          <div class="bubble user-bubble">
+          <div class="bubble user-bubble" :class="{ 'is-action-only': isActionMessage(msg) }">
             <div class="bubble-header">
               <span>{{ msg.sender_id === userSub || isOwnUserMessage(msg) ? adventurerName : translateCharacterName(msg.sender_name, locale) }}</span>
               <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
@@ -405,11 +427,59 @@ defineExpose({
         </template>
       </article>
 
-      <!-- NPC Character Card -->
+      <!-- Independent NPC Action Bar (left-aligned, attributed, low-key strip without bubble/badge) -->
+      <article
+        v-else-if="msg.sender_type === 'npc' && isActionMessage(msg)"
+        class="msg-action-bar is-npc"
+      >
+        <button
+          v-if="getNpcAvatar(session, msg.sender_id, msg)"
+          type="button"
+          class="action-avatar-btn"
+          :title="locale.startsWith('zh') ? '點擊展開全身立繪' : 'Expand full-body portrait'"
+          @click="
+            emit('inspect-npc', {
+              npcId: msg.sender_id,
+              imageUrl: getNpcAvatar(session, msg.sender_id, msg)!,
+              displayName: displayNpcSenderName(msg),
+            })
+          "
+        >
+          <img
+            :src="getNpcAvatar(session, msg.sender_id, msg)!"
+            :alt="displayNpcSenderName(msg)"
+            class="action-avatar"
+            @error="emit('avatar-broken', getNpcAvatar(session, msg.sender_id, msg) || '')"
+          />
+        </button>
+        <div v-else class="action-avatar-monogram">{{ displayNpcSenderName(msg).slice(0, 1) }}</div>
+        <div class="action-bar-body">
+          <span class="action-actor-name">{{ displayNpcSenderName(msg) }}</span>
+          <p class="action-bar-text">
+            {{ displayedMessageContent(msg) }}<span v-if="msg.streaming" class="stream-cursor" aria-hidden="true">▍</span>
+          </p>
+          <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
+          <span v-if="msg.llm_model" class="msg-model-tag" :class="{ fallback: msg.llm_fallback }">
+            {{ msg.llm_fallback ? messagesCopy.fallbackTag : '' }}{{ msg.llm_provider }} · {{ msg.llm_model }}
+          </span>
+          <span v-if="msg.streaming" class="typing-indicator">{{ messagesCopy.narratorStreaming }}</span>
+          <span v-else-if="msg.translation_pending" class="typing-indicator">{{ messagesCopy.translatingHint }}</span>
+          <button
+            v-if="canToggleOriginal(msg)"
+            type="button"
+            class="btn-toggle-original"
+            @click="emit('toggle-original', msg.id)"
+          >
+            {{ showOriginalById[msg.id] ? messagesCopy.showTranslated : messagesCopy.showOriginal }}
+          </button>
+        </div>
+      </article>
+
+      <!-- NPC Character Dialogue Card -->
       <article
         v-else
         class="msg-row is-npc"
-        :class="{ 'is-action-only': msg.beat_type === 'action_only', 'is-interrupt': msg.beat_type === 'interrupt' }"
+        :class="{ 'is-interrupt': msg.beat_type === 'interrupt' }"
       >
         <button
           v-if="getNpcAvatar(session, msg.sender_id, msg)"
@@ -434,12 +504,11 @@ defineExpose({
         <div v-else class="msg-avatar npc-avatar-monogram">{{ displayNpcSenderName(msg).slice(0, 1) }}</div>
         <div
           class="bubble npc-bubble"
-          :class="{ 'is-action-only': msg.beat_type === 'action_only', 'is-interrupt': msg.beat_type === 'interrupt' }"
+          :class="{ 'is-interrupt': msg.beat_type === 'interrupt' }"
         >
           <div class="bubble-header">
             <span>{{ displayNpcSenderName(msg) }}</span>
-            <span v-if="msg.beat_type === 'action_only'" class="beat-tag is-action">{{ messagesCopy.actionOnlyBadge }}</span>
-            <span v-else-if="msg.beat_type === 'interrupt'" class="beat-tag is-interrupt">{{ messagesCopy.interruptBadge }}</span>
+            <span v-if="msg.beat_type === 'interrupt'" class="beat-tag is-interrupt">{{ messagesCopy.interruptBadge }}</span>
             <time v-if="formatMessageStarTime(msg)" class="msg-star-time">{{ formatMessageStarTime(msg) }}</time>
             <span v-if="msg.llm_model" class="msg-model-tag" :class="{ fallback: msg.llm_fallback }">
               {{ msg.llm_fallback ? messagesCopy.fallbackTag : '' }}{{ msg.llm_provider }} · {{ msg.llm_model }}
@@ -659,20 +728,100 @@ defineExpose({
   border-radius: 0.9rem;
 }
 
+.msg-action-bar {
+  align-self: flex-start;
+  max-width: min(80%, 36rem);
+  display: flex;
+  align-items: center;
+  gap: 0.52rem;
+  padding: 0.36rem 0.78rem 0.36rem 0.52rem;
+  border-radius: 0.6rem;
+  border-left: 2px solid rgba(214, 168, 86, 0.38);
+  background: rgba(24, 21, 33, 0.42);
+  color: rgba(236, 224, 200, 0.86);
+}
+
+.action-avatar-btn {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  flex-shrink: 0;
+  border-radius: 999px;
+  line-height: 0;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.action-avatar-btn:hover {
+  transform: scale(1.06);
+  box-shadow: 0 0 0 2px rgba(214, 168, 86, 0.45);
+}
+
+.action-avatar {
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  object-fit: cover;
+  object-position: center 14%;
+  border: 1px solid rgba(214, 168, 86, 0.42);
+  display: block;
+}
+
+.action-avatar-monogram {
+  width: 1.45rem;
+  height: 1.45rem;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(167, 139, 250, 0.22);
+  color: #f3e8ff;
+  border: 1px solid rgba(214, 168, 86, 0.38);
+  flex-shrink: 0;
+}
+
+.action-bar-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.28rem 0.48rem;
+  min-width: 0;
+}
+
+.action-actor-name {
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: rgba(214, 168, 86, 0.88);
+  white-space: nowrap;
+}
+
+.action-bar-text {
+  margin: 0;
+  font-size: 0.86rem;
+  font-style: italic;
+  color: rgba(236, 224, 200, 0.84);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
 .npc-bubble {
   background: rgba(29, 24, 39, 0.9);
   border: 1px solid rgba(214, 168, 86, 0.28);
 }
 
-.npc-bubble.is-action-only {
-  background: rgba(24, 21, 33, 0.65);
+.user-bubble.is-action-only,
+.peer-bubble.is-action-only {
+  background: rgba(24, 21, 33, 0.48);
   border-style: dashed;
-  border-color: rgba(214, 168, 86, 0.22);
+  border-color: rgba(214, 168, 86, 0.26);
 }
 
-.npc-bubble.is-action-only .bubble-body {
+.user-bubble.is-action-only .bubble-body,
+.peer-bubble.is-action-only .bubble-body {
   font-style: italic;
-  color: rgba(236, 224, 200, 0.86);
+  color: rgba(236, 224, 200, 0.88);
 }
 
 .npc-bubble.is-interrupt {
@@ -686,12 +835,6 @@ defineExpose({
   padding: 0.08rem 0.42rem;
   border-radius: 999px;
   letter-spacing: 0.03em;
-}
-
-.beat-tag.is-action {
-  color: rgba(236, 224, 200, 0.82);
-  background: rgba(214, 168, 86, 0.12);
-  border: 1px solid rgba(214, 168, 86, 0.26);
 }
 
 .beat-tag.is-interrupt {

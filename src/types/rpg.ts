@@ -1088,6 +1088,7 @@ export interface WSEventPayload {
   message_id?: string
   message_ids?: string[]
   sender_type?: SenderType
+  entry_type?: string
   beat_type?: BeatType
   sender_id?: string
   sender_name?: string
