@@ -53,6 +53,8 @@ export interface CreationMessages {
   npcDescPlaceholder: string
   npcJoinFocusLabel: string
   npcExistingSelectLabel: string
+  npcExistingFilterPlaceholder: string
+  npcExistingFilterNoMatch: string
   npcExistingAliasHint: string
   npcPreviewBtn: string
   npcSubmitCreateBtn: string
@@ -99,6 +101,8 @@ export interface CreationMessages {
   sceneIndependentCoordsLabel: string
   sceneParentMacroFuseHint: string
   sceneExistingSelectLabel: string
+  sceneExistingFilterPlaceholder: string
+  sceneExistingFilterNoMatch: string
   scenePreviewBtn: string
   sceneSubmitBtn: string
   sceneCancelBtn: string
@@ -192,6 +196,8 @@ const EN_CREATION: CreationMessages = {
   npcDescPlaceholder: 'Describe attire, scars, bearing, or how they first meet you...',
   npcJoinFocusLabel: 'Step right into active conversation',
   npcExistingSelectLabel: 'Select existing figure to link alias',
+  npcExistingFilterPlaceholder: 'Quick filter by name, appearance, race, or location...',
+  npcExistingFilterNoMatch: 'No matching figures found',
   npcExistingAliasHint: 'Their description in this turn will be saved as an alias so the story remembers them.',
   npcPreviewBtn: 'Check Details',
   npcSubmitCreateBtn: 'Confirm Create NPC',
@@ -237,6 +243,8 @@ const EN_CREATION: CreationMessages = {
   sceneIndependentCoordsLabel: 'Chart outside current territory',
   sceneParentMacroFuseHint: 'Inside territory "{macro}" — landmarks blend naturally with it.',
   sceneExistingSelectLabel: 'Choose existing place on map',
+  sceneExistingFilterPlaceholder: 'Quick filter by name, subtitle, or landmark...',
+  sceneExistingFilterNoMatch: 'No matching scenes found',
   scenePreviewBtn: 'Preview',
   sceneSubmitBtn: 'Confirm',
   sceneCancelBtn: 'Cancel',
@@ -327,6 +335,8 @@ const ZH_TW_CREATION: CreationMessages = {
   npcDescPlaceholder: '描述衣著、氣質、神態或初遇情境（符合當前世界觀）...',
   npcJoinFocusLabel: '立即加入當前對話焦點',
   npcExistingSelectLabel: '選擇要綁定的既有角色',
+  npcExistingFilterPlaceholder: '快進篩選：輸入名稱、外觀、種族或地點...',
+  npcExistingFilterNoMatch: '找不到符合條件的角色',
   npcExistingAliasHint: '綁定後會把本次稱呼記為別名，之後不再重複跳窗。',
   npcPreviewBtn: '檢查草稿',
   npcSubmitCreateBtn: '確認建立 NPC',
@@ -372,6 +382,8 @@ const ZH_TW_CREATION: CreationMessages = {
   sceneIndependentCoordsLabel: '位於當前大域之外的獨立新座標',
   sceneParentMacroFuseHint: '目前正位於大域「{macro}」內，地標將自然融合於此地形中。',
   sceneExistingSelectLabel: '選擇既有場景',
+  sceneExistingFilterPlaceholder: '快進篩選：輸入場景名稱或副標題...',
+  sceneExistingFilterNoMatch: '找不到符合條件的場景',
   scenePreviewBtn: '檢查配置',
   sceneSubmitBtn: '確認送出',
   sceneCancelBtn: '取消',
@@ -462,6 +474,8 @@ const ZH_CN_CREATION: CreationMessages = {
   npcDescPlaceholder: '描述衣着、气质、神态或初遇情境（符合当前世界观）...',
   npcJoinFocusLabel: '立即加入当前对话焦点',
   npcExistingSelectLabel: '选择要绑定的已有角色',
+  npcExistingFilterPlaceholder: '快速筛选：输入名称、外貌、种族或地点...',
+  npcExistingFilterNoMatch: '没有符合条件的角色',
   npcExistingAliasHint: '绑定后会把本次称呼记为别名，之后不再重复弹窗。',
   npcPreviewBtn: '检查草稿',
   npcSubmitCreateBtn: '确认创建 NPC',
@@ -505,6 +519,8 @@ const ZH_CN_CREATION: CreationMessages = {
   sceneIndependentCoordsLabel: '位于当前大域之外的独立新坐标',
   sceneParentMacroFuseHint: '目前正位于大域“{macro}”内，地标将自然融合于此地形中。',
   sceneExistingSelectLabel: '选择已有场景',
+  sceneExistingFilterPlaceholder: '快速筛选：输入场景名称或副标题...',
+  sceneExistingFilterNoMatch: '没有符合条件的场景',
   scenePreviewBtn: '检查配置',
   sceneSubmitBtn: '确认提交',
   sceneCancelBtn: '取消',

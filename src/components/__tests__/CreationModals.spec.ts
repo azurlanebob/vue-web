@@ -515,4 +515,109 @@ describe('BOB-59 Creation & Detail Modals', () => {
     await flushPromises()
     expect(wrapper.find('.creator-edit-panel').exists()).toBe(true)
   })
+
+  it('NpcCreationModal and SceneCreationModal bind_existing selectors support quick search filtering and show appearance cues', async () => {
+    const wrapper = mount(NpcCreationModal, {
+      props: {
+        open: true,
+        mode: 'prompt',
+        draft: {
+          draft_id: 'draft-npc-filter',
+          appearance_callout: '另一個攤販',
+          entity_kind: 'sentient',
+          race: '人類',
+          gender: '女',
+          body_type: '一般體型',
+          size_tier: 'medium',
+          mobility: 'transient',
+          initial_acquaintance_status: 'stranger',
+          known_by_player: false,
+          description: '賣漁獲的女販',
+          join_focus: true,
+          existing_npcs: [
+            {
+              id: 'npc-w-1',
+              name: '港邊市集的女子 1',
+              display_name: '港邊市集的女子 1',
+              race: '人類',
+              appearance_summary: '穿著深藍圍裙的捲髮女子',
+              location: '港邊市集',
+            },
+            {
+              id: 'npc-w-2',
+              name: '港邊市集的女子 2',
+              display_name: '港邊市集的女子 2',
+              race: '人類',
+              appearance_summary: '戴著亞麻頭巾的高挑女子',
+              location: '港邊市集',
+            },
+            {
+              id: 'npc-m-1',
+              name: '港邊市集的男子',
+              display_name: '港邊市集的男子',
+              race: '人類',
+              appearance_summary: '搬運木箱的男子',
+              location: '港邊市集',
+            },
+          ],
+        },
+        worldId: 'world_medieval',
+        roomId: 'market-1',
+        characterId: 'char-1',
+        locale: 'zh-TW',
+        apiBaseUrl: 'https://ws-uat.azurlane.uk',
+      },
+    })
+    await flushPromises()
+
+    await wrapper.find('input[name="npc-action-mode"][value="bind_existing"]').setValue()
+    await nextTick()
+
+    const filterInput = wrapper.find('#bind-existing-npc-filter')
+    expect(filterInput.exists()).toBe(true)
+    expect(wrapper.find('.filter-count-pill').text()).toBe('3 / 3')
+    expect(wrapper.find('#bind-existing-npc').text()).toContain('穿著深藍圍裙的捲髮女子')
+
+    await filterInput.setValue('亞麻頭巾')
+    expect(wrapper.find('.filter-count-pill').text()).toBe('1 / 3')
+    expect((wrapper.find('#bind-existing-npc').element as HTMLSelectElement).value).toBe('npc-w-2')
+
+    await filterInput.setValue('不存在的人')
+    expect(wrapper.find('.filter-count-pill').text()).toBe('0 / 3')
+    expect(wrapper.find('#bind-existing-npc').text()).toContain('找不到符合條件的角色')
+
+    const sceneWrapper = mount(SceneCreationModal, {
+      props: {
+        open: true,
+        mode: 'prompt',
+        draft: {
+          draft_id: 'draft-scene-filter',
+          location_name: '酒館二樓',
+          environment_type: 'indoor',
+          scale_tier: 'small_indoor',
+          security_level: 'normal',
+          traffic_level: 'medium',
+          description: '木階梯通往二樓',
+          move_immediately: true,
+          from_explicit_move: false,
+          existing_locations: [
+            { id: 'loc-1', name: '港邊酒館', display_name: '港邊酒館', subtitle: '漁港東側', map_icon: '🍺' },
+            { id: 'loc-2', name: '港邊市集', display_name: '港邊市集', subtitle: '漁獲攤位', map_icon: '🐟' },
+          ],
+        },
+        worldId: 'world_medieval',
+        roomId: 'market-1',
+        characterId: 'char-1',
+        locale: 'zh-TW',
+        apiBaseUrl: 'https://ws-uat.azurlane.uk',
+      },
+    })
+    await flushPromises()
+    await sceneWrapper.find('input[name="scene-action"][value="bind_existing"]').setValue()
+    await nextTick()
+    const locFilter = sceneWrapper.find('#bind-existing-loc-filter')
+    expect(locFilter.exists()).toBe(true)
+    await locFilter.setValue('漁獲')
+    expect((sceneWrapper.find('#bind-existing-loc').element as HTMLSelectElement).value).toBe('loc-2')
+  })
 })

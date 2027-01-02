@@ -64,6 +64,9 @@ const description = ref('')
 const moveImmediately = ref(true)
 const independentCoords = ref(false)
 const existingLocId = ref('')
+const existingLocFilter = ref('')
+const existingLocFilterInputRef = ref<HTMLInputElement | null>(null)
+const existingLocSelectRef = ref<HTMLSelectElement | null>(null)
 
 const previewing = ref(false)
 const submitting = ref(false)
@@ -75,12 +78,37 @@ const mergedExistingLocs = computed<ExistingLocationOption[]>(() => {
   return props.existingLocations ?? []
 })
 
+const filteredExistingLocs = computed<ExistingLocationOption[]>(() => {
+  const q = existingLocFilter.value.trim().toLowerCase()
+  if (!q) return mergedExistingLocs.value
+  return mergedExistingLocs.value.filter((loc) =>
+    [loc.display_name || '', loc.name, loc.subtitle || '', loc.environment_type || '', loc.location_kind || '']
+      .join(' ')
+      .toLowerCase()
+      .includes(q),
+  )
+})
+
+watch(filteredExistingLocs, (list) => {
+  if (!list.some((loc) => loc.id === existingLocId.value)) {
+    existingLocId.value = list[0]?.id || ''
+  }
+})
+
+watch(actionChoice, async (choice) => {
+  if (choice === 'bind_existing' && props.open) {
+    await nextTick()
+    existingLocFilterInputRef.value?.focus()
+  }
+})
+
 function resetFromProps(): void {
   errorMessage.value = ''
   previewBanner.value = null
   showHelp.value = false
   actionChoice.value = 'create'
   independentCoords.value = false
+  existingLocFilter.value = ''
 
   if (props.draft) {
     locationName.value = props.draft.location_name || ''
@@ -358,9 +386,31 @@ function handleKeydown(e: KeyboardEvent): void {
 
         <template v-if="actionChoice === 'bind_existing'">
           <div class="field-group">
-            <label for="bind-existing-loc">{{ m.sceneExistingSelectLabel }}</label>
-            <select id="bind-existing-loc" v-model="existingLocId" class="field-input">
-              <option v-for="loc in mergedExistingLocs" :key="loc.id" :value="loc.id">
+            <div class="filter-label-row">
+              <label for="bind-existing-loc">{{ m.sceneExistingSelectLabel }}</label>
+              <span class="filter-count-pill">{{ filteredExistingLocs.length }} / {{ mergedExistingLocs.length }}</span>
+            </div>
+            <input
+              id="bind-existing-loc-filter"
+              ref="existingLocFilterInputRef"
+              v-model="existingLocFilter"
+              type="search"
+              class="field-input filter-input"
+              :placeholder="m.sceneExistingFilterPlaceholder"
+              :aria-label="m.sceneExistingFilterPlaceholder"
+              @keydown.down.prevent="existingLocSelectRef?.focus()"
+            />
+            <select
+              id="bind-existing-loc"
+              ref="existingLocSelectRef"
+              v-model="existingLocId"
+              class="field-input"
+              :disabled="filteredExistingLocs.length === 0"
+            >
+              <option v-if="filteredExistingLocs.length === 0" value="" disabled>
+                {{ m.sceneExistingFilterNoMatch }}
+              </option>
+              <option v-for="loc in filteredExistingLocs" :key="loc.id" :value="loc.id">
                 {{ loc.map_icon || '📍' }} {{ loc.display_name || loc.name }}
                 {{ loc.subtitle ? `· ${loc.subtitle}` : '' }}
               </option>
@@ -731,6 +781,26 @@ function handleKeydown(e: KeyboardEvent): void {
   border-radius: 8px;
   padding: 0.48rem 0.85rem;
   cursor: pointer;
+}
+
+.filter-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.filter-count-pill {
+  font-size: 0.74rem;
+  color: #6b5742;
+  background: rgba(154, 109, 56, 0.12);
+  border: 1px solid rgba(154, 109, 56, 0.25);
+  border-radius: 999px;
+  padding: 0.08rem 0.5rem;
+}
+
+.filter-input {
+  margin-bottom: 0.35rem;
 }
 
 .btn-ghost {

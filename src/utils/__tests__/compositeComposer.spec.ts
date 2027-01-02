@@ -360,4 +360,73 @@ describe('compositeComposer utilities', () => {
     const pills = buildPerspectiveOptions(npcs, 'zh-TW', copy)
     expect(pills.some((p) => p.speakerId === 'npc-errand-1')).toBe(false)
   })
+
+  it('numbers duplicate NPC callouts 1/2/3 stably while leaving singletons untouched and exposing appearance hints', () => {
+    const copy = STORY_MESSAGES['zh-TW'].chat
+    const dupNpcs: NpcProfile[] = [
+      {
+        id: 'npc-w-2',
+        name: '港邊市集的女子',
+        canonicalName: 'Woman at Harbor Market',
+        race: '人類',
+        avatar: '',
+        badgeColor: '#c88',
+        bio: '戴著亞麻頭巾的高挑女子',
+        appearanceSummary: '戴著亞麻頭巾的高挑女子',
+        isActive: true,
+        isEngaged: true,
+        sceneTier: 'focus',
+        can_speak: true,
+        discoveredStarTimestamp: 200,
+      },
+      {
+        id: 'npc-w-1',
+        name: '港邊市集的女子',
+        canonicalName: 'Woman at Harbor Market',
+        race: '人類',
+        avatar: '',
+        badgeColor: '#c88',
+        bio: '穿著深藍圍裙的捲髮女子',
+        appearanceSummary: '穿著深藍圍裙的捲髮女子',
+        isActive: true,
+        isEngaged: true,
+        sceneTier: 'focus',
+        can_speak: true,
+        discoveredStarTimestamp: 100,
+      },
+      {
+        id: 'npc-m-solo',
+        name: '港邊市集的男子',
+        canonicalName: 'Man at Harbor Market',
+        race: '人類',
+        avatar: '',
+        badgeColor: '#88c',
+        bio: '搬運木箱的男子',
+        appearanceSummary: '搬運木箱的男子',
+        isActive: true,
+        isEngaged: true,
+        sceneTier: 'focus',
+        can_speak: true,
+        discoveredStarTimestamp: 300,
+      },
+    ]
+
+    const mentions = buildAtMentionCandidates(dupNpcs, 'zh-TW', '')
+    const w1 = mentions.find((m) => m.id === 'npc-w-1')
+    const w2 = mentions.find((m) => m.id === 'npc-w-2')
+    const mSolo = mentions.find((m) => m.id === 'npc-m-solo')
+    expect(w1?.name).toBe('港邊市集的女子 1')
+    expect(w2?.name).toBe('港邊市集的女子 2')
+    expect(mSolo?.name).toBe('港邊市集的男子')
+    expect(w2?.appearanceHint).toContain('亞麻頭巾')
+
+    // Filtering @ mentions by appearance keyword matches the specific woman
+    const byAppearance = buildAtMentionCandidates(dupNpcs, 'zh-TW', '亞麻頭巾')
+    expect(byAppearance.map((m) => m.id)).toEqual(['npc-w-2'])
+
+    // Perspective pills & @name parsing distinguish #1 vs #2
+    const parsed = parseComposerInput('@港邊市集的女子 2：一條魚多少錢？', 'me', dupNpcs, 'zh-TW', copy, '無名旅人')
+    expect(parsed.segments[0]?.speaker_id).toBe('npc-w-2')
+    expect(parsed.segments[0]?.speaker_name).toBe('港邊市集的女子 2')
+  })
 })
