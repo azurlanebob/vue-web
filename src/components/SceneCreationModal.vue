@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { getCreationMessages } from '@/i18n/creationMessages'
+import { normalizeSupportedLocale } from '@/i18n/gameTerms'
 import type { SupportedLocale } from '@/i18n/locales'
 import type {
   ExistingLocationOption,
@@ -45,7 +46,8 @@ const emit = defineEmits<{
   (e: 'created', location: WorldMapLocation): void
 }>()
 
-const m = computed(() => getCreationMessages(props.locale))
+const resolvedLocale = computed(() => normalizeSupportedLocale(props.locale))
+const m = computed(() => getCreationMessages(resolvedLocale.value))
 const dialogRef = ref<HTMLDialogElement | null>(null)
 const firstInputRef = ref<HTMLElement | null>(null)
 
@@ -124,7 +126,7 @@ watch(
 
 function resolveErrorText(code: string | undefined, fallbackMsg: string): string {
   if (code === 'OUT_OF_WORLD_CONCEPT') return m.value.errOutOfWorld
-  return fallbackMsg || 'Request failed'
+  return fallbackMsg || m.value.errRequestFailed
 }
 
 async function handlePreview(): Promise<void> {
@@ -161,7 +163,7 @@ async function handlePreview(): Promise<void> {
       previewBanner.value = data
     }
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Preview error'
+    errorMessage.value = err instanceof Error ? err.message : m.value.errRequestFailed
   } finally {
     previewing.value = false
   }
@@ -255,7 +257,7 @@ async function handleSubmit(): Promise<void> {
     }
     emit('close')
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Creation failed'
+    errorMessage.value = err instanceof Error ? err.message : m.value.errRequestFailed
   } finally {
     submitting.value = false
   }
@@ -402,20 +404,20 @@ function handleKeydown(e: KeyboardEvent): void {
             <div v-if="scaleTier === 'macro_domain'" class="field-group">
               <label for="scene-macro-terrain">{{ m.sceneMacroTerrainLabel }}</label>
               <select id="scene-macro-terrain" v-model="macroTerrain" class="field-input">
-                <option value="forest">森林／密林</option>
-                <option value="mountain">山脈／險峰</option>
-                <option value="sea">海域／群島</option>
-                <option value="swamp">沼澤／泥淖</option>
-                <option value="wasteland">荒原／沙海</option>
+                <option value="forest">{{ m.sceneTerrainForest }}</option>
+                <option value="mountain">{{ m.sceneTerrainMountain }}</option>
+                <option value="sea">{{ m.sceneTerrainSea }}</option>
+                <option value="swamp">{{ m.sceneTerrainSwamp }}</option>
+                <option value="wasteland">{{ m.sceneTerrainWasteland }}</option>
               </select>
             </div>
 
             <div v-else class="field-group">
               <label for="scene-env">{{ m.sceneEnvTypeLabel }}</label>
               <select id="scene-env" v-model="environmentType" class="field-input">
-                <option value="indoor">室內庇護</option>
-                <option value="outdoor_mild">一般戶外</option>
-                <option value="harsh">險惡荒野</option>
+                <option value="indoor">{{ m.sceneEnvIndoor }}</option>
+                <option value="outdoor_mild">{{ m.sceneEnvOutdoorMild }}</option>
+                <option value="harsh">{{ m.sceneEnvHarsh }}</option>
               </select>
             </div>
           </div>
@@ -424,18 +426,18 @@ function handleKeydown(e: KeyboardEvent): void {
             <div class="field-group">
               <label for="scene-security">{{ m.sceneSecurityLabel }}</label>
               <select id="scene-security" v-model="securityLevel" class="field-input">
-                <option value="strict">戒備森嚴</option>
-                <option value="normal">普通治安</option>
-                <option value="lawless">法外險境</option>
+                <option value="strict">{{ m.sceneSecStrict }}</option>
+                <option value="normal">{{ m.sceneSecNormal }}</option>
+                <option value="lawless">{{ m.sceneSecLawless }}</option>
               </select>
             </div>
 
             <div class="field-group">
               <label for="scene-traffic">{{ m.sceneTrafficLabel }}</label>
               <select id="scene-traffic" v-model="trafficLevel" class="field-input">
-                <option value="quiet">人煙稀少</option>
-                <option value="medium">旅人往來</option>
-                <option value="bustling">繁華喧囂</option>
+                <option value="quiet">{{ m.sceneTrafQuiet }}</option>
+                <option value="medium">{{ m.sceneTrafMedium }}</option>
+                <option value="bustling">{{ m.sceneTrafBustling }}</option>
               </select>
             </div>
           </div>

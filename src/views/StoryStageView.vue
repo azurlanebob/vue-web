@@ -272,6 +272,7 @@ function handleNpcDetailUpdated(view: NpcDetailView): void {
           ...n,
           appearanceSummary: view.appearance_summary,
           bio: view.appearance_summary,
+          appearanceTranslations: view.appearance_summary ? { [locale.value]: view.appearance_summary } : n.appearanceTranslations,
           mobility: (view.mobility as NpcProfile['mobility']) || n.mobility,
         }
       : n,
@@ -5011,6 +5012,7 @@ onBeforeUnmount(() => {
       :room-id="currentRoomId"
       :character-id="activeCharacterId"
       :star-timestamp="sessionStarTimestamp(activeSession)"
+      :world-races="worldRaces"
       :locale="locale"
       :api-base-url="chatHttpBase"
       :token="user?.idToken || null"

@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { getCreationMessages } from '@/i18n/creationMessages'
+import {
+  normalizeSupportedLocale,
+  translateLocationDisplay,
+  translateSceneCondition,
+  translateSceneObjectName,
+} from '@/i18n/gameTerms'
 import type { SupportedLocale } from '@/i18n/locales'
 import type { LocationDetailView } from '@/types/rpg'
 
@@ -27,7 +33,8 @@ const emit = defineEmits<{
   (e: 'updated', view: LocationDetailView): void
 }>()
 
-const m = computed(() => getCreationMessages(props.locale))
+const resolvedLocale = computed(() => normalizeSupportedLocale(props.locale))
+const m = computed(() => getCreationMessages(resolvedLocale.value))
 const dialogRef = ref<HTMLDialogElement | null>(null)
 const closeBtnRef = ref<HTMLButtonElement | null>(null)
 
@@ -68,7 +75,7 @@ async function loadDetail(): Promise<void> {
     )
     const json = await res.json().catch(() => ({}))
     if (!res.ok || !json?.data) {
-      errorMessage.value = json?.message || 'Failed to load location details'
+      errorMessage.value = json?.message || m.value.errRequestFailed
       return
     }
     const v = json.data as LocationDetailView
@@ -80,7 +87,7 @@ async function loadDetail(): Promise<void> {
     editSecurity.value = v.location?.security_level || 'normal'
     editTraffic.value = v.location?.traffic_level || 'medium'
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Failed to load location details'
+    errorMessage.value = err instanceof Error ? err.message : m.value.errRequestFailed
   } finally {
     loading.value = false
   }
@@ -140,7 +147,7 @@ async function saveEdits(): Promise<void> {
           ? m.value.errOutOfWorld
           : json?.code === 'CREATION_FORBIDDEN'
             ? m.value.errForbidden
-            : json?.message || 'Update failed'
+            : json?.message || m.value.errRequestFailed
       return
     }
     if (json?.data) {
@@ -150,7 +157,7 @@ async function saveEdits(): Promise<void> {
       emit('updated', detail.value)
     }
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Update failed'
+    errorMessage.value = err instanceof Error ? err.message : m.value.errRequestFailed
   } finally {
     saving.value = false
   }
@@ -168,7 +175,12 @@ async function saveEdits(): Promise<void> {
       <header class="detail-header">
         <div>
           <h2 id="scene-detail-title">
-            {{ detail?.location?.map_icon || '📍' }} {{ detail?.display_name || m.sceneDetailTitle }}
+            {{ detail?.location?.map_icon || '📍' }}
+            {{
+              detail
+                ? translateLocationDisplay(detail.location?.name || detail.display_name, resolvedLocale, detail.location?.translations)
+                : m.sceneDetailTitle
+            }}
           </h2>
           <p v-if="detail?.display_subtitle" class="subtitle-text">{{ detail.display_subtitle }}</p>
         </div>
@@ -184,7 +196,7 @@ async function saveEdits(): Promise<void> {
 
         <div class="detail-info">
           <p class="info-row">
-            <strong>{{ m.sceneStatusLabel }}：</strong>{{ detail.status }}
+            <strong>{{ m.sceneStatusLabel }}：</strong>{{ translateSceneCondition(detail.status, resolvedLocale) }}
           </p>
           <p v-if="detail.parent_macro_region" class="info-row">
             <strong>{{ m.sceneParentMacroLabel }}：</strong>{{ detail.parent_macro_region.name }}
@@ -197,7 +209,7 @@ async function saveEdits(): Promise<void> {
             <h3>{{ m.sceneVisibleObjectsLabel }}</h3>
             <ul v-if="detail.visible_objects?.length" class="objects-list">
               <li v-for="obj in detail.visible_objects" :key="obj.id">
-                {{ obj.display_name || obj.name }}
+                {{ obj.display_name || translateSceneObjectName(obj, resolvedLocale) }}
                 <span v-if="obj.quantity && obj.quantity > 1">×{{ obj.quantity }}</span>
               </li>
             </ul>
@@ -230,25 +242,25 @@ async function saveEdits(): Promise<void> {
               <div class="field-group">
                 <label for="edit-loc-env">{{ m.sceneEnvTypeLabel }}</label>
                 <select id="edit-loc-env" v-model="editEnvType" class="field-input">
-                  <option value="indoor">室內庇護</option>
-                  <option value="outdoor_mild">一般戶外</option>
-                  <option value="harsh">險惡荒野</option>
+                  <option value="indoor">{{ m.sceneEnvIndoor }}</option>
+                  <option value="outdoor_mild">{{ m.sceneEnvOutdoorMild }}</option>
+                  <option value="harsh">{{ m.sceneEnvHarsh }}</option>
                 </select>
               </div>
               <div class="field-group">
                 <label for="edit-loc-sec">{{ m.sceneSecurityLabel }}</label>
                 <select id="edit-loc-sec" v-model="editSecurity" class="field-input">
-                  <option value="strict">戒備森嚴</option>
-                  <option value="normal">普通治安</option>
-                  <option value="lawless">法外險境</option>
+                  <option value="strict">{{ m.sceneSecStrict }}</option>
+                  <option value="normal">{{ m.sceneSecNormal }}</option>
+                  <option value="lawless">{{ m.sceneSecLawless }}</option>
                 </select>
               </div>
               <div class="field-group">
                 <label for="edit-loc-traf">{{ m.sceneTrafficLabel }}</label>
                 <select id="edit-loc-traf" v-model="editTraffic" class="field-input">
-                  <option value="quiet">人煙稀少</option>
-                  <option value="medium">旅人往來</option>
-                  <option value="bustling">繁華喧囂</option>
+                  <option value="quiet">{{ m.sceneTrafQuiet }}</option>
+                  <option value="medium">{{ m.sceneTrafMedium }}</option>
+                  <option value="bustling">{{ m.sceneTrafBustling }}</option>
                 </select>
               </div>
             </div>

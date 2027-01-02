@@ -1,8 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { getCreationMessages } from '@/i18n/creationMessages'
+import {
+  normalizeGenderKey,
+  normalizeSupportedLocale,
+  translateBodyType,
+  translateGender,
+  translateNpcRelationship,
+  translateRaceInfo,
+} from '@/i18n/gameTerms'
 import type { SupportedLocale } from '@/i18n/locales'
-import type { NpcDetailView } from '@/types/rpg'
+import type { NpcDetailView, WorldRaceConfig } from '@/types/rpg'
 
 const props = withDefaults(
   defineProps<{
@@ -12,6 +20,7 @@ const props = withDefaults(
     roomId: string
     characterId: string
     starTimestamp?: number
+    worldRaces?: WorldRaceConfig[]
     locale: SupportedLocale | string
     apiBaseUrl: string
     token?: string | null
@@ -19,6 +28,7 @@ const props = withDefaults(
   }>(),
   {
     starTimestamp: 0,
+    worldRaces: () => [],
     token: null,
     liveAvatarUrl: null,
   },
@@ -29,7 +39,8 @@ const emit = defineEmits<{
   (e: 'updated', view: NpcDetailView): void
 }>()
 
-const m = computed(() => getCreationMessages(props.locale))
+const resolvedLocale = computed(() => normalizeSupportedLocale(props.locale))
+const m = computed(() => getCreationMessages(resolvedLocale.value))
 const dialogRef = ref<HTMLDialogElement | null>(null)
 const closeBtnRef = ref<HTMLButtonElement | null>(null)
 
@@ -70,7 +81,7 @@ async function loadDetail(): Promise<void> {
     )
     const json = await res.json().catch(() => ({}))
     if (!res.ok || !json?.data) {
-      errorMessage.value = json?.message || 'Failed to load profile'
+      errorMessage.value = json?.message || m.value.errRequestFailed
       return
     }
     const v = json.data as NpcDetailView
@@ -82,7 +93,7 @@ async function loadDetail(): Promise<void> {
     editMobility.value =
       v.mobility === 'anchored' || v.mobility === 'companion' ? v.mobility : 'transient'
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Failed to load profile'
+    errorMessage.value = err instanceof Error ? err.message : m.value.errRequestFailed
   } finally {
     loading.value = false
   }
@@ -141,7 +152,7 @@ async function saveEdits(): Promise<void> {
           ? m.value.errOutOfWorld
           : json?.code === 'CREATION_FORBIDDEN'
             ? m.value.errForbidden
-            : json?.message || 'Update failed'
+            : json?.message || m.value.errRequestFailed
       return
     }
     if (json?.data) {
@@ -151,7 +162,7 @@ async function saveEdits(): Promise<void> {
       emit('updated', detail.value)
     }
   } catch (err) {
-    errorMessage.value = err instanceof Error ? err.message : 'Update failed'
+    errorMessage.value = err instanceof Error ? err.message : m.value.errRequestFailed
   } finally {
     saving.value = false
   }
@@ -170,9 +181,13 @@ async function saveEdits(): Promise<void> {
         <div>
           <h2 id="npc-detail-title">{{ detail?.display_name || m.npcDetailTitle }}</h2>
           <div v-if="detail" class="meta-chips">
-            <span class="meta-chip">{{ detail.race }}</span>
-            <span v-if="detail.gender && detail.gender !== '未指定'" class="meta-chip">{{ detail.gender }}</span>
-            <span v-if="detail.body_type" class="meta-chip">{{ detail.body_type }}</span>
+            <span class="meta-chip">{{ translateRaceInfo(detail.race, resolvedLocale, worldRaces).name }}</span>
+            <span v-if="detail.gender && normalizeGenderKey(detail.gender) !== '未指定'" class="meta-chip">
+              {{ translateGender(detail.gender, resolvedLocale) }}
+            </span>
+            <span v-if="detail.body_type" class="meta-chip">
+              {{ translateBodyType(detail.body_type, resolvedLocale) }}
+            </span>
             <span v-if="!detail.known_by_viewer" class="meta-chip muted">{{ m.npcUnknownNameBadge }}</span>
           </div>
         </div>
@@ -189,7 +204,7 @@ async function saveEdits(): Promise<void> {
 
           <div class="detail-info">
             <p class="info-row">
-              <strong>{{ m.npcRelationshipLabel }}：</strong>{{ detail.relationship_label }}
+              <strong>{{ m.npcRelationshipLabel }}：</strong>{{ translateNpcRelationship(detail.relationship_label, resolvedLocale) }}
             </p>
             <p class="info-row">
               <strong>{{ m.npcAppearanceLabel }}：</strong>{{ detail.appearance_summary }}
@@ -224,8 +239,8 @@ async function saveEdits(): Promise<void> {
 
           <form v-if="editing" class="edit-form" @submit.prevent="saveEdits">
             <div class="locked-badges">
-              <span class="locked-badge">{{ m.npcRaceLabel }}：{{ detail.race }} 🔒</span>
-              <span class="locked-badge">{{ m.npcGenderLabel }}：{{ detail.gender || '未指定' }} 🔒</span>
+              <span class="locked-badge">{{ m.npcRaceLabel }}：{{ translateRaceInfo(detail.race, resolvedLocale, worldRaces).name }} 🔒</span>
+              <span class="locked-badge">{{ m.npcGenderLabel }}：{{ translateGender(detail.gender, resolvedLocale) }} 🔒</span>
             </div>
 
             <div class="field-group">
@@ -248,9 +263,9 @@ async function saveEdits(): Promise<void> {
             <div class="field-group">
               <label for="edit-npc-mobility">{{ m.npcMobilityLabel }}</label>
               <select id="edit-npc-mobility" v-model="editMobility" class="field-input">
-                <option value="transient">偶遇過客</option>
-                <option value="anchored">常駐此地人物</option>
-                <option value="companion">隨行同伴</option>
+                <option value="transient">{{ m.npcMobilityTransient }}</option>
+                <option value="anchored">{{ m.npcMobilityAnchored }}</option>
+                <option value="companion">{{ m.npcMobilityCompanion }}</option>
               </select>
             </div>
 
