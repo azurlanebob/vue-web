@@ -180,6 +180,12 @@ const manualNpcModalOpen = ref(false)
 const manualSceneModalOpen = ref(false)
 const toolbarHelpOpen = ref<'npc' | 'scene' | null>(null)
 const inspectedNpcDetailId = ref<string | null>(null)
+const inspectedNpcLiveAvatarUrl = computed(() => {
+  const id = inspectedNpcDetailId.value
+  if (!id) return null
+  const found = activeSession.value.npcs.find((n) => n.id === id)
+  return found?.avatar || null
+})
 const inspectedLocationDetailId = ref<string | null>(null)
 const promptNpcStepIdx = ref(0)
 const promptCollectedNpcActions = ref<NPCCreationAction[]>([])
@@ -5008,6 +5014,7 @@ onBeforeUnmount(() => {
       :locale="locale"
       :api-base-url="chatHttpBase"
       :token="user?.idToken || null"
+      :live-avatar-url="inspectedNpcLiveAvatarUrl"
       @close="inspectedNpcDetailId = null"
       @updated="handleNpcDetailUpdated"
     />
