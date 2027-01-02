@@ -120,6 +120,8 @@ const normalizedWorldRaces = computed(() =>
 )
 const dialogRef = ref<HTMLDialogElement | null>(null)
 const firstInputRef = ref<HTMLElement | null>(null)
+const existingFilterInputRef = ref<HTMLInputElement | null>(null)
+const existingSelectRef = ref<HTMLSelectElement | null>(null)
 
 const showHelp = ref(false)
 const actionMode = ref<'create' | 'bind_existing'>('create')
@@ -136,6 +138,7 @@ const acquaintance = ref('stranger')
 const description = ref('')
 const joinFocus = ref(true)
 const existingNpcId = ref('')
+const existingFilter = ref('')
 
 const previewing = ref(false)
 const submitting = ref(false)
@@ -165,12 +168,51 @@ const mergedExistingNpcs = computed<ExistingNPCOption[]>(() => {
   return props.existingNpcs ?? []
 })
 
+const filteredExistingNpcs = computed<ExistingNPCOption[]>(() => {
+  const q = existingFilter.value.trim().toLowerCase()
+  if (!q) return mergedExistingNpcs.value
+  return mergedExistingNpcs.value.filter((npc) => {
+    const raceLabel = translateRaceInfo(npc.race || '人類', resolvedLocale.value, normalizedWorldRaces.value).name
+    const haystack = [
+      npc.display_name || '',
+      npc.name,
+      npc.race || '',
+      raceLabel,
+      npc.location || '',
+      npc.appearance_summary || '',
+    ]
+      .join(' ')
+      .toLowerCase()
+    return haystack.includes(q)
+  })
+})
+
+function formatExistingNpcAppearanceSnippet(raw: string | undefined): string {
+  const clean = (raw || '').replace(/\s+/g, ' ').trim()
+  if (!clean) return ''
+  return clean.length > 24 ? `${clean.slice(0, 24)}…` : clean
+}
+
+watch(filteredExistingNpcs, (list) => {
+  if (!list.some((npc) => npc.id === existingNpcId.value)) {
+    existingNpcId.value = list[0]?.id || ''
+  }
+})
+
+watch(actionMode, async (modeVal) => {
+  if (modeVal === 'bind_existing' && props.open) {
+    await nextTick()
+    existingFilterInputRef.value?.focus()
+  }
+})
+
 function resetFromProps(): void {
   errorMessage.value = ''
   previewBanner.value = null
   showHelp.value = false
   actionMode.value = 'create'
   knownTouchedByUser.value = false
+  existingFilter.value = ''
 
   if (props.draft) {
     entityKind.value = props.draft.entity_kind === 'creature' ? 'creature' : 'sentient'
@@ -439,10 +481,32 @@ function handleKeydown(e: KeyboardEvent): void {
 
         <template v-if="actionMode === 'bind_existing'">
           <div class="field-group">
-            <label for="bind-existing-npc">{{ m.npcExistingSelectLabel }}</label>
-            <select id="bind-existing-npc" v-model="existingNpcId" class="field-input">
-              <option v-for="npc in mergedExistingNpcs" :key="npc.id" :value="npc.id">
-                {{ npc.display_name || npc.name }}（{{ translateRaceInfo(npc.race || '人類', resolvedLocale, normalizedWorldRaces).name }}）{{ npc.location ? `— ${npc.location}` : '' }}
+            <div class="filter-label-row">
+              <label for="bind-existing-npc">{{ m.npcExistingSelectLabel }}</label>
+              <span class="filter-count-pill">{{ filteredExistingNpcs.length }} / {{ mergedExistingNpcs.length }}</span>
+            </div>
+            <input
+              id="bind-existing-npc-filter"
+              ref="existingFilterInputRef"
+              v-model="existingFilter"
+              type="search"
+              class="field-input filter-input"
+              :placeholder="m.npcExistingFilterPlaceholder"
+              :aria-label="m.npcExistingFilterPlaceholder"
+              @keydown.down.prevent="existingSelectRef?.focus()"
+            />
+            <select
+              id="bind-existing-npc"
+              ref="existingSelectRef"
+              v-model="existingNpcId"
+              class="field-input"
+              :disabled="filteredExistingNpcs.length === 0"
+            >
+              <option v-if="filteredExistingNpcs.length === 0" value="" disabled>
+                {{ m.npcExistingFilterNoMatch }}
+              </option>
+              <option v-for="npc in filteredExistingNpcs" :key="npc.id" :value="npc.id">
+                {{ npc.display_name || npc.name }}（{{ translateRaceInfo(npc.race || '人類', resolvedLocale, normalizedWorldRaces).name }}）{{ npc.location ? `— ${npc.location}` : '' }}{{ formatExistingNpcAppearanceSnippet(npc.appearance_summary) ? ` · ${formatExistingNpcAppearanceSnippet(npc.appearance_summary)}` : '' }}
               </option>
             </select>
             <span class="field-hint">{{ m.npcExistingAliasHint }}</span>
@@ -887,6 +951,26 @@ function handleKeydown(e: KeyboardEvent): void {
   border-radius: 8px;
   padding: 0.48rem 0.85rem;
   cursor: pointer;
+}
+
+.filter-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.filter-count-pill {
+  font-size: 0.74rem;
+  color: #6b5742;
+  background: rgba(154, 109, 56, 0.12);
+  border: 1px solid rgba(154, 109, 56, 0.25);
+  border-radius: 999px;
+  padding: 0.08rem 0.5rem;
+}
+
+.filter-input {
+  margin-bottom: 0.35rem;
 }
 
 .btn-ghost {

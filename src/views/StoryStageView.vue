@@ -79,6 +79,7 @@ import {
 import {
   applyPerspectiveSwitch,
   buildAtMentionCandidates,
+  buildDisambiguatedNpcLabelMap,
   buildPerspectiveOptions,
   filterCalendarChoices,
   filterLocationChoices,
@@ -202,17 +203,22 @@ const promptActiveStepKind = computed<'npc' | 'scene' | null>(() => {
 })
 const promptCurrentNpcDraft = computed(() => promptNpcDrafts.value[promptNpcStepIdx.value] ?? null)
 
-const manualExistingNpcOptions = computed<ExistingNPCOption[]>(() =>
-  (activeSession.value.npcs ?? []).map((n) => ({
-    id: n.id,
-    name: n.name,
-    display_name: n.name,
-    race: n.race,
-    appearance_summary: n.appearanceSummary || n.bio,
-    location: n.homeLocation,
-    scene_tier: n.sceneTier,
-  })),
-)
+const manualExistingNpcOptions = computed<ExistingNPCOption[]>(() => {
+  const list = activeSession.value.npcs ?? []
+  const labelMap = buildDisambiguatedNpcLabelMap(list, locale.value, worldRaces.value)
+  return list.map((n) => {
+    const resolvedName = labelMap.get(n.id)?.name || n.name
+    return {
+      id: n.id,
+      name: resolvedName,
+      display_name: resolvedName,
+      race: n.race,
+      appearance_summary: n.appearanceSummary || n.bio,
+      location: n.homeLocation,
+      scene_tier: n.sceneTier,
+    }
+  })
+})
 
 const manualExistingLocationOptions = computed<ExistingLocationOption[]>(() =>
   (worldMapLocations.value ?? []).map((l) => ({
@@ -4850,6 +4856,7 @@ onBeforeUnmount(() => {
                   <span v-if="item.sceneTier === 'departed'" class="autocomplete-tier is-departed">{{ m.sidebar.departedBadge }}</span>
                   <span v-else-if="item.sceneTier === 'nearby'" class="autocomplete-tier is-nearby">{{ m.sidebar.nearbyBadge }}</span>
                   {{ item.raceLabel }}
+                  <span v-if="item.appearanceHint" class="autocomplete-appearance">· {{ item.appearanceHint }}</span>
                 </span>
               </button>
             </template>
@@ -7875,6 +7882,11 @@ onBeforeUnmount(() => {
 .autocomplete-meta {
   font-size: 0.72rem;
   color: var(--text-muted);
+}
+
+.autocomplete-appearance {
+  color: rgba(242, 224, 189, 0.78);
+  margin-left: 0.2rem;
 }
 
 .scene-drawer,

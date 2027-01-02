@@ -65,10 +65,97 @@ export interface AtMentionCandidate {
   id: string
   name: string
   raceLabel: string
+  appearanceHint?: string
   avatar: string
   mobility?: NpcProfile['mobility']
   sceneTier?: NpcProfile['sceneTier']
   searchText: string
+}
+
+function truncateAppearanceHint(raw: string | undefined, maxLen = 22): string {
+  const s = (raw || '').replace(/\s+/g, ' ').trim()
+  if (!s) return ''
+  return s.length > maxLen ? `${s.slice(0, maxLen)}…` : s
+}
+
+/**
+ * Computes locale-aware display labels for a list of NPCs and appends deterministic
+ * numeric suffixes (` 1`, ` 2`, ` 3`, ...) whenever 2+ entries share the same name.
+ * Unique singleton names remain unchanged.
+ */
+export function buildDisambiguatedNpcLabelMap(
+  npcs: Array<{
+    id: string
+    name: string
+    canonicalName?: string
+    translations?: Record<string, string>
+    race: string
+    bio?: string
+    discoveredStarTimestamp?: number
+  }>,
+  locale: SupportedLocale,
+  worldRaces?: Array<{ key: string; label: string; translations?: Record<string, string>; public_description?: string }>,
+): Map<string, { name: string; race: string; isDuplicate: boolean }> {
+  const resolved = new Map<string, { name: string; race: string; isDuplicate: boolean }>()
+  const counts = new Map<string, number>()
+  const groups = new Map<string, number[]>()
+
+  const translated = npcs.map((n, idx) => {
+    const info = translateNpcInfo(
+      n.id,
+      {
+        name: n.name,
+        canonicalName: n.canonicalName,
+        translations: n.translations,
+        race: n.race,
+        bio: n.bio ?? '',
+      },
+      locale,
+      worldRaces,
+    )
+    const key = info.name.trim().toLowerCase()
+    counts.set(key, (counts.get(key) ?? 0) + 1)
+    const arr = groups.get(key) ?? []
+    arr.push(idx)
+    groups.set(key, arr)
+    return { id: n.id, baseName: info.name.trim(), race: info.race || n.race || '', key, ts: n.discoveredStarTimestamp ?? 0 }
+  })
+
+  const usedNames = new Set<string>()
+  for (const item of translated) {
+    if ((counts.get(item.key) ?? 0) < 2 && item.key) {
+      usedNames.add(item.key)
+    }
+  }
+
+  for (const [key, indices] of groups.entries()) {
+    if (!key || indices.length < 2) {
+      for (const idx of indices) {
+        const it = translated[idx]
+        if (it) resolved.set(it.id, { name: it.baseName, race: it.race, isDuplicate: false })
+      }
+      continue
+    }
+    const ordered = [...indices].sort((a, b) => {
+      const ta = translated[a]!.ts
+      const tb = translated[b]!.ts
+      if (ta !== tb) return ta - tb
+      return translated[a]!.id.localeCompare(translated[b]!.id)
+    })
+    let seq = 1
+    for (const idx of ordered) {
+      const it = translated[idx]!
+      let candidate = ''
+      while (true) {
+        candidate = `${it.baseName} ${seq}`
+        seq++
+        if (!usedNames.has(candidate.toLowerCase())) break
+      }
+      usedNames.add(candidate.toLowerCase())
+      resolved.set(it.id, { name: candidate, race: it.race, isDuplicate: true })
+    }
+  }
+  return resolved
 }
 
 export interface TimeDeltaSpec {
@@ -257,27 +344,31 @@ export function buildPerspectiveOptions(
     },
   ]
 
+  const labelMap = buildDisambiguatedNpcLabelMap(activeNpcs, locale, worldRaces)
   const visibleNpcs = activeNpcs.filter(
     (n) => n.isActive !== false && n.sceneTier !== 'departed' && n.sceneTier !== 'nearby' && n.sceneTier !== 'errand',
   )
   visibleNpcs.forEach((npc, idx) => {
-    const localizedName = translateNpcInfo(
-      npc.id,
-      {
-        name: npc.name,
-        canonicalName: npc.canonicalName,
-        translations: npc.translations,
-        race: npc.race,
-        bio: npc.bio,
-      },
-      locale,
-      worldRaces,
-    ).name
+    const display = labelMap.get(npc.id)
+    const localizedName =
+      display?.name ||
+      translateNpcInfo(
+        npc.id,
+        {
+          name: npc.name,
+          canonicalName: npc.canonicalName,
+          translations: npc.translations,
+          race: npc.race,
+          bio: npc.bio,
+        },
+        locale,
+        worldRaces,
+      ).name
     options.push({
       key: `npc:${npc.id}`,
       kind: 'npc',
       speakerId: npc.id,
-      speakerName: npc.name,
+      speakerName: display?.isDuplicate ? display.name : npc.name,
       label: localizedName,
       hotkeyLabel: `Alt+${idx + 3}`,
       canSpeak: npc.can_speak !== false && npc.entity_kind !== 'creature',
@@ -298,27 +389,35 @@ export function buildAtMentionCandidates(
     if (tier === 'departed') return 2
     return 0
   }
-  return activeNpcs
-    .filter((npc) => npc.sceneTier !== 'errand' && (npc.isActive !== false || npc.sceneTier === 'departed'))
+  const visibleCandidates = activeNpcs.filter(
+    (npc) => npc.sceneTier !== 'errand' && (npc.isActive !== false || npc.sceneTier === 'departed'),
+  )
+  const labelMap = buildDisambiguatedNpcLabelMap(visibleCandidates, locale, worldRaces)
+  return visibleCandidates
     .map((npc) => {
-      const info = translateNpcInfo(
-        npc.id,
-        {
-          name: npc.name,
-          canonicalName: npc.canonicalName,
-          translations: npc.translations,
-          race: npc.race,
-          bio: npc.bio,
-        },
-        locale,
-        worldRaces,
-      )
+      const display = labelMap.get(npc.id)
+      const info =
+        display ??
+        translateNpcInfo(
+          npc.id,
+          {
+            name: npc.name,
+            canonicalName: npc.canonicalName,
+            translations: npc.translations,
+            race: npc.race,
+            bio: npc.bio,
+          },
+          locale,
+          worldRaces,
+        )
+      const appearanceRaw = npc.appearanceSummary || npc.bio || ''
       const translationVals = Object.values(npc.translations ?? {})
       const searchText = [
         npc.name,
         npc.canonicalName ?? '',
         info.name,
         info.race,
+        appearanceRaw,
         ...translationVals,
         ...(npc.aliases ?? []),
       ]
@@ -334,6 +433,7 @@ export function buildAtMentionCandidates(
         id: npc.id,
         name: info.name,
         raceLabel: info.race,
+        appearanceHint: truncateAppearanceHint(appearanceRaw),
         avatar: npc.avatar,
         mobility: npc.mobility,
         sceneTier,
@@ -573,7 +673,9 @@ function matchNpcByPrefix(
 ): NpcProfile | null {
   const clean = rawPrefix.replace(/^@+/, '').trim().toLowerCase()
   if (!clean) return null
+  const labelMap = buildDisambiguatedNpcLabelMap(activeNpcs, locale, worldRaces)
   for (const npc of activeNpcs) {
+    const disambiguated = (labelMap.get(npc.id)?.name ?? '').toLowerCase()
     const localized = translateNpcInfo(
       npc.id,
       {
@@ -587,6 +689,7 @@ function matchNpcByPrefix(
       worldRaces,
     ).name.toLowerCase()
     const candidates = [
+      disambiguated,
       npc.name.toLowerCase(),
       (npc.canonicalName ?? '').toLowerCase(),
       localized,
@@ -645,6 +748,7 @@ export function parseComposerInput(
   let inlineSilent = false
   let hasGmDirectives = false
   let hasStorySegments = false
+  const labelMap = buildDisambiguatedNpcLabelMap(activeNpcs, locale, worldRaces)
 
   const resolveDefaultSegment = (text: string, lineNumber: number): { seg: ComposerSegment; preview: ParsedLinePreview } => {
     if (defaultPerspective === 'narrator') {
@@ -657,7 +761,8 @@ export function parseComposerInput(
       const npcId = defaultPerspective.slice(4)
       const npc = activeNpcs.find((n) => n.id === npcId)
       const displayLabel = npc
-        ? translateNpcInfo(
+        ? labelMap.get(npc.id)?.name ||
+          translateNpcInfo(
             npc.id,
             { name: npc.name, canonicalName: npc.canonicalName, translations: npc.translations, race: npc.race, bio: npc.bio },
             locale,
@@ -665,16 +770,18 @@ export function parseComposerInput(
           ).name
         : chatCopy.perspectiveMe
       if (npc) {
+        const labelEntry = labelMap.get(npc.id)
+        const resolvedSpeakerName = labelEntry?.isDuplicate ? labelEntry.name : npc.name
         const creatureMode = isCreatureNpc(npc)
         const normalizedContent = creatureMode ? formatCoopCreatureAction(text) : text
         const previewLabel = creatureMode ? `${displayLabel} · ${chatCopy.perspectiveAction}` : displayLabel
         return {
-          seg: { kind: 'npc', speaker_id: npc.id, speaker_name: npc.name, content: normalizedContent },
+          seg: { kind: 'npc', speaker_id: npc.id, speaker_name: resolvedSpeakerName, content: normalizedContent },
           preview: {
             lineNumber,
             kind: 'npc',
             speakerId: npc.id,
-            speakerName: npc.name,
+            speakerName: resolvedSpeakerName,
             displayLabel: previewLabel,
             content: normalizedContent,
           },
@@ -771,9 +878,15 @@ export function parseComposerInput(
         return
       }
       const matchedNpc = matchNpcByPrefix(split.prefix, activeNpcs, locale, worldRaces)
-      const speakerName = matchedNpc ? matchedNpc.name : split.prefix.replace(/^@+/, '').trim()
+      const labelEntry = matchedNpc ? labelMap.get(matchedNpc.id) : undefined
+      const speakerName = matchedNpc
+        ? labelEntry?.isDuplicate
+          ? labelEntry.name
+          : matchedNpc.name
+        : split.prefix.replace(/^@+/, '').trim()
       const displayLabel = matchedNpc
-        ? translateNpcInfo(
+        ? labelMap.get(matchedNpc.id)?.name ||
+          translateNpcInfo(
             matchedNpc.id,
             {
               name: matchedNpc.name,
